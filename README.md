@@ -189,7 +189,7 @@ await chat.withTool(WeatherTool).ask("What's the weather in Tokyo?");
 chat.onToolCallError((call, err) => "STOP");
 ```
 
-**[Full Tool Calling Guide →](https://nodellm.dev/core-features/tool-calling)**
+**[Full Tool Calling Guide →](https://nodellm.dev/core-features/tools)**
 
 ### 🔌 Model Context Protocol (MCP)
 
