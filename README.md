@@ -320,9 +320,12 @@ Security is not an afterthought. NodeLLM includes a native **"Invisible Perimete
 <a href="https://qadet.nodellm.dev"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/showcase/qadet-dark.svg"><img src="docs/assets/images/showcase/qadet-light.svg" alt="Qadet" height="32"></picture></a>
 &nbsp;&nbsp;
 <a href="https://shopcast.in"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/showcase/shopcast-dark.png"><img src="docs/assets/images/showcase/shopcast-light.png" alt="Shopcast" height="32"></picture></a>
+&nbsp;&nbsp;
+<a href="https://github.com/nanofuzz/nanofuzz"><img src="docs/assets/images/showcase/nanofuzz-logo.png" alt="NaNofuzz" height="32"></a>
 
 - **[Qadet](https://qadet.nodellm.dev)**: an AI QA tester that turns user stories into tests, runs them in a real Chrome, and replays them as regression tests without calling a model. Built by the NodeLLM team on `@node-llm/core` and `@node-llm/orm`.
 - **[Shopcast](https://shopcast.in)**: daily WhatsApp Status videos for jewellery shops in Kerala, showing the day's gold rate voiced in Malayalam. Built by the NodeLLM team; every AI call in its video renderer goes through `@node-llm/core` on Anthropic, with structured output and image input: clip names, clip analysis, look tags, English–Malayalam translation and video ideas.
+- **[NaNofuzz](https://github.com/nanofuzz/nanofuzz)**: open-source test suite generator for TypeScript, Python, Rust, Go and Java that runs in VS Code and on the command line, with fuzz, example and property-based testing; uses `@node-llm/core` for its AI test generation across providers.
 - **[pwndoc](https://github.com/pwndoc/pwndoc)**: open-source pentest reporting platform; uses `@node-llm/core` in its backend.
 
 Using NodeLLM in your project? Open a pull request to add it here.

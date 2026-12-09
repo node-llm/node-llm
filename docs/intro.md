@@ -233,6 +233,10 @@ Plug custom security, PII detection, and compliance logic into asynchronous [`be
     <img src="/assets/images/showcase/shopcast-light.png" alt="Shopcast" />
     <p>Daily WhatsApp Status videos for jewellery shops in Kerala, showing the day's gold rate voiced in Malayalam. Built by the NodeLLM team; every AI call in its video renderer goes through <code>@node-llm/core</code> on Anthropic, with structured output and image input: clip names, clip analysis, look tags, English–Malayalam translation and video ideas.</p>
   </a>
+  <a class="showcase-card" href="https://github.com/nanofuzz/nanofuzz">
+    <img src="/assets/images/showcase/nanofuzz-logo.png" alt="NaNofuzz" style="height: 44px" />
+    <p><strong>NaNofuzz</strong>: Open-source test suite generator for TypeScript, Python, Rust, Go and Java that runs in VS Code and on the command line, with fuzz, example and property-based testing. Uses <code>@node-llm/core</code> for its AI test generation across providers.</p>
+  </a>
   <a class="showcase-card" href="https://github.com/pwndoc/pwndoc">
     <img src="/assets/images/showcase/pwndoc-logo.png" alt="pwndoc" style="height: 44px" />
     <p>Open-source pentest reporting platform with 2.9k GitHub stars. Uses <code>@node-llm/core</code> in its backend.</p>
