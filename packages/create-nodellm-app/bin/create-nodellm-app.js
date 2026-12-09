@@ -15,8 +15,8 @@ import { fileURLToPath } from "node:url";
 
 const TEMPLATES = {
   "tool-agent": "A chat agent that calls your own tools",
-  "streaming-api": "An HTTP endpoint that streams answers (Server-Sent Events)"
-  "ollama-local": "A fully local chat that runs on Ollama, no API key",,
+  "streaming-api": "An HTTP endpoint that streams answers (Server-Sent Events)",
+  "ollama-local": "A fully local chat that runs on Ollama, no API key",
   
   "cron-summarizer": "A scheduled job that summarizes text into structured data"
 };
