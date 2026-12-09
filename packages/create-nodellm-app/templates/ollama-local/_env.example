@@ -1,0 +1,4 @@
+# Runs fully local on Ollama — no API key needed.
+# Make sure Ollama is running, then: ollama pull llama3.2
+NODELLM_PROVIDER=ollama
+NODELLM_MODEL=llama3.2
