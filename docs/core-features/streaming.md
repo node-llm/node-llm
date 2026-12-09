@@ -204,3 +204,45 @@ app.get("/chat", async (req, res) => {
   }
 });
 ```
+
+### Streaming from a Fastify route
+
+Tested with Fastify 5.12.8. With Ollama running locally, run `ollama pull llama3.2:1b` and install
+`fastify` and `@node-llm/core` in your app. Save the example as `server.mts`
+and run `node server.mts` on Node.js 24. Set `NODE_LLM_MODEL` to use another
+local model. Each SSE frame contains a JSON object, so generated line breaks
+do not split the frame.
+
+```ts
+import Fastify from "fastify";
+import { createLLM } from "@node-llm/core";
+const app = Fastify();
+const llm = createLLM({ provider: "ollama" });
+
+app.get<{ Querystring: { q?: string } }>("/chat", async (req, reply) => {
+  const controller = new AbortController();
+  const res = reply.hijack().raw;
+  const stream = llm.chat(process.env.NODE_LLM_MODEL ?? "llama3.2:1b")
+    .stream(req.query.q ?? "Say hello", { signal: controller.signal });
+  res.once("close", () => {
+    if (res.writableEnded) return;
+    controller.abort();
+    stream.abort();
+  });
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" }).flushHeaders();
+  try {
+    for await (const chunk of stream) {
+      if (controller.signal.aborted) break;
+      if (chunk.content) res.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
+    }
+  } catch {
+    if (!controller.signal.aborted) res.write('event: error\ndata: {"message":"Model stream failed"}\n\n');
+  } finally {
+    if (!res.destroyed) res.end();
+  }
+});
+await app.listen({ host: "127.0.0.1", port: 3000 });
+```
+
+Try it with `curl -N 'http://127.0.0.1:3000/chat?q=Hello'`. Closing the
+connection calls `stream.abort()` to cancel the model request.
