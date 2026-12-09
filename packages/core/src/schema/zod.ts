@@ -12,7 +12,7 @@ export interface Zod4Schema<Output = unknown> {
 
 /**
  * A Zod 3 schema, typed by shape like Zod 4's so a schema from another copy of Zod 3 matches.
- * Supported until NodeLLM 2.0, which drops Zod 3; use Zod 4 schemas.
+ * Zod 3 stays supported alongside Zod 4, so apps never have to change their schemas.
  */
 export interface Zod3Schema<Output = unknown> {
   readonly _def: unknown;
@@ -56,7 +56,7 @@ function zod4ToJson(schema: Zod4Schema): Record<string, unknown> {
   return toJSONSchema.call(schema, { target: "draft-7", io: "input" });
 }
 
-// Removed with Zod 3 support in NodeLLM 2.0.
+// Zod 3 schemas have no toJSONSchema(), so zod-to-json-schema converts them.
 function zod3ToJson(schema: Zod3Schema): Record<string, unknown> {
   return zodToJsonSchema(schema as unknown as ZodTypeAny, { target: "jsonSchema7" });
 }
