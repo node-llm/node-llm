@@ -1773,6 +1773,50 @@ app.get("/chat", async (req, res) => {
 });
 ```
 
+### Streaming from a Fastify route
+
+Fastify 5 exposes the raw Node response as `reply.raw`. Take it with `reply.hijack()` and write Server-Sent Events yourself. Abort the model call when the client disconnects.
+
+```ts
+import Fastify from "fastify";
+import { NodeLLM } from "@node-llm/core";
+
+const app = Fastify();
+const llm = NodeLLM.withProvider("ollama");
+const chat = llm.chat("qwen2.5:0.5b"); // any Ollama model you have pulled
+
+app.get("/chat", async (request, reply) => {
+  const { q } = request.query as { q: string };
+  reply.hijack();
+  reply.raw.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive"
+  });
+
+  const controller = new AbortController();
+  reply.raw.on("close", () => controller.abort());
+
+  try {
+    for await (const chunk of chat.stream(q, { signal: controller.signal })) {
+      if (chunk.content) {
+        reply.raw.write(`data: ${JSON.stringify({ content: chunk.content })}\n\n`);
+      }
+    }
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      reply.raw.write(`event: error\ndata: ${JSON.stringify({ error: String(error) })}\n\n`);
+    }
+  } finally {
+    reply.raw.end();
+  }
+});
+
+await app.listen({ port: 3000 });
+```
+
+Tested with Fastify 5.6.2 and Ollama's `qwen2.5:0.5b` model.
+
 <!-- END FILE: core-features/streaming.md -->
 ----------------------------------------
 
