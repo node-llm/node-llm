@@ -100,6 +100,8 @@ const reply = await agent.ask("What is TypeScript?");
 | `promptCache` | `boolean` | Cache the repeated start of each request (see [Prompt Caching](chat.html#prompt-caching)) |
 | `maxToolCalls` | `number` | Maximum rounds of tool calls per ask; more throws `ToolCallLimitError` |
 | `maxCost` | `number` | The most an ask may spend in US dollars; more throws `CostLimitError` |
+| `endWith` | `string \| { tool, reminder }` | A tool the model must call before its turn ends (see [Ending With a Tool](tools.html#ending-with-a-tool)) |
+| `stallGuard` | `{ repeats, noProgress, progress }` | Stop a tool loop that is going nowhere with `StalledError` (see [Stall Guard](tools.html#stall-guard)) |
 | `keepToolResults` | `number` | Send only the most recent tool results in full (between N and 2N); older ones become a placeholder |
 | `assumeModelExists` | `boolean` | Skip registry validation for custom/unlisted models |
 | `middlewares` | `Middleware[]` | Middlewares for observation or correction <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.6em; font-weight: 600; vertical-align: middle;">v1.15.0+</span> |
@@ -203,6 +205,30 @@ await router.ask("Write a poem about the ocean");
 
 ---
 
+## Model per Step (`routeModel`) <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.23.0+</span>
+
+An agent can send routine steps to an economical model and keep its main model for decisions. `routeModel` runs before every request of an ask and returns the model for it, or nothing for the agent's own model:
+
+```ts
+const ROUTINE = new Set(["click", "fill", "select"]);
+
+class Explorer extends Agent {
+  static model = "claude-opus-5-5";
+  static promptCache = true;
+  static tools = [Click, Fill, Select, Check, Finish];
+  static routeModel = ({ toolCalls }) =>
+    toolCalls.length > 0 && toolCalls.every((call) => ROUTINE.has(call.function.name))
+      ? "claude-haiku-5-5"
+      : undefined;
+}
+```
+
+The function gets `{ turn, toolCalls, messages, model }`: `turn` is 0 for the ask's first request, `toolCalls` are the calls whose results this request sends, and `model` is the agent's own. It works for `ask()` and `stream()`, on chats too (`llm.chat(model, { routeModel })`).
+
+- **Same provider.** Return a model of the agent's provider. Validation of tools, vision and schemas uses the agent's own model, so route only to models that support what the agent uses.
+- **Prompt caching keeps working.** Each request is cached as usual; each model keeps its own cache, so a model's next request reuses the prefix it last sent.
+- **Each request's model is recorded.** `afterResponse` hooks get the model and cost of each request; what `ask()` returns has `usageByModel`, the ask's usage per model; `@node-llm/orm` records each request row with its model.
+
 ## RAG Agent (Retrieval-Augmented Generation)
 
 Combine vector search with LLM generation:
@@ -242,6 +268,105 @@ await agent.ask("What's our vacation policy?");
 See the [HR Chatbot Example](https://github.com/node-llm/node-llm/tree/main/examples/applications/hr-chatbot-rag) for a complete RAG implementation.
 
 ---
+
+## Subagents <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.22.0+</span>
+
+Some tasks take a long search: twenty help center articles read to answer one question. Run that in the support agent and every article stays in its conversation. Hand it to another agent instead. A subagent works in its own conversation, and only its answer comes back.
+
+An agent class goes wherever a tool goes. Give it a `description` so the calling model knows when to use it:
+
+```typescript
+class ResearchAgent extends Agent {
+  static model = "gpt-4.1-mini";
+  static description = "Researches a question across the help center and reports back with links";
+  static instructions = "Read every relevant article before you answer. Cite each one.";
+  static tools = [SearchDocs];
+}
+
+class SupportAgent extends Agent {
+  static model = "gpt-4.1";
+  static tools = [LookupOrder, ResearchAgent];
+}
+```
+
+- **Name:** the model calls it as `research_agent`, the class name in snake_case. Set `static agentName`, or `name` in `defineAgent()`, to choose another. An agent from `defineAgent()` needs one, since its class has no name.
+- **Call:** the model sends a `task`, written to stand on its own, since the subagent can't see the calling conversation. Each call runs a new instance of the agent and returns the content of its last answer.
+- **Inputs:** the model can also fill the agent's declared `inputs`. Fix some yourself with `toTool()`, and the model fills only the rest:
+
+```typescript
+static tools = (inputs) => [BillingAgent.toTool({ customer: inputs.customer })];
+```
+
+- **Instance:** a subagent runs on the calling agent's `llm` instance, so it uses the same keys and settings. Pass `{ llm }` as the second argument to `toTool()` to choose another.
+- **Plain chats:** `chat.withTool(ResearchAgent)` works too, on the default `NodeLLM` instance.
+- **Usage:** the subagent's tokens and cost are its own; they are not added to the calling chat's `totalUsage`.
+
+---
+
+## Lead and Workers (Fan-Out) <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.23.0+</span>
+
+A lead agent can send several workers at once, each on its own task in its own conversation, and merge what they found. Give the lead `agentsTool()` and the model chooses the tasks:
+
+```ts
+import { Agent, agentsTool } from "@node-llm/core";
+import { z } from "zod";
+
+class LookAgent extends Agent {
+  static model = "claude-haiku-5-5";
+  static description = "Looks at one area of the app and lists its pages and forms";
+  static inputs = ["area"];
+  static schema = z.object({ pages: z.array(z.string()), forms: z.array(z.string()) });
+  static tools = [OpenPage, ReadPage];
+}
+
+class LeadAgent extends Agent {
+  static model = "claude-opus-5-5";
+  static maxCost = 2; // covers the lead and every worker
+  static tools = [agentsTool({ agents: { look: LookAgent }, concurrency: 3, maxTasks: 4 })];
+}
+```
+
+The tool returns JSON with one entry per worker: `{ name, agent, status, content, data, cost, error }`, where `status` is `done`, `failed` or `cancelled` and `data` is the worker's answer parsed by its schema.
+
+To send workers from your own code (inside a tool, or anywhere), use `runAgents()`:
+
+```ts
+import { runAgents } from "@node-llm/core";
+
+const run = await runAgents(
+  [
+    { agent: LookAgent, task: "Look at the checkout", inputs: { area: "checkout" }, maxCost: 0.5 },
+    { agent: LookAgent, task: "Look at the account pages", inputs: { area: "account" } }
+  ],
+  { concurrency: 2, maxCost: 1, signal }
+);
+
+for (const result of run.results) {
+  console.log(result.name, result.status, result.data, result.usage, result.cost);
+}
+console.log(run.cost); // all workers together
+```
+
+| Option | What it does |
+| :--- | :--- |
+| `concurrency` | Workers running at once. Default 4. |
+| `maxCost` | The most all workers together may spend. A job's own `maxCost` caps that worker. |
+| `failFast` | Cancel the others when one fails. Off by default: a failure is reported and the rest carry on. |
+| `signal` | Cancels every worker. |
+| `llm` | The NodeLLM instance workers run on. |
+
+Started from a tool, the workers are that ask's subagents, as with `toTool()`: their spending counts toward its `usage`, `usageByModel` and `maxCost`, and the lead's `totalUsage`, they stop once it reaches its limit, and they are cancelled with it (its `signal`). Their results come back in the order given, with each one's `usage` and `cost`, whether it finished or not.
+
+The lead sees every worker's request with two hooks, for example to record or limit spending:
+
+```ts
+lead.afterSubagentResponse(({ usage, model, provider, latency, depth }) => record(usage));
+lead.beforeSubagentRequest(() => {
+  if (overBudget()) throw new Error("Budget reached"); // stops the worker with this error
+});
+```
+
+With `@node-llm/orm`, sessions and chats record each worker's request under the answer being written, and a store's `createRequest` returning `{ stop }` stops the workers too (`StoppedByStoreError`).
 
 ## Multi-Agent Collaboration
 
@@ -586,10 +711,12 @@ const session = await createAgentSession(prisma, llm, SupportAgent, {
 await session.ask("Where is my order #789?");
 console.log(session.id); // "abc-123" - save this to resume later
 
-// Resume in a later request
+// Resume in a later request, or after a restart: earlier turns' tool calls come back too
 const resumed = await loadAgentSession(prisma, llm, SupportAgent, "abc-123");
 await resumed?.ask("Can you cancel it?");
 ```
+
+See [Resuming After a Restart](../orm/prisma.html#resuming-after-a-restart) for a run that stopped part way.
 
 ### The "Code Wins" Principle
 

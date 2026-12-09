@@ -1,3 +1,4 @@
+import { appendSseChunk } from "../../utils/sse.js";
 import { ChatRequest, ChatChunk } from "../Provider.js";
 import { Capabilities } from "./Capabilities.js";
 import { handleOpenAIError } from "./Errors.js";
@@ -152,7 +153,8 @@ export class OpenAIStreaming {
           body: JSON.stringify(body),
           signal
         },
-        request.requestTimeout
+        request.requestTimeout,
+        { coverBody: false }
       );
 
       if (!response.ok) {
@@ -177,7 +179,7 @@ export class OpenAIStreaming {
         if (readerDone) break;
 
         const chunk = decoder.decode(value, { stream: true });
-        buffer += chunk;
+        buffer = appendSseChunk(buffer, chunk);
 
         const lines = buffer.split("\n\n");
         buffer = lines.pop() || ""; // Keep the last incomplete part in the buffer
@@ -221,6 +223,10 @@ export class OpenAIStreaming {
             }
 
             const delta = json.choices?.[0]?.delta;
+
+            if (json.choices?.[0]?.finish_reason) {
+              yield { content: "", finish_reason: json.choices[0].finish_reason };
+            }
 
             // Handle content delta
             if (delta?.content) {

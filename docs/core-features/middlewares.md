@@ -74,6 +74,9 @@ await chat.ask("Hello world");
    onToolCallStart?: (context: MiddlewareContext, tool: ToolCall) => Promise<void>;
    onToolCallEnd?: (context: MiddlewareContext, tool: ToolCall, result: unknown) => Promise<void>;
    onToolCallError?: (context: MiddlewareContext, tool: ToolCall, error: Error) => Promise<ToolErrorDirective>;
+
+   // Model fallbacks (v1.21.0+)
+   onFallback?: (context: MiddlewareContext, event: FallbackEvent) => Promise<void>;
  }
  ```
 
@@ -128,6 +131,22 @@ const perfMiddleware = {
     }
   }
 }
+```
+
+---
+
+### Watching Fallbacks and Tool Search
+
+- **`onFallback`** runs when a chat request failed and is about to go to a fallback model (see [Model Fallbacks](/advanced/error-handling)). It gets the same `context` as the rest of the request and an event with `error`, `from`, `to` and `attempt`. The response that follows reports the model and provider that answered.
+- **Tool search** needs no hook of its own. Loading deferred tools is a call to the `tool_search` tool, so `onToolCallStart` and `onToolCallEnd` see it like any other tool. The result is JSON whose `loaded` field lists the tools it loaded.
+
+```typescript
+const fallbackLogger: Middleware = {
+  name: "FallbackLogger",
+  onFallback: async (context, { from, to, error }) => {
+    console.warn(`[${context.requestId}] ${from.model} failed (${(error as Error).message}), trying ${to.model}`);
+  }
+};
 ```
 
 ---
@@ -200,15 +219,19 @@ When multiple middlewares are registered, the **first non-void directive wins** 
 NodeLLM includes a set of pre-built, production-ready middlewares that you can use out of the box.
 
 ### 1. PIIMaskMiddleware
-Automatically redacts sensitive information like emails, phone numbers, and credit cards from user messages before they are sent to the LLM.
+Automatically redacts emails, phone numbers (US-style and international with a `+` country code), card numbers, US social security numbers and IBANs: in the conversation before it is sent to the LLM, and in each tool result before the model sees it. With `redactOutput: true`, it also masks the answer `ask()` returns; streamed text is sent as it arrives, so it isn't masked.
 
 ```typescript
 import { NodeLLM, PIIMaskMiddleware } from "@node-llm/core";
 
 const chat = NodeLLM.chat("gpt-5", {
-  middlewares: [new PIIMaskMiddleware({ mask: "[SECRET]" })]
+  middlewares: [new PIIMaskMiddleware({ mask: "[SECRET]", redactOutput: true })]
 });
 ```
+
+It matches patterns, so it catches common formats, not names, addresses or data in images and files. Treat it as a safety net, not a guarantee. JSON tool results are masked in their string values only, so numbers such as timestamps stay intact. With `redactOutput`, the masked answer is also what the chat's history keeps; `onEndMessage` handlers run before middlewares and see the answer as the model gave it. With `@node-llm/orm`, a chat or agent session that uses `PIIMaskMiddleware` also saves masked text.
+
+A middleware's `onToolResult(ctx, toolCall, content, { isError })` may return `{ content }` to change any tool result the model is sent, a tool's error included, as this one does. `onToolCallEnd` may too, for successful calls.
 
 ### 2. CostGuardMiddleware
 Monitors accumulated cost during a session (especially useful for multi-turn tool calling loops) and throws an error if a defined budget is exceeded.
@@ -250,6 +273,7 @@ const llm = createLLM({ provider: "openai", middlewares: [OpenTelemetry(otel)] }
 - **One span per call:** `chat <model>`, `embeddings <model>`, `generate_image <model>` and so on. A chat span covers the whole `ask()` or `stream()`, including its tool loop.
 - **Tool spans:** `execute_tool <name>`, as children of the chat span.
 - **Attributes:** the GenAI semantic conventions, such as `gen_ai.provider.name`, `gen_ai.request.model`, `gen_ai.response.model`, `gen_ai.usage.input_tokens` and `gen_ai.usage.output_tokens`. Errors set the span status and `error.type`.
+- **Fallbacks:** when a chat falls back to another model, the span gets a `node_llm.fallback` event with the models and providers involved, and `gen_ai.provider.name` names the provider that answered.
 - **Privacy:** spans never include prompts, responses or tool arguments.
 
 Spans go nowhere until your app registers an OpenTelemetry SDK and exporter.

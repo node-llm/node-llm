@@ -1,3 +1,4 @@
+import { appendSseChunk } from "../../utils/sse.js";
 import { ChatRequest, ChatChunk } from "../Provider.js";
 import { handleAnthropicError } from "./Errors.js";
 import { buildMessageRequest, hasPdf, toUsage } from "./Utils.js";
@@ -46,7 +47,8 @@ export class AnthropicStreaming {
           body: JSON.stringify(body),
           signal: abortController.signal
         },
-        request.requestTimeout
+        request.requestTimeout,
+        { coverBody: false }
       );
 
       if (!response.ok) {
@@ -71,7 +73,7 @@ export class AnthropicStreaming {
         if (readerDone) break;
 
         const chunk = decoder.decode(value, { stream: true });
-        buffer += chunk;
+        buffer = appendSseChunk(buffer, chunk);
 
         const lines = buffer.split("\n\n");
         buffer = lines.pop() || "";
@@ -146,6 +148,10 @@ export class AnthropicStreaming {
                   total_tokens: data.usage.output_tokens
                 };
                 yield { content: "", usage };
+              }
+
+              if (data.delta?.stop_reason) {
+                yield { content: "", finish_reason: data.delta.stop_reason };
               }
 
               if (data.delta?.stop_reason === "end_turn" && toolCallsMap.size > 0) {

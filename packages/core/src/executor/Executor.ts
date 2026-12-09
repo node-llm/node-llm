@@ -1,6 +1,16 @@
 import { Provider, ChatRequest, ChatResponse } from "../providers/Provider.js";
-import { InsufficientQuotaError, RateLimitError, ServerError } from "../errors/index.js";
-import { FallbackEvent, ResolvedFallback, isFallbackError } from "./Fallback.js";
+import {
+  InsufficientQuotaError,
+  NetworkError,
+  RateLimitError,
+  ServerError
+} from "../errors/index.js";
+import {
+  FallbackEvent,
+  ResolvedFallback,
+  isFallbackError,
+  requestForFallback
+} from "./Fallback.js";
 
 export interface FallbackSettings {
   /** Fallbacks in the order to try them, resolved lazily. */
@@ -23,7 +33,10 @@ export class Executor {
    * still fails with a rate limit, server or network error, tries each
    * fallback model in order. Throws the last error when every one fails.
    */
-  async executeChat(request: ChatRequest): Promise<ChatResponse> {
+  async executeChat(
+    request: ChatRequest,
+    onFallback?: (event: FallbackEvent) => void | Promise<void>
+  ): Promise<ChatResponse> {
     try {
       const response = await this.executeOn(this.provider, request);
       this.servedBy = { provider: this.provider, model: request.model };
@@ -44,12 +57,14 @@ export class Executor {
         }
         attempt++;
         const to = { model: target.model, provider: target.provider.id };
-        await this.fallbacks?.onFallback?.({ error: lastError, from, to, attempt });
+        const event = { error: lastError, from, to, attempt };
+        await this.fallbacks?.onFallback?.(event);
+        await onFallback?.(event);
         try {
-          const response = await this.executeOn(target.provider, {
-            ...request,
-            model: target.model
-          });
+          const response = await this.executeOn(
+            target.provider,
+            requestForFallback(target.provider, request, target.model)
+          );
           this.servedBy = { provider: target.provider, model: target.model };
           return response;
         } catch (fallbackError) {
@@ -80,7 +95,8 @@ export class Executor {
         // trying again can't help.
         const isRetryable =
           (error instanceof RateLimitError && !(error instanceof InsufficientQuotaError)) ||
-          error instanceof ServerError;
+          error instanceof ServerError ||
+          error instanceof NetworkError;
 
         if (!isRetryable || attempt >= this.retry.attempts) {
           throw error;

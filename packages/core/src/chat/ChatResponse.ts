@@ -3,6 +3,7 @@ import { ToolCall } from "./Tool.js";
 import { Schema } from "../schema/Schema.js";
 import { extractJson } from "../utils/json.js";
 import { isZodSchema } from "../schema/zod.js";
+import { readableSchemaError } from "../schema/validation.js";
 
 /**
  * Enhanced string that includes token usage metadata.
@@ -17,6 +18,9 @@ export class ChatResponseString extends String {
    * and in total across an ask's requests on what ask() returns.
    */
   public latency?: number;
+
+  /** On what ask() returns: what the ask used on each model, when it used more than one or not. */
+  public usageByModel?: Record<string, Usage>;
 
   constructor(
     content: string,
@@ -129,6 +133,7 @@ export class ChatResponseString extends String {
       this.attachments
     );
     changed.latency = this.latency;
+    changed.usageByModel = this.usageByModel;
     return changed;
   }
 
@@ -147,7 +152,8 @@ export class ChatResponseString extends String {
   /**
    * Access the parsed data.
    * If a Zod schema was provided via .withSchema(), this will validate the data.
-   * Throws ZodError if validation fails.
+   * Throws ZodError if validation fails. Its message is one line naming each field, the values the
+   * schema allows and the value received, and its `problems` hold the same parts.
    */
   get data(): unknown {
     if (this._cachedData !== undefined) return this._cachedData;
@@ -161,8 +167,9 @@ export class ChatResponseString extends String {
         this._cachedData = schema.parse(json);
         return this._cachedData;
       } catch (e) {
-        this._validationError = e as Error;
-        throw e;
+        const error = readableSchemaError(e, this.schema!.definition.name, json) as Error;
+        this._validationError = error;
+        throw error;
       }
     }
 
