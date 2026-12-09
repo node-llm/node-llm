@@ -23,6 +23,7 @@ const templatesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "templa
 
 function usage() {
   console.log(`Usage: npx create-nodellm-app <project-dir> [--template <name>]
+       npx create-nodellm-app --version
 
 Templates:
 ${Object.entries(TEMPLATES)
@@ -30,13 +31,20 @@ ${Object.entries(TEMPLATES)
   .join("\n")}`);
 }
 
+function version() {
+  const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+  return JSON.parse(readFileSync(pkgPath, "utf8")).version;
+}
+
 export function parseArgs(argv) {
-  const args = { dir: undefined, template: undefined, help: false };
+  const args = { dir: undefined, template: undefined, help: false, version: false, unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") args.help = true;
+    else if (arg === "-v" || arg === "--version") args.version = true;
     else if (arg === "-t" || arg === "--template") args.template = argv[++i];
     else if (arg.startsWith("--template=")) args.template = arg.slice("--template=".length);
+    else if (arg.startsWith("-")) args.unknown.push(arg);
     else if (!args.dir) args.dir = arg;
   }
   return args;
@@ -81,7 +89,13 @@ export function scaffold(targetDir, template) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.unknown.length > 0) {
+    console.error(`Unknown option: ${args.unknown.join(", ")}\n`);
+    usage();
+    process.exit(1);
+  }
   if (args.help) return usage();
+  if (args.version) return console.log(version());
 
   const interactive = process.stdin.isTTY && process.stdout.isTTY;
   let { dir, template } = args;
