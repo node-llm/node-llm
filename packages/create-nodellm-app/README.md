@@ -12,6 +12,7 @@ Pick a template when asked, or pass `--template`:
 | ----------------- | ---------------------------------------------------------------------------- |
 | `tool-agent`      | A command-line agent that calls your own tools                               |
 | `streaming-api`   | A dependency-free HTTP endpoint that streams answers as Server-Sent Events   |
+| `ollama-local`    | A fully local chat that runs on Ollama — no API key needed                |
 | `cron-summarizer` | A scheduled job that turns text files into structured data with a Zod schema |
 
 ```bash
