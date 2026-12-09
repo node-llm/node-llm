@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs, scaffold } from "../bin/create-nodellm-app.js";
 
-const TEMPLATES = ["tool-agent", "streaming-api", "cron-summarizer"];
+const TEMPLATES = ["tool-agent", "streaming-api", "cron-summarizer", "ollama-local"];
 
 test("parseArgs reads the directory and template in any form", () => {
   assert.deepEqual(parseArgs(["app", "--template", "streaming-api"]), {
