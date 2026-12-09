@@ -20,9 +20,15 @@ const TEMPLATES = {
 };
 
 const templatesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "templates");
+const packageJsonPath = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
 
 function usage() {
   console.log(`Usage: npx create-nodellm-app <project-dir> [--template <name>]
+
+Options:
+  -t, --template <name>  Choose a project template
+  -v, --version          Print the package version
+  -h, --help             Show this help message
 
 Templates:
 ${Object.entries(TEMPLATES)
@@ -31,14 +37,36 @@ ${Object.entries(TEMPLATES)
 }
 
 export function parseArgs(argv) {
-  const args = { dir: undefined, template: undefined, help: false };
+  const args = {
+    dir: undefined,
+    template: undefined,
+    help: false,
+    version: false,
+    unknownFlags: []
+  };
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "-h" || arg === "--help") args.help = true;
-    else if (arg === "-t" || arg === "--template") args.template = argv[++i];
-    else if (arg.startsWith("--template=")) args.template = arg.slice("--template=".length);
-    else if (!args.dir) args.dir = arg;
+
+    if (arg === "-h" || arg === "--help") {
+      args.help = true;
+    } else if (arg === "-v" || arg === "--version") {
+      args.version = true;
+    } else if (arg === "-t" || arg === "--template") {
+      const value = argv[i + 1];
+      if (value && !value.startsWith("-")) {
+        args.template = value;
+        i++;
+      }
+    } else if (arg.startsWith("--template=")) {
+      args.template = arg.slice("--template=".length);
+    } else if (arg.startsWith("-")) {
+      args.unknownFlags.push(arg);
+    } else if (!args.dir) {
+      args.dir = arg;
+    }
   }
+
   return args;
 }
 
@@ -81,6 +109,21 @@ export function scaffold(targetDir, template) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+
+  if (args.unknownFlags.length > 0) {
+    const flags = args.unknownFlags.join(", ");
+    console.error(`Unknown option${args.unknownFlags.length > 1 ? "s" : ""}: ${flags}`);
+    usage();
+    process.exitCode = 1;
+    return;
+  }
+
+  if (args.version) {
+    const { version } = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+    console.log(version);
+    return;
+  }
+
   if (args.help) return usage();
 
   const interactive = process.stdin.isTTY && process.stdout.isTTY;
