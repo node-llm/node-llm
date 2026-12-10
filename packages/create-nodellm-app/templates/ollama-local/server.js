@@ -36,7 +36,7 @@ const server = createServer(async (req, res) => {
   res.on("close", () => controller.abort());
 
   try {
-    const chat = NodeLLM.chat(process.env.NODELLM_MODEL || "llama3.2");
+    const chat = NodeLLM.chat(process.env.NODELLM_MODEL || undefined);
     for await (const chunk of chat.stream(message, { signal: controller.signal })) {
       if (chunk.content) res.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
     }
