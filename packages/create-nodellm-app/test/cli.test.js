@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs, scaffold } from "../bin/create-nodellm-app.js";
+import { nextSteps, parseArgs, scaffold } from "../bin/create-nodellm-app.js";
 
 const TEMPLATES = ["tool-agent", "streaming-api", "cron-summarizer", "ollama-local"];
 
@@ -61,6 +61,49 @@ for (const template of TEMPLATES) {
     assert.ok(!existsSync(join(target, "_env.example")));
   });
 }
+
+test("next steps for ollama-local pull the model instead of asking for a key", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "cna-"));
+  const result = spawnSync(process.execPath, [bin, "demo", "--template", "ollama-local"], {
+    encoding: "utf8",
+    cwd
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /  ollama pull llama3\.2\n/);
+  assert.doesNotMatch(result.stdout, /API key/);
+  assert.match(result.stdout, /  npm start\n/);
+});
+
+test("templates that call a hosted provider keep the API key next step", () => {
+  for (const template of ["tool-agent", "streaming-api", "cron-summarizer"]) {
+    const cwd = mkdtempSync(join(tmpdir(), "cna-"));
+    const result = spawnSync(process.execPath, [bin, `demo-${template}`, "--template", template], {
+      encoding: "utf8",
+      cwd
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(
+      result.stdout,
+      /  cp \.env\.example \.env    # then add your provider and API key\n/
+    );
+    assert.doesNotMatch(result.stdout, /ollama pull/);
+  }
+});
+
+test("nextSteps lists the project commands for a template", () => {
+  assert.deepEqual(nextSteps("my-app", "ollama-local"), [
+    "cd my-app",
+    "npm install",
+    "ollama pull llama3.2",
+    "npm start"
+  ]);
+  assert.deepEqual(nextSteps("my-app", "tool-agent"), [
+    "cd my-app",
+    "npm install",
+    "cp .env.example .env    # then add your provider and API key",
+    "npm start"
+  ]);
+});
 
 test("scaffold refuses an unknown template", () => {
   const target = join(mkdtempSync(join(tmpdir(), "cna-")), "app");
