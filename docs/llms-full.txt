@@ -11615,11 +11615,14 @@ NodeLLM is evolving to support more complex AI-native Node.js applications.
 
 ### ✅ RECENTLY RELEASED
 
-- **[Extended Thinking](/core-features/reasoning)**: Unified interface for Claude 3.7, DeepSeek R1, and OpenAI o1/o3.
-- **[Professional ORM Support](/orm/prisma)**: Database persistence for Prisma with automated history management and professional migration workflows.
-- **Context Isolation 2.0**: Strict separation of system instructions and conversation turns for enterprise-grade safety.
-- **[Model Context Protocol (MCP)](/mcp)**: Professional integration for third-party tools, resources, and prompt templates. Phase 2 (Observability & Orchestration) is now stable.
-- **[Schema Self-Correction Middleware](/core-features/structured_output)**: Automatic detection and repair of structured-output validation failures via re-prompting.
+- **[Lead & Worker Subagents (`runAgents`, `agentsTool`, `Agent.toTool`)](/core-features/agents)**: Parallel multi-agent fan-out with shared `maxCost` and `AbortSignal` propagation, depth limits, and `beforeSubagentRequest`/`afterSubagentResponse` hooks (`1.22.0`–`1.23.1`).
+- **[Per-Step Model Routing (`routeModel`) & `usageByModel`](/core-features/chat)**: Route each turn of `ask()` or `stream()` dynamically across models while keeping prompt caching and per-model usage tracking (`1.23.0`).
+- **[Model Fallbacks & Network Retry](/advanced/error-handling)**: `chat.withFallbacks()` with `onFallback` middleware hooks, fallback-safe capability filtering, and automatic `NetworkError` retries (`1.20.0`–`1.22.0`).
+- **[Context Budgets, Stall Guard & `endWith`](/core-features/tools)**: Per-result/per-request `contextBudget` trimming, `stallGuard` loop detection, `toolConcurrency` caps, `defer: true` tool search, and `endWith` tool enforcement (`1.20.0`–`1.22.0`).
+- **[Anthropic Structured Outputs & Readable Schema Errors](/core-features/structured_output)**: Native `output_config.format` on Claude models plus concise one-line `ZodError` messages for `SchemaSelfCorrection` (`1.22.0`).
+- **[Security Hardening & Redaction](/advanced/security)**: SSRF/private-network guards (`fileSecurity`, `apiBaseSecurity`), secret file blocking, log redaction (`redactForLog`), and `PIIMaskMiddleware` tool-result/output masking (`1.22.0`).
+- **[OpenTelemetry Tracing](/monitor/otel)**: Built-in `OpenTelemetry` middleware emitting GenAI semantic-convention spans across chat, embeddings, tools, and fallbacks (`1.20.0`–`1.21.0`).
+- **[ORM & MCP Hardening](/orm/prisma)**: Subagent request tracking, `listToolCalls`, `StoppedByStoreError`, secret redaction in `@node-llm/orm`, and MCP sampling guards / Unicode sanitization in `@node-llm/mcp` (`0.4.0`, `0.11.0`–`0.12.0`).
 
 ---
 
@@ -11651,7 +11654,7 @@ We learn by doing. We will double down on high-quality, full-stack reference imp
 ## 🛡️ Ongoing
 
 - **Security First**: Continued investment in Context Isolation, PII hooks, and adversarial defense.
-- **Zero-Dependency Core**: Keeping the core library lightweight while moving heavy integrations to separate packages (e.g. `@node-llm/tools`).
+- **Small Dependency Footprint**: Keeping `@node-llm/core` minimal (currently only `zod` and `zod-to-json-schema`) while isolating heavy integrations in separate packages (e.g. `@node-llm/orm`, `@node-llm/mcp`).
 
 <!-- END FILE: roadmap.md -->
 ----------------------------------------
