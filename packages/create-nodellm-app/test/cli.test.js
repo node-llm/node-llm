@@ -62,6 +62,30 @@ for (const template of TEMPLATES) {
   });
 }
 
+const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const sharedServer = join(packageDir, "templates", "_shared", "sse-server.js");
+
+test("both streaming templates get the same server.js from templates/_shared", () => {
+  const shared = readFileSync(sharedServer, "utf8");
+  assert.match(shared, /process\.env\.NODELLM_MODEL/);
+  for (const template of ["streaming-api", "ollama-local"]) {
+    assert.ok(!existsSync(join(packageDir, "templates", template, "server.js")));
+    const target = join(mkdtempSync(join(tmpdir(), "cna-")), "app");
+    scaffold(target, template);
+    assert.equal(readFileSync(join(target, "server.js"), "utf8"), shared);
+    assert.match(readFileSync(join(target, ".env.example"), "utf8"), /^NODELLM_MODEL=\S+/m);
+  }
+});
+
+test("_shared is published but not offered as a template", () => {
+  const pkg = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
+  assert.ok(pkg.files.some((entry) => "templates/_shared/sse-server.js".startsWith(`${entry}/`)));
+  const target = join(mkdtempSync(join(tmpdir(), "cna-")), "app");
+  assert.throws(() => scaffold(target, "_shared"), /Unknown template/);
+  const result = spawnSync(process.execPath, [bin, "--help"], { encoding: "utf8" });
+  assert.doesNotMatch(result.stdout, /_shared/);
+});
+
 test("scaffold refuses an unknown template", () => {
   const target = join(mkdtempSync(join(tmpdir(), "cna-")), "app");
   assert.throws(() => scaffold(target, "nope"), /Unknown template/);
