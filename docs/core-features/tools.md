@@ -223,7 +223,7 @@ Confirm mode (`toolExecution: "confirm"`) always runs sequentially regardless of
 With `true`, every call in a turn starts at once. When the tools reach a rate-limited API, or each call is heavy, pass a number instead:
 
 ```ts
-const chat = NodeLLM.chat("gpt-4o").withTools([FetchPage]).withToolConcurrency(4);
+const chat = NodeLLM.chat("gpt-5").withTools([FetchPage]).withToolConcurrency(4);
 ```
 
 Every call still runs and returns its result, four at a time. Results reach the conversation in the order the model asked for them. The same number works for `toolConcurrency` in chat options, agents and `config`.
