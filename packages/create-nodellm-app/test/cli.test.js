@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs, scaffold } from "../bin/create-nodellm-app.js";
 
 const TEMPLATES = ["tool-agent", "streaming-api", "cron-summarizer", "ollama-local"];
@@ -11,11 +13,37 @@ test("parseArgs reads the directory and template in any form", () => {
   assert.deepEqual(parseArgs(["app", "--template", "streaming-api"]), {
     dir: "app",
     template: "streaming-api",
-    help: false
+    help: false,
+    version: false,
+    unknown: []
   });
   assert.equal(parseArgs(["--template=cron-summarizer", "app"]).template, "cron-summarizer");
   assert.equal(parseArgs(["-t", "tool-agent"]).template, "tool-agent");
   assert.equal(parseArgs(["--help"]).help, true);
+});
+
+const bin = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "create-nodellm-app.js");
+
+test("unknown flags are rejected with an error naming the flag and the usage", () => {
+  assert.deepEqual(parseArgs(["demo", "--templte", "tool-agent"]).unknown, ["--templte"]);
+  const result = spawnSync(process.execPath, [bin, "demo", "--templte", "tool-agent"], {
+    encoding: "utf8"
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Unknown option: --templte/);
+  assert.match(result.stdout, /Usage: npx create-nodellm-app/);
+});
+
+test("--version and -v print the version from package.json", () => {
+  const pkg = JSON.parse(
+    readFileSync(join(dirname(fileURLToPath(import.meta.url)), "..", "package.json"), "utf8")
+  );
+  for (const flag of ["--version", "-v"]) {
+    assert.equal(parseArgs([flag]).version, true);
+    const result = spawnSync(process.execPath, [bin, flag], { encoding: "utf8" });
+    assert.equal(result.status, 0);
+    assert.equal(result.stdout.trim(), pkg.version);
+  }
 });
 
 for (const template of TEMPLATES) {
