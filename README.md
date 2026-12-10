@@ -15,6 +15,7 @@ Integrating multiple LLM providers often means juggling different SDKs, API styl
 [![npm version](https://img.shields.io/npm/v/@node-llm/core.svg)](https://www.npmjs.com/org/node-llm)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue.svg)](https://www.typescriptlang.org/)
+[![GitHub stars](https://img.shields.io/github/stars/node-llm/node-llm?style=flat&logo=github)](https://github.com/node-llm/node-llm/stargazers)
 
 ```bash
 npm install @node-llm/core

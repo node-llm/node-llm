@@ -1,0 +1,45 @@
+<!-- Shows the repository's GitHub star count next to links to it.
+     Fills every [data-github-stars] element, and the docs header's GitHub link.
+     The count is cached for the browser session to stay under GitHub's API rate limit.
+     If GitHub cannot be reached, the links show without a count. -->
+<script>
+  (function () {
+    var REPO_URL = "https://github.com/node-llm/node-llm";
+    var CACHE_KEY = "nodellm-github-stars";
+
+    function show(count) {
+      var text = "★ " + Number(count).toLocaleString("en-US");
+      document.querySelectorAll("[data-github-stars]").forEach(function (el) {
+        el.textContent = text;
+      });
+      document.querySelectorAll('.aux-nav a[href="' + REPO_URL + '"]').forEach(function (link) {
+        if (link.querySelector(".github-stars")) return;
+        var span = document.createElement("span");
+        span.className = "github-stars";
+        span.textContent = " " + text;
+        link.appendChild(span);
+      });
+    }
+
+    function load() {
+      var cached = sessionStorage.getItem(CACHE_KEY);
+      if (cached) return show(cached);
+      fetch("https://api.github.com/repos/node-llm/node-llm")
+        .then(function (res) {
+          return res.ok ? res.json() : null;
+        })
+        .then(function (repo) {
+          if (!repo || typeof repo.stargazers_count !== "number") return;
+          sessionStorage.setItem(CACHE_KEY, String(repo.stargazers_count));
+          show(repo.stargazers_count);
+        })
+        .catch(function () {});
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", load);
+    } else {
+      load();
+    }
+  })();
+</script>
