@@ -4,7 +4,6 @@ import { NodeLLM } from "@node-llm/core";
 const PORT = Number(process.env.PORT) || 3000;
 
 // POST /chat with {"message": "..."} streams the answer back as Server-Sent Events.
-// Runs fully local on Ollama — no API key needed.
 const server = createServer(async (req, res) => {
   if (req.method !== "POST" || req.url !== "/chat") {
     res.writeHead(404, { "Content-Type": "application/json" });
@@ -31,7 +30,7 @@ const server = createServer(async (req, res) => {
     Connection: "keep-alive"
   });
 
-  // Stop generating if the client disconnects.
+  // Stop generating (and paying for tokens on hosted providers) if the client disconnects.
   const controller = new AbortController();
   res.on("close", () => controller.abort());
 

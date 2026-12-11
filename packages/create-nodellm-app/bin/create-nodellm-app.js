@@ -37,6 +37,12 @@ export function nextSteps(dir, template) {
   return [`cd ${dir}`, ...(NEXT_STEPS[template] ?? DEFAULT_NEXT_STEPS)];
 }
 
+// Files kept once in templates/_shared, as [file in _shared, name in the project].
+const SHARED_FILES = {
+  "streaming-api": [["sse-server.js", "server.js"]],
+  "ollama-local": [["sse-server.js", "server.js"]]
+};
+
 function usage() {
   console.log(`Usage: npx create-nodellm-app <project-dir> [--template <name>]
        npx create-nodellm-app --version
@@ -86,6 +92,9 @@ export function scaffold(targetDir, template) {
   }
 
   cpSync(join(templatesDir, template), targetDir, { recursive: true });
+  for (const [from, to] of SHARED_FILES[template] ?? []) {
+    cpSync(join(templatesDir, "_shared", from), join(targetDir, to));
+  }
 
   // npm drops dotfiles named .gitignore from published packages, so templates ship it as _gitignore.
   for (const [from, to] of [
