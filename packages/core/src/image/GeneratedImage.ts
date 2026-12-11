@@ -25,6 +25,11 @@ export class GeneratedImage extends String {
     return this.response.mime_type;
   }
 
+  /** Provider details, such as fal's request_id and seed */
+  get metadata(): Record<string, unknown> | undefined {
+    return this.response.metadata;
+  }
+
   get isBase64(): boolean {
     return !!this.data;
   }

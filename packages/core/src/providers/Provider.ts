@@ -179,6 +179,8 @@ export interface ImageResponse {
   data?: string; // base64
   mime_type?: string;
   revised_prompt?: string;
+  /** Provider details, such as fal's request_id and seed */
+  metadata?: Record<string, unknown>;
 }
 
 export interface TranscriptionRequest {
@@ -219,6 +221,8 @@ export interface TranscriptionResponse {
   duration?: number;
   segments?: TranscriptionSegment[];
   words?: TranscriptionWord[];
+  /** Provider details, such as fal's request_id */
+  metadata?: Record<string, unknown>;
 }
 
 export interface ModerationRequest {
