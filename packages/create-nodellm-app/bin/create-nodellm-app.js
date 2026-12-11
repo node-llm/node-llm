@@ -22,6 +22,21 @@ const TEMPLATES = {
 
 const templatesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "templates");
 
+// Templates that call a hosted provider share these steps; ollama-local needs no key.
+const DEFAULT_NEXT_STEPS = [
+  "npm install",
+  "cp .env.example .env    # then add your provider and API key",
+  "npm start"
+];
+
+const NEXT_STEPS = {
+  "ollama-local": ["npm install", "ollama pull llama3.2", "npm start"]
+};
+
+export function nextSteps(dir, template) {
+  return [`cd ${dir}`, ...(NEXT_STEPS[template] ?? DEFAULT_NEXT_STEPS)];
+}
+
 // Files kept once in templates/_shared, as [file in _shared, name in the project].
 const SHARED_FILES = {
   "streaming-api": [["sse-server.js", "server.js"]],
@@ -139,10 +154,7 @@ async function main() {
 Created ${dir} from the "${template}" template.
 
 Next steps:
-  cd ${dir}
-  npm install
-  cp .env.example .env    # then add your provider and API key
-  npm start
+  ${nextSteps(dir, template).join("\n  ")}
 
 Docs: https://nodellm.dev/docs/intro`);
 }
