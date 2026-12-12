@@ -21,6 +21,10 @@ export interface NodeLLMConfig {
   xaiApiBase?: string;
   mistralApiKey?: string;
   mistralApiBase?: string;
+  /** fal.ai key, for image generation and transcription */
+  falApiKey?: string;
+  /** fal queue endpoint, https://queue.fal.run by default */
+  falApiBase?: string;
   azureApiKey?: string;
   /** The address the Azure portal shows: a deployment's, a model endpoint's, or the resource's */
   azureApiBase?: string;
@@ -87,6 +91,7 @@ import {
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_XAI_BASE_URL,
   DEFAULT_MISTRAL_BASE_URL,
+  DEFAULT_FAL_BASE_URL,
   DEFAULT_TYPESAFE_BASE_URL,
   DEFAULT_BEDROCK_REGION,
   ToolExecutionMode,
@@ -109,6 +114,8 @@ export class Configuration implements NodeLLMConfig {
   private _xaiApiBase?: string;
   private _mistralApiKey?: string;
   private _mistralApiBase?: string;
+  private _falApiKey?: string;
+  private _falApiBase?: string;
   private _azureApiKey?: string;
   private _azureApiBase?: string;
   private _azureAuthToken?: string;
@@ -234,6 +241,20 @@ export class Configuration implements NodeLLMConfig {
   }
   public set mistralApiBase(v: string | undefined) {
     this._mistralApiBase = v;
+  }
+
+  public get falApiKey(): string | undefined {
+    return this._falApiKey ?? this.fromEnv("FAL_KEY");
+  }
+  public set falApiKey(v: string | undefined) {
+    this._falApiKey = v;
+  }
+
+  public get falApiBase(): string | undefined {
+    return this._falApiBase ?? this.fromEnv("FAL_API_BASE") ?? DEFAULT_FAL_BASE_URL;
+  }
+  public set falApiBase(v: string | undefined) {
+    this._falApiBase = v;
   }
 
   public get azureApiKey(): string | undefined {
