@@ -136,6 +136,38 @@ describe("FileLoader", () => {
     });
   });
 
+  describe("Local paths that start with 'http'", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("reads http-captures/shot.png from disk instead of fetching it", async () => {
+      const data = Buffer.from("fake png data");
+      global.fetch = vi.fn().mockRejectedValue(new Error("must not fetch a local path"));
+      vi.spyOn(fs, "readFile").mockResolvedValue(data as unknown as string & Buffer);
+
+      const result = await FileLoader.load("http-captures/shot.png");
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(result.type).toBe("image_url");
+      if (result.type === "image_url") {
+        expect(result.image_url?.url).toBe(`data:image/png;base64,${data.toString("base64")}`);
+      }
+    });
+
+    it("treats an upper-case scheme as a URL", async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: async () => Buffer.from("x").buffer,
+        headers: new Map([["content-type", "image/png"]])
+      });
+
+      await FileLoader.load("HTTPS://example.com/image.png");
+
+      expect(global.fetch).toHaveBeenCalled();
+    });
+  });
+
   describe("Data URLs", () => {
     it("should handle data: URLs directly", async () => {
       const dataUrl =

@@ -102,6 +102,20 @@ describe("BinaryUtils", () => {
         vi.restoreAllMocks();
       });
 
+      it("should read a local path that starts with 'http' instead of fetching it", async () => {
+        const mockBuffer = Buffer.from("fake png data");
+        global.fetch = vi.fn().mockRejectedValue(new Error("must not fetch a local path"));
+        vi.spyOn(fs.promises, "readFile").mockResolvedValue(mockBuffer);
+
+        const result = await BinaryUtils.toBase64("http-captures/shot.png");
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          mimeType: "image/png",
+          data: mockBuffer.toString("base64")
+        });
+      });
+
       it("should read and convert local PNG file", async () => {
         const mockBuffer = Buffer.from("fake png data");
         vi.spyOn(fs.promises, "readFile").mockResolvedValue(mockBuffer);

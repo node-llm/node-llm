@@ -30,6 +30,16 @@ describe("AudioUtils", () => {
       expect(fs.promises.readFile).toHaveBeenCalledWith("/path/to/audio.mp3");
     });
 
+    it("reads a local path that starts with 'http' instead of fetching it", async () => {
+      vi.mocked(fs.promises.readFile).mockResolvedValue(Buffer.from("fake audio data"));
+
+      const result = await AudioUtils.load("http-recordings/clip.mp3");
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(result.fileName).toBe("clip.mp3");
+      expect(fs.promises.readFile).toHaveBeenCalledWith("http-recordings/clip.mp3");
+    });
+
     it("loads remote file via HTTP", async () => {
       const mockArrayBuffer = new ArrayBuffer(8);
       vi.mocked(global.fetch).mockResolvedValue({
