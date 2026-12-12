@@ -7,6 +7,7 @@ import {
   FileSecurity,
   checkLocalFile,
   headerOf,
+  isHttpUrl,
   readRemoteChecked
 } from "./FileSecurity.js";
 
@@ -32,7 +33,7 @@ export class BinaryUtils {
           data: match[2]
         };
       }
-    } else if (url.startsWith("http")) {
+    } else if (isHttpUrl(url)) {
       try {
         const { response, bytes } = await readRemoteChecked(url, rules);
         if (!bytes) return null;

@@ -1,7 +1,7 @@
 import fs from "fs";
 import path from "path";
 import { config } from "../config.js";
-import { checkLocalFile, FileSecurity, readRemoteChecked } from "./FileSecurity.js";
+import { checkLocalFile, FileSecurity, isHttpUrl, readRemoteChecked } from "./FileSecurity.js";
 
 export interface AudioFileData {
   data: Uint8Array;
@@ -18,7 +18,7 @@ export class AudioUtils {
     let data: Uint8Array;
     let fileName: string;
 
-    if (filePath.startsWith("http")) {
+    if (isHttpUrl(filePath)) {
       const { response, bytes } = await readRemoteChecked(filePath, rules);
       if (!bytes) {
         throw new Error(`Failed to fetch remote audio file: ${response.statusText}`);
