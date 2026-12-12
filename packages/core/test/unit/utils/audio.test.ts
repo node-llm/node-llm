@@ -97,6 +97,48 @@ describe("AudioUtils", () => {
       expect(duration).toBe(1); // 88200 / 88200 = 1 second
     });
 
+    const wav = (chunks: Array<[string, Uint8Array]>) => {
+      const bytes: number[] = [];
+      const u32 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+      const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
+      for (const [id, body] of chunks) {
+        bytes.push(...ascii(id), ...u32(body.length), ...body);
+        if (body.length % 2) bytes.push(0);
+      }
+      return new Uint8Array([
+        ...ascii("RIFF"),
+        ...u32(4 + bytes.length),
+        ...ascii("WAVE"),
+        ...bytes
+      ]);
+    };
+    const fmt = (byteRate: number) => {
+      const body = new Uint8Array(16);
+      new DataView(body.buffer).setUint32(8, byteRate, true);
+      return ["fmt ", body] as [string, Uint8Array];
+    };
+
+    it("finds the audio size when a LIST chunk sits between fmt and data", () => {
+      const list = new Uint8Array(26).fill(65);
+      const audio = new Uint8Array(88200);
+      const data = wav([fmt(88200), ["LIST", list], ["data", audio]]);
+
+      expect(AudioUtils.estimateDuration(data, "ffmpeg.wav")).toBe(1);
+    });
+
+    it("reads a canonical 44-byte-header WAV", () => {
+      const data = wav([fmt(88200), ["data", new Uint8Array(44100)]]);
+
+      expect(AudioUtils.estimateDuration(data, "plain.wav")).toBe(0.5);
+    });
+
+    it("uses the bytes present when the data size is left at 0xFFFFFFFF", () => {
+      const data = wav([fmt(88200), ["data", new Uint8Array(88200)]]);
+      new DataView(data.buffer).setUint32(40, 0xffffffff, true);
+
+      expect(AudioUtils.estimateDuration(data, "streamed.wav")).toBe(1);
+    });
+
     it("estimates MP3 duration using 128kbps assumption", () => {
       // Create a buffer simulating 1 second of 128kbps MP3
       // 128kbps = 128000 bits/sec = 16000 bytes/sec
