@@ -1773,6 +1773,48 @@ app.get("/chat", async (req, res) => {
 });
 ```
 
+### Streaming from a Fastify route
+
+Fastify keeps the Node response behind `reply.raw`, and an SSE route reads better with the event-stream headers. Tested
+with Fastify 5.
+
+```ts
+import Fastify from "fastify";
+import { NodeLLM } from "@node-llm/core";
+
+const app = Fastify();
+
+app.get("/chat", async (req, reply) => {
+  reply.raw.writeHead(200, {
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache",
+    Connection: "keep-alive",
+  });
+
+  // Stop the model call when the browser goes away, so a closed tab costs no more tokens.
+  const controller = new AbortController();
+  req.raw.on("close", () => controller.abort());
+
+  const chat = NodeLLM.chat("gpt-5-mini");
+
+  try {
+    for await (const chunk of chat.stream((req.query as { q: string }).q, { signal: controller.signal })) {
+      if (chunk.content) {
+        reply.raw.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
+      }
+    }
+    reply.raw.write("data: [DONE]\n\n");
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      reply.raw.write(`data: ${JSON.stringify({ error: error.message })}\n\n`);
+    }
+  } finally {
+    reply.raw.end();
+  }
+  return reply;
+});
+```
+
 <!-- END FILE: core-features/streaming.md -->
 ----------------------------------------
 
