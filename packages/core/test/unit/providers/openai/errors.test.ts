@@ -22,6 +22,26 @@ describe("OpenAI Errors", () => {
     await expect(handleOpenAIError(response, "test-model")).rejects.toThrow(AuthenticationError);
   });
 
+  it.each([
+    ["Rate limit reached for gpt-4o. Please try again in 1.898s.", 1.898],
+    ["Rate limit reached for gpt-4o. Please try again in 20ms.", 0.02],
+    ["Rate limit reached for gpt-4o. Please try again in 7m12s.", 432],
+    ["Rate limit reached. Please retry after 3 seconds.", 3]
+  ])("reads the retry delay from the message %s", async (message, seconds) => {
+    const response = new Response(JSON.stringify({ error: { message } }), { status: 429 });
+    const error = await handleOpenAIError(response, "test-model").catch((e) => e);
+    expect(error).toBeInstanceOf(RateLimitError);
+    expect(error.retryAfter).toBeCloseTo(seconds, 6);
+  });
+
+  it("leaves the retry delay unset when the message names none", async () => {
+    const response = new Response(JSON.stringify({ error: { message: "Rate limit reached" } }), {
+      status: 429
+    });
+    const error = await handleOpenAIError(response, "test-model").catch((e) => e);
+    expect(error.retryAfter).toBeUndefined();
+  });
+
   it("should handle 429 Rate Limit", async () => {
     const response = new Response(JSON.stringify({ error: { message: "Rate limit reached" } }), {
       status: 429
