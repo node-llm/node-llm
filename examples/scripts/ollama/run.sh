@@ -21,6 +21,7 @@ EXAMPLES=(
   "chat/basic.mjs"
   "chat/streaming.mjs"
   "chat/tools.mjs"
+  "chat/structured.mjs"
   "multimodal/vision.mjs"
   "discovery/list.mjs"
   "embeddings/similarity.mjs"
