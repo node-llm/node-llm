@@ -25,13 +25,20 @@ export function extractJson(text: string): string {
     }
   }
 
-  // 3. Last resort: Find the first '{' and last '}'
-  // This handles conversational filler like "Here is your data: { ... }"
-  const firstBrace = cleaned.indexOf("{");
-  const lastBrace = cleaned.lastIndexOf("}");
+  // 3. Last resort: take the text from the first opening bracket to the last closing one.
+  // This handles conversational filler like "Here is your data: { ... }". A top-level array
+  // ("Here are the items: [{ ... }, { ... }]") is tried first when it wraps the object span;
+  // otherwise the object span keeps priority, so a stray "[1]" in the prose does not win.
+  const objectSpan = bracketSpan(cleaned, "{", "}");
+  const arraySpan = bracketSpan(cleaned, "[", "]");
+  const arrayWrapsObject =
+    arraySpan !== null &&
+    (objectSpan === null || (arraySpan.start < objectSpan.start && arraySpan.end > objectSpan.end));
+  const spans = arrayWrapsObject ? [arraySpan, objectSpan] : [objectSpan, arraySpan];
 
-  if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-    const candidate = cleaned.substring(firstBrace, lastBrace + 1);
+  for (const span of spans) {
+    if (!span) continue;
+    const candidate = cleaned.substring(span.start, span.end + 1);
     try {
       JSON.parse(candidate);
       return candidate;
@@ -42,4 +49,14 @@ export function extractJson(text: string): string {
 
   // 4. Return as-is and let the final JSON.parse() fail loudly
   return cleaned;
+}
+
+function bracketSpan(
+  text: string,
+  open: string,
+  close: string
+): { start: number; end: number } | null {
+  const start = text.indexOf(open);
+  const end = text.lastIndexOf(close);
+  return start !== -1 && end > start ? { start, end } : null;
 }
