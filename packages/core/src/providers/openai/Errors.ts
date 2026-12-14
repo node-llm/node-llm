@@ -79,10 +79,7 @@ export async function handleOpenAIError(response: Response, model?: string): Pro
       if (Number.isFinite(sec) && sec > 0) retryAfterSeconds = sec;
     }
     if (!retryAfterSeconds && typeof message === "string") {
-      const match =
-        message.match(/retry after ([0-9.]+) second/i) ||
-        message.match(/try again in ([0-9.]+) second/i);
-      if (match?.[1]) retryAfterSeconds = Number(match[1]);
+      retryAfterSeconds = retryDelayFromMessage(message);
     }
     throw new RateLimitError(message, body, provider, model, retryAfterSeconds);
   }
@@ -96,4 +93,23 @@ export async function handleOpenAIError(response: Response, model?: string): Pro
   }
 
   throw new APIError(message, status, body, provider, model);
+}
+
+const DELAY_UNIT_SECONDS: Record<string, number> = { ms: 0.001, s: 1, m: 60, h: 3600 };
+
+/**
+ * Seconds to wait from a rate-limit message. OpenAI writes the delay as "try again in 1.898s",
+ * "try again in 20ms" or "try again in 7m12s"; other servers write "retry after 3 seconds".
+ */
+function retryDelayFromMessage(message: string): number | undefined {
+  const phrase = message.match(
+    /(?:retry after|try again in)\s+((?:\d+(?:\.\d+)?\s*(?:ms|seconds?|secs?|s|m|h)(?![a-z])\s*)+)/i
+  );
+  if (!phrase?.[1]) return undefined;
+  let seconds = 0;
+  for (const part of phrase[1].matchAll(/(\d+(?:\.\d+)?)\s*(ms|seconds?|secs?|s|m|h)/gi)) {
+    const unit = part[2]!.toLowerCase();
+    seconds += Number(part[1]) * (DELAY_UNIT_SECONDS[unit] ?? 1);
+  }
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
