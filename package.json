@@ -89,8 +89,7 @@
     "semantic-release": "^25.0.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.53.0",
-    "vitest": "^4.0.17",
-    "zod": "^4.6.7"
+    "vitest": "^4.0.17"
   },
   "dependencies": {
     "dotenv": "^17.2.3"

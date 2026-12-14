@@ -1,6 +1,5 @@
 import "dotenv/config";
-import { createLLM } from "../../../../packages/core/dist/index.js";
-import { z } from "zod";
+import { createLLM, z } from "../../../../packages/core/dist/index.js";
 
 // PREREQUISITE:
 // Ensure you have Ollama running and reachable.
