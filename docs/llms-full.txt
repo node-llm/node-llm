@@ -1223,10 +1223,10 @@ Adjust the randomness of the model's responses using `.withTemperature(0.0 - 1.0
 
 ```ts
 // Deterministic / Factual (Low Temperature)
-const factual = NodeLLM.chat("gpt-4o").withTemperature(0.0);
+const factual = NodeLLM.chat().withTemperature(0.0);
 
 // Creative / Random (High Temperature)
-const creative = NodeLLM.chat("gpt-4o").withTemperature(0.9);
+const creative = NodeLLM.chat().withTemperature(0.9);
 ```
 
 Some models reject a temperature, including Claude Opus 4.7 and later, the Claude 5 family and OpenAI's reasoning models. For models the registry marks this way, NodeLLM sends the request without a temperature and logs a warning once per model, so a chat or agent with a temperature keeps working when you move it to one of them.
@@ -1762,15 +1762,15 @@ app.post("/chat", async (req, res) => {
     "Cache-Control": "no-cache",
     Connection: "keep-alive"
   });
-  const controller = new AbortController();
-  res.on("close", () => controller.abort());
+  const stream = NodeLLM.chat().stream(message);
+  res.on("close", () => stream.abort());
   try {
-    for await (const chunk of NodeLLM.chat().stream(message, { signal: controller.signal })) {
+    for await (const chunk of stream) {
       if (chunk.content) res.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
     }
     if (!res.destroyed) res.write("event: done\ndata: {}\n\n");
   } catch (error) {
-    if (!controller.signal.aborted) {
+    if (!res.destroyed) {
       res.write(`event: error\ndata: ${JSON.stringify({ error: String(error) })}\n\n`);
     }
   } finally {
@@ -1780,7 +1780,49 @@ app.post("/chat", async (req, res) => {
 app.listen(3000);
 ```
 
-Run `node server.mjs`, then try `curl -N -X POST localhost:3000/chat -H 'Content-Type: application/json' -d '{"message":"Hello"}'`. The response's `close` event aborts generation when the client disconnects.
+Run `node server.mjs`, then try `curl -N -X POST localhost:3000/chat -H 'Content-Type: application/json' -d '{"message":"Hello"}'`. The response's `close` event calls `stream.abort()`, so generation stops when the client disconnects.
+
+### Streaming from a Fastify route
+
+Tested with Fastify 5.12.8. With Ollama running locally, run `ollama pull llama3.2:1b` and install
+`fastify` and `@node-llm/core` in your app. Save the example as `server.mjs`
+and run `node server.mjs`. Set `NODELLM_MODEL` to use another local model
+you've pulled. Each SSE frame contains a JSON object, so generated line breaks
+do not split the frame.
+
+```js
+import Fastify from "fastify";
+import { createLLM } from "@node-llm/core";
+const app = Fastify();
+const llm = createLLM({ provider: "ollama" });
+
+app.get("/chat", async (req, reply) => {
+  const controller = new AbortController();
+  const res = reply.hijack().raw;
+  const stream = llm.chat(process.env.NODELLM_MODEL ?? "llama3.2:1b")
+    .stream(req.query.q ?? "Say hello", { signal: controller.signal });
+  res.once("close", () => {
+    if (res.writableEnded) return;
+    controller.abort();
+    stream.abort();
+  });
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" }).flushHeaders();
+  try {
+    for await (const chunk of stream) {
+      if (controller.signal.aborted) break;
+      if (chunk.content) res.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
+    }
+  } catch {
+    if (!controller.signal.aborted) res.write('event: error\ndata: {"message":"Model stream failed"}\n\n');
+  } finally {
+    if (!res.destroyed) res.end();
+  }
+});
+await app.listen({ host: "127.0.0.1", port: 3000 });
+```
+
+Try it with `curl -N 'http://127.0.0.1:3000/chat?q=Hello'`. Closing the
+connection calls `stream.abort()` to cancel the model request.
 
 <!-- END FILE: core-features/streaming.md -->
 ----------------------------------------
@@ -2429,7 +2471,7 @@ Confirm mode (`toolExecution: "confirm"`) always runs sequentially regardless of
 With `true`, every call in a turn starts at once. When the tools reach a rate-limited API, or each call is heavy, pass a number instead:
 
 ```ts
-const chat = NodeLLM.chat("gpt-4o").withTools([FetchPage]).withToolConcurrency(4);
+const chat = NodeLLM.chat("gpt-5").withTools([FetchPage]).withToolConcurrency(4);
 ```
 
 Every call still runs and returns its result, four at a time. Results reach the conversation in the order the model asked for them. The same number works for `toolConcurrency` in chat options, agents and `config`.
@@ -11130,7 +11172,7 @@ The token is used as given; get a new one before it expires.
 
 ## Deployment names
 
-On Azure you choose each deployment's name. When it is the model's own name, such as `gpt-4o` or `DeepSeek-V3.2`, NodeLLM knows the model's capabilities and price. When it isn't, say which model each deployment runs:
+On Azure you choose each deployment's name. When it is the model's own name, such as `gpt-5` or `DeepSeek-V3.2`, NodeLLM knows the model's capabilities and price. When it isn't, say which model each deployment runs:
 
 ```ts
 const llm = createLLM({
@@ -11154,7 +11196,7 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Chat and streaming**: on every chat model.
 - **Tools**: on models that call tools. GPT-5.6 and GPT-6 take function tools only through the Responses API; as on [OpenAI](openai.md), NodeLLM sends those requests, and only those, to the resource's `/openai/v1/responses`, naming your deployment.
 - **Structured output**: JSON schema and JSON mode, where the model supports them.
-- **Vision**: images on vision models such as `gpt-4o`.
+- **Vision**: images on vision models such as `gpt-4.1` and `gpt-5`.
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.
 - **Listing models**: `llm.listModels()` lists the models the resource's region offers, which you can deploy.
 
@@ -11624,11 +11666,14 @@ NodeLLM is evolving to support more complex AI-native Node.js applications.
 
 ### ✅ RECENTLY RELEASED
 
-- **[Extended Thinking](/core-features/reasoning)**: Unified interface for Claude 3.7, DeepSeek R1, and OpenAI o1/o3.
-- **[Professional ORM Support](/orm/prisma)**: Database persistence for Prisma with automated history management and professional migration workflows.
-- **Context Isolation 2.0**: Strict separation of system instructions and conversation turns for enterprise-grade safety.
-- **[Model Context Protocol (MCP)](/mcp)**: Professional integration for third-party tools, resources, and prompt templates. Phase 2 (Observability & Orchestration) is now stable.
-- **[Schema Self-Correction Middleware](/core-features/structured_output)**: Automatic detection and repair of structured-output validation failures via re-prompting.
+- **[Lead & Worker Subagents (`runAgents`, `agentsTool`, `Agent.toTool`)](/core-features/agents)**: Parallel multi-agent fan-out with shared `maxCost` and `AbortSignal` propagation, depth limits, and `beforeSubagentRequest`/`afterSubagentResponse` hooks (`1.22.0`–`1.23.1`).
+- **[Per-Step Model Routing (`routeModel`) & `usageByModel`](/core-features/chat)**: Route each turn of `ask()` or `stream()` dynamically across models while keeping prompt caching and per-model usage tracking (`1.23.0`).
+- **[Model Fallbacks & Network Retry](/advanced/error-handling)**: `chat.withFallbacks()` with `onFallback` middleware hooks, fallback-safe capability filtering, and automatic `NetworkError` retries (`1.20.0`–`1.22.0`).
+- **[Context Budgets, Stall Guard & `endWith`](/core-features/tools)**: Per-result/per-request `contextBudget` trimming, `stallGuard` loop detection, `toolConcurrency` caps, `defer: true` tool search, and `endWith` tool enforcement (`1.20.0`–`1.22.0`).
+- **[Anthropic Structured Outputs & Readable Schema Errors](/core-features/structured_output)**: Native `output_config.format` on Claude models plus concise one-line `ZodError` messages for `SchemaSelfCorrection` (`1.22.0`).
+- **[Security Hardening & Redaction](/advanced/security)**: SSRF/private-network guards (`fileSecurity`, `apiBaseSecurity`), secret file blocking, log redaction (`redactForLog`), and `PIIMaskMiddleware` tool-result/output masking (`1.22.0`).
+- **[OpenTelemetry Tracing](/monitor/otel)**: Built-in `OpenTelemetry` middleware emitting GenAI semantic-convention spans across chat, embeddings, tools, and fallbacks (`1.20.0`–`1.21.0`).
+- **[ORM & MCP Hardening](/orm/prisma)**: Subagent request tracking, `listToolCalls`, `StoppedByStoreError`, secret redaction in `@node-llm/orm`, and MCP sampling guards / Unicode sanitization in `@node-llm/mcp` (`0.4.0`, `0.11.0`–`0.12.0`).
 
 ---
 
@@ -11660,7 +11705,7 @@ We learn by doing. We will double down on high-quality, full-stack reference imp
 ## 🛡️ Ongoing
 
 - **Security First**: Continued investment in Context Isolation, PII hooks, and adversarial defense.
-- **Zero-Dependency Core**: Keeping the core library lightweight while moving heavy integrations to separate packages (e.g. `@node-llm/tools`).
+- **Small Dependency Footprint**: Keeping `@node-llm/core` minimal (currently only `zod` and `zod-to-json-schema`) while isolating heavy integrations in separate packages (e.g. `@node-llm/orm`, `@node-llm/mcp`).
 
 <!-- END FILE: roadmap.md -->
 ----------------------------------------

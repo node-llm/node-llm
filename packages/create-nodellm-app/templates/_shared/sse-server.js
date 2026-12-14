@@ -30,7 +30,7 @@ const server = createServer(async (req, res) => {
     Connection: "keep-alive"
   });
 
-  // Stop generating (and paying for tokens) if the client disconnects.
+  // Stop generating (and paying for tokens on hosted providers) if the client disconnects.
   const controller = new AbortController();
   res.on("close", () => controller.abort());
 

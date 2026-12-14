@@ -194,15 +194,15 @@ app.post("/chat", async (req, res) => {
     "Cache-Control": "no-cache",
     Connection: "keep-alive"
   });
-  const controller = new AbortController();
-  res.on("close", () => controller.abort());
+  const stream = NodeLLM.chat().stream(message);
+  res.on("close", () => stream.abort());
   try {
-    for await (const chunk of NodeLLM.chat().stream(message, { signal: controller.signal })) {
+    for await (const chunk of stream) {
       if (chunk.content) res.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
     }
     if (!res.destroyed) res.write("event: done\ndata: {}\n\n");
   } catch (error) {
-    if (!controller.signal.aborted) {
+    if (!res.destroyed) {
       res.write(`event: error\ndata: ${JSON.stringify({ error: String(error) })}\n\n`);
     }
   } finally {
@@ -212,4 +212,46 @@ app.post("/chat", async (req, res) => {
 app.listen(3000);
 ```
 
-Run `node server.mjs`, then try `curl -N -X POST localhost:3000/chat -H 'Content-Type: application/json' -d '{"message":"Hello"}'`. The response's `close` event aborts generation when the client disconnects.
+Run `node server.mjs`, then try `curl -N -X POST localhost:3000/chat -H 'Content-Type: application/json' -d '{"message":"Hello"}'`. The response's `close` event calls `stream.abort()`, so generation stops when the client disconnects.
+
+### Streaming from a Fastify route
+
+Tested with Fastify 5.12.8. With Ollama running locally, run `ollama pull llama3.2:1b` and install
+`fastify` and `@node-llm/core` in your app. Save the example as `server.mjs`
+and run `node server.mjs`. Set `NODELLM_MODEL` to use another local model
+you've pulled. Each SSE frame contains a JSON object, so generated line breaks
+do not split the frame.
+
+```js
+import Fastify from "fastify";
+import { createLLM } from "@node-llm/core";
+const app = Fastify();
+const llm = createLLM({ provider: "ollama" });
+
+app.get("/chat", async (req, reply) => {
+  const controller = new AbortController();
+  const res = reply.hijack().raw;
+  const stream = llm.chat(process.env.NODELLM_MODEL ?? "llama3.2:1b")
+    .stream(req.query.q ?? "Say hello", { signal: controller.signal });
+  res.once("close", () => {
+    if (res.writableEnded) return;
+    controller.abort();
+    stream.abort();
+  });
+  res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" }).flushHeaders();
+  try {
+    for await (const chunk of stream) {
+      if (controller.signal.aborted) break;
+      if (chunk.content) res.write(`data: ${JSON.stringify({ text: chunk.content })}\n\n`);
+    }
+  } catch {
+    if (!controller.signal.aborted) res.write('event: error\ndata: {"message":"Model stream failed"}\n\n');
+  } finally {
+    if (!res.destroyed) res.end();
+  }
+});
+await app.listen({ host: "127.0.0.1", port: 3000 });
+```
+
+Try it with `curl -N 'http://127.0.0.1:3000/chat?q=Hello'`. Closing the
+connection calls `stream.abort()` to cancel the model request.

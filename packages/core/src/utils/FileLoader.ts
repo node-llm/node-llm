@@ -7,6 +7,7 @@ import {
   FileAccessError,
   FileSecurity,
   headerOf,
+  isHttpUrl,
   readCapped
 } from "./FileSecurity.js";
 
@@ -75,7 +76,7 @@ const TEXT_EXTENSIONS = new Set([
 
 export class FileLoader {
   static async load(filePath: string, rules?: FileSecurity): Promise<ContentPart> {
-    if (filePath.startsWith("http")) {
+    if (isHttpUrl(filePath)) {
       try {
         const response = await fetchChecked(filePath, rules);
         if (!response.ok) throw new Error(`Failed to fetch file: ${response.statusText}`);

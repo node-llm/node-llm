@@ -164,3 +164,26 @@ describe("review follow-ups", () => {
     expect(JSON.stringify(provider.requests[1]!.messages)).not.toContain("jane@example.com");
   });
 });
+
+describe("card numbers", () => {
+  const pii = new PIIMaskMiddleware();
+
+  it.each([
+    ["4111111111111111", "[REDACTED]"],
+    ["4111 1111 1111 1111", "[REDACTED]"],
+    ["4111-1111-1111-1111", "[REDACTED]"],
+    ["3782 822463 10005", "[REDACTED]"]
+  ])("masks %s whole, leaving no digits behind", (card, expected) => {
+    expect(pii.mask(card)).toBe(expected);
+  });
+
+  it("keeps the text after a card number apart from the mask", () => {
+    expect(pii.mask("Card 4111 1111 1111 1111 expires 12/30")).toBe(
+      "Card [REDACTED] expires 12/30"
+    );
+  });
+
+  it("still masks ten-digit phone numbers", () => {
+    expect(pii.mask("call 415-555-2671 now")).toBe("call [REDACTED] now");
+  });
+});

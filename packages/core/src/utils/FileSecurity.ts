@@ -7,6 +7,14 @@ import * as https from "https";
 import * as path from "path";
 
 /**
+ * Whether a file reference is an http(s) URL. A bare `startsWith("http")` also matches local
+ * paths such as `http-captures/shot.png`, which would then be fetched instead of read.
+ */
+export function isHttpUrl(value: string): boolean {
+  return /^https?:\/\//i.test(value);
+}
+
+/**
  * Rules for the files and URLs a chat loads from `images` and `files`. Safe defaults apply with
  * no rules set: files that hold secrets, files that aren't regular files, files over 100 MB and
  * cloud metadata addresses are refused, and remote files time out. Set more rules when a path or
