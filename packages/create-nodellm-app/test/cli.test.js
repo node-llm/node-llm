@@ -1,7 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,11 +22,13 @@ test("parseArgs reads the directory and template in any form", () => {
     template: "streaming-api",
     help: false,
     version: false,
+    ts: false,
     unknown: []
   });
   assert.equal(parseArgs(["--template=cron-summarizer", "app"]).template, "cron-summarizer");
   assert.equal(parseArgs(["-t", "tool-agent"]).template, "tool-agent");
   assert.equal(parseArgs(["--help"]).help, true);
+  assert.equal(parseArgs(["--ts", "app", "-t", "tool-agent"]).ts, true);
 });
 
 const bin = join(dirname(fileURLToPath(import.meta.url)), "..", "bin", "create-nodellm-app.js");
@@ -59,6 +68,32 @@ for (const template of TEMPLATES) {
     assert.ok(existsSync(join(target, ".env.example")));
     assert.ok(!existsSync(join(target, "_gitignore")));
     assert.ok(!existsSync(join(target, "_env.example")));
+    assert.ok(!existsSync(join(target, "_typescript")));
+    assert.ok(!existsSync(join(target, "tsconfig.json")));
+  });
+
+  test(`scaffold creates a TypeScript ${template} project`, () => {
+    const target = join(mkdtempSync(join(tmpdir(), "cna-")), "Typed App");
+    scaffold(target, template, { ts: true });
+
+    const pkg = JSON.parse(readFileSync(join(target, "package.json"), "utf8"));
+    assert.equal(pkg.name, "typed-app");
+    assert.equal(pkg.scripts.typecheck, "tsc --noEmit");
+    assert.ok(pkg.scripts.start.includes("--import=tsx"));
+    assert.ok(pkg.devDependencies.typescript);
+    assert.ok(existsSync(join(target, "tsconfig.json")));
+    assert.ok(existsSync(join(target, ".env.example")));
+    assert.ok(existsSync(join(target, ".gitignore")));
+    assert.ok(!existsSync(join(target, "_typescript")));
+    const entry = {
+      "tool-agent": "index",
+      "streaming-api": "server",
+      "ollama-local": "server",
+      "cron-summarizer": "summarize"
+    }[template];
+    assert.ok(existsSync(join(target, `${entry}.ts`)));
+    assert.ok(!existsSync(join(target, `${entry}.js`)));
+    assert.match(readFileSync(join(target, "README.md"), "utf8"), /npm run typecheck/);
   });
 }
 
@@ -94,6 +129,7 @@ test("nextSteps lists the project commands for a template", () => {
   assert.deepEqual(nextSteps("my-app", "ollama-local"), [
     "cd my-app",
     "npm install",
+    "cp .env.example .env",
     "ollama pull llama3.2",
     "npm start"
   ]);
@@ -107,6 +143,30 @@ test("nextSteps lists the project commands for a template", () => {
 
 const packageDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const sharedServer = join(packageDir, "templates", "_shared", "sse-server.js");
+
+test("nextSteps adds the typecheck before npm start for TypeScript projects", () => {
+  assert.deepEqual(nextSteps("my-app", "tool-agent", { ts: true }).slice(-2), [
+    "npm run typecheck",
+    "npm start"
+  ]);
+});
+
+test("every template file has a JavaScript and a TypeScript version", () => {
+  const templates = join(packageDir, "templates");
+  const names = (dir, ext) =>
+    existsSync(dir)
+      ? readdirSync(dir)
+          .filter((file) => file.endsWith(ext))
+          .map((file) => file.slice(0, -ext.length))
+          .sort()
+      : [];
+  for (const template of TEMPLATES) {
+    const dir = join(templates, template);
+    assert.deepEqual(names(join(dir, "_typescript"), ".ts"), names(dir, ".js"), template);
+  }
+  const shared = join(templates, "_shared");
+  assert.deepEqual(names(shared, ".ts"), names(shared, ".js"));
+});
 
 test("both streaming templates get the same server.js from templates/_shared", () => {
   const shared = readFileSync(sharedServer, "utf8");
