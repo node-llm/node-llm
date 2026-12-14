@@ -1,3 +1,4 @@
+import { appendSseChunk } from "../../utils/sse.js";
 import { ChatRequest, ChatChunk } from "../Provider.js";
 import { APIError } from "../../errors/index.js";
 import { logger } from "../../utils/logger.js";
@@ -64,7 +65,8 @@ export class DeepSeekStreaming {
           body: JSON.stringify(body),
           signal: abortController.signal
         },
-        requestTimeout
+        requestTimeout,
+        { coverBody: false }
       );
 
       if (!response.ok) {
@@ -89,7 +91,7 @@ export class DeepSeekStreaming {
         if (readerDone) break;
 
         const chunk = decoder.decode(value, { stream: true });
-        buffer += chunk;
+        buffer = appendSseChunk(buffer, chunk);
 
         const lines = buffer.split("\n\n");
         buffer = lines.pop() || "";
@@ -133,6 +135,10 @@ export class DeepSeekStreaming {
             }
 
             const delta = json.choices?.[0]?.delta;
+
+            if (json.choices?.[0]?.finish_reason) {
+              yield { content: "", finish_reason: json.choices[0].finish_reason };
+            }
             const deltaContent = delta?.content;
             const deltaReasoning = delta?.reasoning_content;
 

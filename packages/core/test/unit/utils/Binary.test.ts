@@ -57,7 +57,10 @@ describe("BinaryUtils", () => {
           mimeType: "image/png",
           data: mockBuffer.toString("base64")
         });
-        expect(global.fetch).toHaveBeenCalledWith("https://example.com/image.png");
+        expect(global.fetch).toHaveBeenCalledWith(
+          "https://example.com/image.png",
+          expect.objectContaining({ redirect: "manual" })
+        );
       });
 
       it("should guess mime type when content-type header is missing", async () => {
@@ -97,6 +100,20 @@ describe("BinaryUtils", () => {
 
       afterEach(() => {
         vi.restoreAllMocks();
+      });
+
+      it("should read a local path that starts with 'http' instead of fetching it", async () => {
+        const mockBuffer = Buffer.from("fake png data");
+        global.fetch = vi.fn().mockRejectedValue(new Error("must not fetch a local path"));
+        vi.spyOn(fs.promises, "readFile").mockResolvedValue(mockBuffer);
+
+        const result = await BinaryUtils.toBase64("http-captures/shot.png");
+
+        expect(global.fetch).not.toHaveBeenCalled();
+        expect(result).toEqual({
+          mimeType: "image/png",
+          data: mockBuffer.toString("base64")
+        });
       });
 
       it("should read and convert local PNG file", async () => {

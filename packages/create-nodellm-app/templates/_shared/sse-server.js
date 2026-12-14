@@ -15,7 +15,7 @@ const server = createServer(async (req, res) => {
 
   let message;
   try {
-    message = (JSON.parse(body) as { message?: unknown }).message;
+    message = JSON.parse(body).message;
   } catch {
     message = undefined;
   }
@@ -30,7 +30,7 @@ const server = createServer(async (req, res) => {
     Connection: "keep-alive"
   });
 
-  // Stop generating (and paying for tokens) if the client disconnects.
+  // Stop generating (and paying for tokens on hosted providers) if the client disconnects.
   const controller = new AbortController();
   res.on("close", () => controller.abort());
 
@@ -42,9 +42,7 @@ const server = createServer(async (req, res) => {
     res.write("event: done\ndata: {}\n\n");
   } catch (error) {
     if (!controller.signal.aborted) {
-      res.write(
-        `event: error\ndata: ${JSON.stringify({ error: error instanceof Error ? error.message : String(error) })}\n\n`
-      );
+      res.write(`event: error\ndata: ${JSON.stringify({ error: error.message })}\n\n`);
     }
   }
   res.end();

@@ -1,4 +1,7 @@
+import { toolErrorText } from "./ToolErrorText.js";
+import { mergeFileSecurity } from "../utils/FileSecurity.js";
 import { windowToolResults } from "./ToolResultWindow.js";
+import { applyRequestBudget, budgetLimits, ContextBudget, cutToolResult } from "./ContextBudget.js";
 import { FileLoader } from "../utils/FileLoader.js";
 import { Message } from "./Message.js";
 import {
@@ -42,14 +45,25 @@ import {
   DEFAULT_MAX_CORRECTIONS,
   DEFAULT_MAX_TOOL_CALLS
 } from "../constants.js";
-import { ConfigurationError, CostLimitError, ToolCallLimitError } from "../errors/index.js";
+import {
+  AgentDepthError,
+  ConfigurationError,
+  CostLimitError,
+  EndToolNotCalledError,
+  ToolCallLimitError
+} from "../errors/index.js";
+import { calledTool, EndWith, endWithTool } from "./EndWith.js";
+import { stallWatch } from "./StallGuard.js";
 import { ChatValidator } from "./Validation.js";
 import { ToolHandler } from "./ToolHandler.js";
 import {
   shouldRunToolCallsConcurrently,
+  toolWorkerLimit,
   executeToolCallOutcomes,
   toolCallLimitResults,
-  unrunToolCallResults
+  unrunToolCallResults,
+  runToolCallEnd,
+  runToolResult
 } from "./ToolCallOutcome.js";
 import { logger } from "../utils/logger.js";
 import {
@@ -75,17 +89,38 @@ export interface AskOptions {
   headers?: Record<string, string>;
   maxToolCalls?: number;
   maxCorrections?: number;
+  /** Overrides the chat's `endWith` for this ask; `null` turns it off. */
+  endWith?: EndWith | null;
   requestTimeout?: number;
   thinking?: ThinkingConfig;
   prediction?: string | ContentPart[];
   signal?: AbortSignal;
   inputs?: Record<string, any>;
+  /** @internal The ask a subagent was started from; set by Agent.asTool(). */
+  parentAsk?: AskFrame;
 }
 
 import { ChatResponseString } from "./ChatResponse.js";
+import { routedModel } from "./ModelRoute.js";
+import { SideUsage, addUsage } from "./SideUsage.js";
+import {
+  AskFrame,
+  askFrames,
+  addToParents,
+  parentOverLimit,
+  MAX_AGENT_DEPTH,
+  inheritedSignal,
+  addToParentsByModel,
+  beforeSubagentRequest,
+  afterSubagentResponse,
+  type SubagentResponse
+} from "./AskFrame.js";
 
 export class Chat<S = unknown> {
   private messages: Message[] = [];
+  private readonly sideUsage = new SideUsage();
+  /** What subagents started from this chat's asks used, at any depth */
+  private readonly subagentUsage: Usage[] = [];
   private systemMessages: Message[] = [];
   private executor: Executor;
   private middlewares: Middleware[] = [];
@@ -143,6 +178,10 @@ export class Chat<S = unknown> {
       this.options.toolConcurrency = config.toolConcurrency;
     }
 
+    if (this.options.contextBudget === undefined) {
+      this.options.contextBudget = config.contextBudget;
+    }
+
     if (options.tools) {
       const toolList = options.tools;
       this.options.tools = []; // Clear and re-add via normalized method
@@ -165,7 +204,7 @@ export class Chat<S = unknown> {
    * Aggregate usage across the entire conversation
    */
   get totalUsage(): Usage {
-    return this.messages.reduce(
+    const total = this.messages.reduce(
       (acc, msg) => {
         if (msg.usage) {
           acc.input_tokens += msg.usage.input_tokens;
@@ -187,6 +226,19 @@ export class Chat<S = unknown> {
         cost: 0
       }
     );
+    for (const usage of this.sideUsage.counted) addUsage(total, usage);
+    for (const usage of this.subagentUsage) addUsage(total, usage);
+    return total;
+  }
+
+  /**
+   * Counts a call made outside this chat's own requests, such as a tool asking another model
+   * about an image: in `totalUsage`, and in the ask running now, so `maxCost` includes it. Pass the
+   * other call's `usage`, with its `cost`.
+   */
+  countUsage(usage: Usage): this {
+    this.sideUsage.count(usage);
+    return this;
   }
 
   /**
@@ -522,11 +574,24 @@ export class Chat<S = unknown> {
   }
 
   /**
+   * Keeps tool results within shares of the model's context window: a result
+   * longer than `perResult` is cut when it is added, and a request larger
+   * than `perRequest` leaves out its oldest tool results. `null` turns off a
+   * budget set in `config`.
+   */
+  withContextBudget(budget: ContextBudget | null): this {
+    this.options.contextBudget = budget;
+    return this;
+  }
+
+  /**
    * Enable or disable concurrent execution of independent tool calls
    * returned in the same turn. Disabled ("confirm" mode always runs
-   * sequentially since approval is interactive).
+   * sequentially since approval is interactive). A number caps how many
+   * run at once, such as 4 for tools that reach a rate-limited API: every
+   * call still runs, that many at a time.
    */
-  withToolConcurrency(enabled: boolean): this {
+  withToolConcurrency(enabled: boolean | number): this {
     this.options.toolConcurrency = enabled;
     return this;
   }
@@ -583,6 +648,30 @@ export class Chat<S = unknown> {
   }
 
   /**
+   * Called before each request of any subagent started below this chat's asks, at any depth,
+   * such as a worker of runAgents(). A hook that throws stops that subagent with its error.
+   */
+  beforeSubagentRequest(handler: () => void | Promise<void>): this {
+    this.options.onBeforeSubagentRequestHandlers = [
+      ...(this.options.onBeforeSubagentRequestHandlers ?? []),
+      handler
+    ];
+    return this;
+  }
+
+  /**
+   * Called after each response of any subagent started below this chat's asks, at any depth,
+   * with its usage and model, for example to record what each worker spent.
+   */
+  afterSubagentResponse(handler: (response: SubagentResponse) => void | Promise<void>): this {
+    this.options.onAfterSubagentResponseHandlers = [
+      ...(this.options.onAfterSubagentResponseHandlers ?? []),
+      handler
+    ];
+    return this;
+  }
+
+  /**
    * Ask the model a question
    */
   // Typed by the chat's schema: response.data is the schema's type after
@@ -591,13 +680,67 @@ export class Chat<S = unknown> {
     content: string | ContentPart[],
     options?: AskOptions
   ): Promise<ChatResponseString & { data: S }> {
+    const parent = options?.parentAsk;
+    const depth = (parent?.depth ?? 0) + 1;
+    if (depth > MAX_AGENT_DEPTH) throw new AgentDepthError(MAX_AGENT_DEPTH);
+    const signal = inheritedSignal(options?.signal, parent);
+    const frame: AskFrame = {
+      depth,
+      parent,
+      maxCost: this.options.maxCost,
+      signal,
+      subagentUsage: this.subagentUsage,
+      beforeSubagentRequest: this.options.onBeforeSubagentRequestHandlers,
+      afterSubagentResponse: this.options.onAfterSubagentResponseHandlers
+    };
+    const askOptions = signal === options?.signal ? options : { ...options, signal };
+    return askFrames.run(frame, () => this.runAsk(content, askOptions, frame));
+  }
+
+  /**
+   * Before a subagent's request: stops it when an ask above it has reached its cost limit or
+   * been cancelled, and runs the hooks of the asks above it.
+   */
+  private async beforeTreeRequest(frame: AskFrame): Promise<void> {
+    if (!frame.parent) return;
+    frame.signal?.throwIfAborted();
+    const overParent = parentOverLimit(frame);
+    if (overParent) throw new CostLimitError(overParent.maxCost!, overParent.usage!);
+    await beforeSubagentRequest(frame);
+  }
+
+  /** After a subagent's response: tells the asks above it what it used. */
+  private async afterTreeResponse(
+    frame: AskFrame,
+    usage: Usage | undefined,
+    latency: number
+  ): Promise<void> {
+    if (!frame.parent || !usage) return;
+    addToParentsByModel(frame, this.executor.servedBy?.model ?? this.model, usage);
+    await afterSubagentResponse(frame, {
+      usage,
+      model: this.executor.servedBy?.model ?? this.model,
+      provider: (this.executor.servedBy?.provider ?? this.provider).id,
+      latency
+    });
+  }
+
+  private async runAsk(
+    content: string | ContentPart[],
+    options: AskOptions | undefined,
+    frame: AskFrame
+  ): Promise<ChatResponseString & { data: S }> {
     const requestId = randomUUID();
     const state: Record<string, unknown> = {};
 
     let messageContent: unknown = content;
     const files = [...(options?.images ?? []), ...(options?.files ?? [])];
     if (files.length > 0) {
-      const processedFiles = await Promise.all(files.map((f: string) => FileLoader.load(f)));
+      const processedFiles = await Promise.all(
+        files.map((f: string) =>
+          FileLoader.load(f, mergeFileSecurity(config.fileSecurity, this.options.fileSecurity))
+        )
+      );
       const hasBinary = processedFiles.some(isBinaryContent);
 
       ChatValidator.validateVision(this.provider, this.model, hasBinary, this.options);
@@ -621,6 +764,11 @@ export class Chat<S = unknown> {
       role: "user",
       content: messageContent as MessageContent
     });
+    const askStart = this.messages.length;
+    const endWith = endWithTool(
+      options?.endWith !== undefined ? options.endWith : this.options.endWith
+    );
+    let endWithReminded = false;
 
     // Process Schema/Structured Output
     let responseFormat: ResponseFormat | undefined = this.options.responseFormat;
@@ -642,6 +790,7 @@ export class Chat<S = unknown> {
     }
 
     // Prepare Middleware Context
+    const budget = budgetLimits(this.options.contextBudget, this.provider, this.model);
     const context: MiddlewareContext = {
       requestId,
       provider: this.provider.id,
@@ -697,23 +846,40 @@ export class Chat<S = unknown> {
     try {
       // 1. onRequest Hook
       await runMiddleware(this.middlewares, "onRequest", context);
+      const middlewareFallback = (event: FallbackEvent) =>
+        runMiddleware(this.middlewares, "onFallback", context, event);
 
       let assistantMessage: ChatResponseString;
       let finalResponse: ChatResponseString & { data: S };
       let correctionAttempt = 0;
       const totalUsage: Usage = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+      const usageByModel: Record<string, Usage> = {};
+      frame.usageByModel = usageByModel;
+      this.sideUsage.current = totalUsage;
+      frame.usage = totalUsage;
 
       // Self-Correction Loop
       while (true) {
+        // A correction re-asks with the answer and the feedback, which are only in this.messages.
+        if (correctionAttempt > 0) context.messages = [...this.systemMessages, ...this.messages];
         // Prepare execution options
         const messagesToUse = context.messages || [];
+        let turnModel = routedModel(this.options.routeModel, {
+          turn: 0,
+          toolCalls: [],
+          messages: messagesToUse,
+          model: this.model
+        });
         const executeOptions = {
-          model: this.model,
-          messages: windowToolResults(messagesToUse, this.options.keepToolResults),
+          model: turnModel,
+          messages: applyRequestBudget(
+            windowToolResults(messagesToUse, this.options.keepToolResults),
+            budget
+          ),
           tools: requestTools(this.options.tools as ToolDefinition[], messagesToUse),
           temperature: requestTemperature(
             this.provider,
-            this.model,
+            turnModel,
             options?.temperature ?? this.options.temperature
           ),
           max_tokens: options?.maxTokens ?? this.options.maxTokens ?? config.maxTokens,
@@ -726,7 +892,7 @@ export class Chat<S = unknown> {
             options?.requestTimeout ?? this.options.requestTimeout ?? config.requestTimeout,
           thinking: options?.thinking ?? this.options.thinking,
           prediction: options?.prediction ?? this.options.prediction,
-          promptCache: requestPromptCache(this.provider, this.model, this.options.promptCache),
+          promptCache: requestPromptCache(this.provider, turnModel, this.options.promptCache),
           signal: options?.signal,
           ...this.options.params
         };
@@ -738,7 +904,7 @@ export class Chat<S = unknown> {
         );
 
         const servedProvider = () => this.executor.servedBy?.provider ?? this.provider;
-        const servedModel = () => this.executor.servedBy?.model ?? this.model;
+        const servedModel = () => this.executor.servedBy?.model ?? turnModel;
         const trackUsage = (u?: Usage) => {
           if (u) {
             if (u.cost === undefined) {
@@ -767,16 +933,31 @@ export class Chat<S = unknown> {
             if (u.output_cost !== undefined) {
               totalUsage.output_cost = (totalUsage.output_cost ?? 0) + u.output_cost;
             }
+            const byModel = (usageByModel[servedModel()] ??= {
+              input_tokens: 0,
+              output_tokens: 0,
+              total_tokens: 0
+            });
+            byModel.input_tokens += u.input_tokens;
+            byModel.output_tokens += u.output_tokens;
+            byModel.total_tokens += u.total_tokens;
+            if (u.cached_tokens)
+              byModel.cached_tokens = (byModel.cached_tokens ?? 0) + u.cached_tokens;
+            if (u.cost !== undefined) byModel.cost = (byModel.cost ?? 0) + u.cost;
+            // A subagent's spending is its parents' too.
+            addToParents(frame, u);
           }
         };
 
         // Start generation
         await runAllHandlers(newMessageHandlers);
+        await this.beforeTreeRequest(frame);
         let requestStarted = Date.now();
-        let response = await this.executor.executeChat(executeOptions);
+        let response = await this.executor.executeChat(executeOptions, middlewareFallback);
         const firstLatency = Date.now() - requestStarted;
         let totalLatency = firstLatency;
         trackUsage(response.usage);
+        await this.afterTreeResponse(frame, response.usage, firstLatency);
 
         assistantMessage = new ChatResponseString(
           response.content ?? "",
@@ -812,6 +993,7 @@ export class Chat<S = unknown> {
           options?.maxToolCalls ?? this.options.maxToolCalls ?? DEFAULT_MAX_TOOL_CALLS;
         let stepCount = 0;
         let haltTriggered = false;
+        const stalls = stallWatch(this.options.stallGuard);
 
         // Tool Calling Loop
         while (response.tool_calls && response.tool_calls.length > 0 && !haltTriggered) {
@@ -838,6 +1020,18 @@ export class Chat<S = unknown> {
             );
             throw new CostLimitError(maxCost, totalUsage);
           }
+          // A subagent stops when an ask above it has reached its own limit.
+          const overParent = parentOverLimit(frame);
+          if (overParent) {
+            this.messages.push(
+              ...unrunToolCallResults(
+                this.provider,
+                response.tool_calls,
+                `the cost limit ($${overParent.maxCost}) was reached`
+              )
+            );
+            throw new CostLimitError(overParent.maxCost!, overParent.usage!);
+          }
 
           const runConcurrently = shouldRunToolCallsConcurrently(
             this.options.toolConcurrency,
@@ -856,7 +1050,8 @@ export class Chat<S = unknown> {
             },
             this.middlewares,
             context,
-            runConcurrently
+            runConcurrently,
+            toolWorkerLimit(this.options.toolConcurrency)
           );
 
           for (const outcome of outcomes) {
@@ -872,8 +1067,12 @@ export class Chat<S = unknown> {
             if (outcome.kind === "success") {
               const { toolResult } = outcome;
               this.messages.push(
-                this.provider.formatToolResultMessage(toolResult.tool_call_id, toolResult.content)
+                this.provider.formatToolResultMessage(
+                  toolResult.tool_call_id,
+                  cutToolResult(toolResult.content, budget)
+                )
               );
+              stalls?.record(toolCall, toolResult.content, false);
 
               if (toolResult.halted) {
                 haltTriggered = true;
@@ -915,16 +1114,20 @@ export class Chat<S = unknown> {
                   combinedToolCallStart,
                   combinedToolCallEnd
                 );
-                await runMiddleware(
+                const changed = await runToolCallEnd(
                   this.middlewares,
-                  "onToolCallEnd",
                   context,
                   toolCall,
                   toolResult.content
                 );
+                if (changed !== undefined) toolResult.content = changed;
                 this.messages.push(
-                  this.provider.formatToolResultMessage(toolResult.tool_call_id, toolResult.content)
+                  this.provider.formatToolResultMessage(
+                    toolResult.tool_call_id,
+                    cutToolResult(toolResult.content, budget)
+                  )
                 );
+                stalls?.record(toolCall, toolResult.content, false);
                 continue;
               } catch (retryError) {
                 currentError = retryError;
@@ -938,13 +1141,14 @@ export class Chat<S = unknown> {
               }
             }
 
+            let errorResult = `Fatal error executing tool '${toolCall.function.name}': ${toolErrorText(currentError)}`;
+            errorResult =
+              (await runToolResult(this.middlewares, context, toolCall, errorResult, true)) ??
+              errorResult;
             this.messages.push(
-              this.provider.formatToolResultMessage(
-                toolCall.id,
-                `Fatal error executing tool '${toolCall.function.name}': ${(currentError as Error).message}`,
-                { isError: true }
-              )
+              this.provider.formatToolResultMessage(toolCall.id, errorResult, { isError: true })
             );
+            stalls?.record(toolCall, errorResult, true);
 
             if (directive === "CONTINUE") continue;
 
@@ -956,44 +1160,63 @@ export class Chat<S = unknown> {
 
           if (haltTriggered) break;
 
+          const stalled = stalls?.error(totalUsage);
+          if (stalled) throw stalled;
+
           // Content policy hooks see every request in the loop, as they do when streaming.
           const followUpMessages = await runChainHandlers(
             beforeRequestHandlers,
-            windowToolResults(
-              [...this.systemMessages, ...this.messages],
-              this.options.keepToolResults
+            applyRequestBudget(
+              windowToolResults(
+                [...this.systemMessages, ...this.messages],
+                this.options.keepToolResults
+              ),
+              budget
             )
           );
 
-          requestStarted = Date.now();
-          response = await this.executor.executeChat({
-            model: this.model,
-            messages: followUpMessages,
-            tools: requestTools(this.options.tools as ToolDefinition[], [
-              ...this.systemMessages,
-              ...this.messages
-            ]),
-            temperature: requestTemperature(
-              this.provider,
-              this.model,
-              options?.temperature ?? this.options.temperature
-            ),
-            max_tokens: options?.maxTokens ?? this.options.maxTokens ?? config.maxTokens,
-            headers: this.options.headers,
-            response_format: responseFormat,
-            tool_choice: this.options.toolChoice,
-            parallel_tool_calls:
-              this.options.toolCalls === "one" || this.options.toolCalls === 1 ? false : undefined,
-            requestTimeout:
-              options?.requestTimeout ?? this.options.requestTimeout ?? config.requestTimeout,
-            prediction: options?.prediction ?? this.options.prediction,
-            promptCache: requestPromptCache(this.provider, this.model, this.options.promptCache),
-            signal: options?.signal,
-            ...this.options.params
+          await this.beforeTreeRequest(frame);
+          turnModel = routedModel(this.options.routeModel, {
+            turn: stepCount,
+            toolCalls: response.tool_calls ?? [],
+            messages: [...this.systemMessages, ...this.messages],
+            model: this.model
           });
+          requestStarted = Date.now();
+          response = await this.executor.executeChat(
+            {
+              model: turnModel,
+              messages: followUpMessages,
+              tools: requestTools(this.options.tools as ToolDefinition[], [
+                ...this.systemMessages,
+                ...this.messages
+              ]),
+              temperature: requestTemperature(
+                this.provider,
+                turnModel,
+                options?.temperature ?? this.options.temperature
+              ),
+              max_tokens: options?.maxTokens ?? this.options.maxTokens ?? config.maxTokens,
+              headers: this.options.headers,
+              response_format: responseFormat,
+              tool_choice: this.options.toolChoice,
+              parallel_tool_calls:
+                this.options.toolCalls === "one" || this.options.toolCalls === 1
+                  ? false
+                  : undefined,
+              requestTimeout:
+                options?.requestTimeout ?? this.options.requestTimeout ?? config.requestTimeout,
+              prediction: options?.prediction ?? this.options.prediction,
+              promptCache: requestPromptCache(this.provider, turnModel, this.options.promptCache),
+              signal: options?.signal,
+              ...this.options.params
+            },
+            middlewareFallback
+          );
           const latency = Date.now() - requestStarted;
           totalLatency += latency;
           trackUsage(response.usage);
+          await this.afterTreeResponse(frame, response.usage, latency);
 
           assistantMessage = new ChatResponseString(
             response.content ?? "",
@@ -1024,6 +1247,20 @@ export class Chat<S = unknown> {
           }
         }
 
+        // A turn that should have ended with a tool is reminded once, then fails.
+        if (
+          endWith &&
+          !haltTriggered &&
+          !response.tool_calls?.length &&
+          !calledTool(this.messages, askStart, endWith.tool)
+        ) {
+          if (endWithReminded) throw new EndToolNotCalledError(endWith.tool, totalUsage);
+          endWithReminded = true;
+          this.messages.push({ role: "user", content: endWith.reminder });
+          context.messages = [...this.systemMessages, ...this.messages];
+          continue;
+        }
+
         finalResponse = new ChatResponseString(
           assistantMessage.toString() || "",
           totalUsage,
@@ -1039,6 +1276,7 @@ export class Chat<S = unknown> {
         ) as unknown as ChatResponseString & { data: S };
         // What ask() returns covers every request in it, so its latency is their total.
         finalResponse.latency = totalLatency;
+        finalResponse.usageByModel = usageByModel;
 
         // 5. onResponse Hook
         const requestDirective = await runMiddleware<RequestDirective>(
@@ -1066,7 +1304,13 @@ export class Chat<S = unknown> {
             continue;
           }
           if (requestDirective.action === "REPLACE") {
-            return requestDirective.response as ChatResponseString & { data: S };
+            // The history keeps the answer that was returned, so a later ask sends that one.
+            const replaced = requestDirective.response;
+            const last = this.messages[this.messages.length - 1];
+            if (last?.role === "assistant" && replaced instanceof ChatResponseString) {
+              last.content = replaced.toString();
+            }
+            return replaced as ChatResponseString & { data: S };
           }
         }
 
@@ -1093,6 +1337,9 @@ export class Chat<S = unknown> {
         // For now, only onResponse triggers self-correction for simplicity.
       }
       throw err;
+    } finally {
+      // Calls counted after the ask ends go to the chat's total only.
+      this.sideUsage.current = undefined;
     }
   }
 
@@ -1105,7 +1352,8 @@ export class Chat<S = unknown> {
       this.model,
       this.options,
       this.messages,
-      this.systemMessages
+      this.systemMessages,
+      this.sideUsage
     );
     return streamer.create(content, options);
   }
@@ -1115,6 +1363,11 @@ export class Chat<S = unknown> {
    */
   private normalizeTool(tool: ToolResolvable): ToolDefinition | null {
     let toolInstance: unknown;
+
+    // An agent class (anything with a static toTool) becomes a subagent tool.
+    if (typeof tool === "function" && typeof (tool as { toTool?: unknown }).toTool === "function") {
+      return (tool as unknown as { toTool: () => ToolDefinition }).toTool();
+    }
 
     // Handle class constructor
     if (typeof tool === "function") {

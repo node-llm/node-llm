@@ -17,7 +17,7 @@ export class GeminiStreaming {
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const abortController = controller || new AbortController();
     const temperature = Capabilities.normalizeTemperature(request.temperature, request.model);
-    const url = `${this.baseUrl}/models/${request.model}:streamGenerateContent?alt=sse&key=${this.apiKey}`;
+    const url = `${this.baseUrl}/models/${request.model}:streamGenerateContent?alt=sse`;
 
     const { contents, systemInstructionParts } = await GeminiChatUtils.convertMessages(
       request.messages
@@ -123,12 +123,14 @@ export class GeminiStreaming {
         {
           method: "POST",
           headers: {
+            "x-goog-api-key": this.apiKey,
             "Content-Type": "application/json"
           },
           body: JSON.stringify(payload),
           signal: abortController.signal
         },
-        request.requestTimeout
+        request.requestTimeout,
+        { coverBody: false }
       );
 
       if (!response.ok) {
@@ -197,6 +199,10 @@ export class GeminiStreaming {
                     ...(part.thoughtSignature && { thought_signature: part.thoughtSignature })
                   });
                 }
+              }
+
+              if (json.candidates?.[0]?.finishReason) {
+                yield { content: "", finish_reason: json.candidates[0].finishReason };
               }
 
               // Capture usage metadata (usually in the last chunk)

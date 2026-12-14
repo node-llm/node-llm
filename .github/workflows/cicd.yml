@@ -12,6 +12,7 @@ on:
       - ".github/workflows/cicd.yml"
       - "README.md"
       - "docs/**"
+      - "scripts/generate-llms-full*.mjs"
   pull_request:
     branches: ["main"]
     paths:
@@ -23,12 +24,13 @@ on:
       - ".github/workflows/cicd.yml"
       - "README.md"
       - "docs/**"
+      - "scripts/generate-llms-full*.mjs"
   workflow_call:
 
-# Define default permissions for this workflow
+# Read-only by default: the test job runs code from pull requests. Only the publish job, which
+# runs on main, can write.
 permissions:
-  contents: write # Needed for creating releases
-  packages: write # Needed for publishing to npm
+  contents: read
 
 jobs:
   test:
@@ -38,15 +40,14 @@ jobs:
         node-version: ["20.x", "22.x"]
 
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: "pnpm"
@@ -64,6 +65,9 @@ jobs:
 
       - name: Lint
         run: pnpm run lint || echo "Linting failed but continuing tests"
+
+      - name: Check docs/llms-full.txt is up to date
+        run: pnpm run docs:llms:check
 
       - name: Run tests
         run: pnpm -r test
@@ -91,21 +95,23 @@ jobs:
     needs: test
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # Needed for creating releases
+      packages: write # Needed for publishing to GitHub Packages
     strategy:
       fail-fast: false
       matrix:
         package-path: ["packages/core", "packages/orm", "packages/testing", "packages/mcp"]
 
     steps:
-      - uses: actions/checkout@v4
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 9
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22.x"
           cache: "pnpm"
@@ -160,7 +166,7 @@ jobs:
 
       - name: Setup Node.js for GitHub Packages
         if: steps.check_version.outputs.version_changed == 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22.x"
           registry-url: "https://npm.pkg.github.com"
@@ -175,7 +181,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.check_version.outputs.version_changed == 'true'
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: ${{ steps.pkg.outputs.dir }}-v${{ steps.pkg.outputs.version }}
           name: ${{ steps.pkg.outputs.dir }} v${{ steps.pkg.outputs.version }}

@@ -9,6 +9,7 @@ url: "https://nodellm.dev"
 baseurl: ""
 
 aux_links:
+  "GitHub": "https://github.com/node-llm/node-llm"
   "Blog": "https://www.eshaiju.com/blog"
 aux_links_new_tab: true
 

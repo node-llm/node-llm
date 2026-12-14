@@ -17,16 +17,42 @@ import { fileURLToPath } from "node:url";
 const TEMPLATES = {
   "tool-agent": "A chat agent that calls your own tools",
   "streaming-api": "An HTTP endpoint that streams answers (Server-Sent Events)",
+  "ollama-local": "A fully local chat that runs on Ollama, no API key",
   "cron-summarizer": "A scheduled job that summarizes text into structured data"
 };
 
 const templatesDir = join(dirname(fileURLToPath(import.meta.url)), "..", "templates");
 
+// Templates that call a hosted provider share these steps; ollama-local needs no key.
+const DEFAULT_NEXT_STEPS = [
+  "npm install",
+  "cp .env.example .env    # then add your provider and API key",
+  "npm start"
+];
+
+const NEXT_STEPS = {
+  "ollama-local": ["npm install", "cp .env.example .env", "ollama pull llama3.2", "npm start"]
+};
+
+export function nextSteps(dir, template, { ts = false } = {}) {
+  const steps = [...(NEXT_STEPS[template] ?? DEFAULT_NEXT_STEPS)];
+  if (ts) steps.splice(steps.indexOf("npm start"), 0, "npm run typecheck");
+  return [`cd ${dir}`, ...steps];
+}
+
+// Files kept once in templates/_shared, as [file in _shared, name in the project].
+// Each .js file has a .ts version beside it, used with --ts.
+const SHARED_FILES = {
+  "streaming-api": [["sse-server.js", "server.js"]],
+  "ollama-local": [["sse-server.js", "server.js"]]
+};
+
 function usage() {
   console.log(`Usage: npx create-nodellm-app <project-dir> [--template <name>] [--ts]
+       npx create-nodellm-app --version
 
 Options:
-  --ts              Generate a TypeScript project
+  --ts             Generate a TypeScript project
 
 Templates:
 ${Object.entries(TEMPLATES)
@@ -34,14 +60,28 @@ ${Object.entries(TEMPLATES)
   .join("\n")}`);
 }
 
+function version() {
+  const pkgPath = join(dirname(fileURLToPath(import.meta.url)), "..", "package.json");
+  return JSON.parse(readFileSync(pkgPath, "utf8")).version;
+}
+
 export function parseArgs(argv) {
-  const args = { dir: undefined, template: undefined, help: false, ts: false };
+  const args = {
+    dir: undefined,
+    template: undefined,
+    help: false,
+    version: false,
+    ts: false,
+    unknown: []
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "-h" || arg === "--help") args.help = true;
+    else if (arg === "-v" || arg === "--version") args.version = true;
     else if (arg === "--ts") args.ts = true;
     else if (arg === "-t" || arg === "--template") args.template = argv[++i];
     else if (arg.startsWith("--template=")) args.template = arg.slice("--template=".length);
+    else if (arg.startsWith("-")) args.unknown.push(arg);
     else if (!args.dir) args.dir = arg;
   }
   return args;
@@ -56,6 +96,19 @@ async function ask(question) {
   }
 }
 
+// The TypeScript files of a template, as [source path, name in the project].
+function typescriptFiles(template) {
+  const ownDir = join(templatesDir, template, "_typescript");
+  const own = existsSync(ownDir)
+    ? readdirSync(ownDir).map((file) => [join(ownDir, file), file])
+    : [];
+  const shared = (SHARED_FILES[template] ?? [])
+    .map((names) => names.map((name) => name.replace(/\.js$/, ".ts")))
+    .map(([from, to]) => [join(templatesDir, "_shared", from), to])
+    .filter(([from]) => existsSync(from));
+  return [...own, ...shared];
+}
+
 export function scaffold(targetDir, template, { ts = false } = {}) {
   if (!TEMPLATES[template]) {
     throw new Error(
@@ -66,17 +119,24 @@ export function scaffold(targetDir, template, { ts = false } = {}) {
     throw new Error(`${targetDir} already exists and is not empty.`);
   }
 
-  cpSync(join(templatesDir, template), targetDir, { recursive: true });
+  const tsFiles = ts ? typescriptFiles(template) : [];
+  if (ts && tsFiles.length === 0) {
+    throw new Error(`The "${template}" template has no TypeScript version yet.`);
+  }
 
-  const tsDir = join(targetDir, "_typescript");
+  cpSync(join(templatesDir, template), targetDir, { recursive: true });
+  for (const [from, to] of SHARED_FILES[template] ?? []) {
+    cpSync(join(templatesDir, "_shared", from), join(targetDir, to));
+  }
+
+  rmSync(join(targetDir, "_typescript"), { recursive: true, force: true });
+  for (const [from, to] of tsFiles) {
+    cpSync(from, join(targetDir, to));
+    rmSync(join(targetDir, to.replace(/\.ts$/, ".js")));
+  }
   if (ts) {
-    for (const file of readdirSync(tsDir)) {
-      cpSync(join(tsDir, file), join(targetDir, file));
-      rmSync(join(targetDir, file.replace(/\.ts$/, ".js")));
-    }
     cpSync(join(templatesDir, "_typescript", "tsconfig.json"), join(targetDir, "tsconfig.json"));
   }
-  rmSync(tsDir, { recursive: true });
 
   // npm drops dotfiles named .gitignore from published packages, so templates ship it as _gitignore.
   for (const [from, to] of [
@@ -113,7 +173,13 @@ export function scaffold(targetDir, template, { ts = false } = {}) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
+  if (args.unknown.length > 0) {
+    console.error(`Unknown option: ${args.unknown.join(", ")}\n`);
+    usage();
+    process.exit(1);
+  }
   if (args.help) return usage();
+  if (args.version) return console.log(version());
 
   const interactive = process.stdin.isTTY && process.stdout.isTTY;
   let { dir, template } = args;
@@ -148,10 +214,7 @@ async function main() {
 Created ${dir} from the "${template}" template${ts ? " (TypeScript)" : ""}.
 
 Next steps:
-  cd ${dir}
-  npm install
-  cp .env.example .env    # then add your provider and API key
-${ts ? "  npm run typecheck\n" : ""}  npm start
+  ${nextSteps(dir, template, { ts }).join("\n  ")}
 
 Docs: https://nodellm.dev/docs/intro`);
 }

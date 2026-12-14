@@ -195,6 +195,7 @@ const chat = llm.chat("gpt-5", {
 | `bedrockSessionToken`       | Bedrock SigV4 session token         | `process.env.AWS_SESSION_TOKEN`   |
 | `bedrockRegion`             | AWS region for Bedrock              | `process.env.AWS_REGION` (`us-east-1`) |
 | `bedrockApiBase`            | Bedrock custom endpoint override    | `process.env.BEDROCK_API_BASE`    |
+| `apiBaseSecurity`           | Rules for custom base URLs, e.g. `{ blockPrivateNetwork: true }` | -                                 |
 | `bedrockGuardrailIdentifier`| Bedrock Guardrail ID                | `process.env.AWS_GUARDRAIL_ID`    |
 | `bedrockGuardrailVersion`   | Bedrock Guardrail version           | `process.env.AWS_GUARDRAIL_VERSION` |
 | `provider`                  | Active provider name (Zero-Config)  | `process.env.NODELLM_PROVIDER`    |
@@ -209,7 +210,8 @@ const chat = llm.chat("gpt-5", {
 | `requestTimeout`            | Request timeout in milliseconds     | `30000` (30s)                     |
 | `maxTokens`                 | Max output tokens per request       | `4096`                            |
 | `toolExecution`             | Tool execution mode (`auto`/`confirm`/`dry-run`) | `auto`               |
-| `toolConcurrency`           | Run independent tool calls in the same turn concurrently ([see Tools guide](/core-features/tools.html#concurrent-tool-execution)) | `false` |
+| `toolConcurrency`           | Run independent tool calls in the same turn concurrently; a number caps how many run at once ([see Tools guide](/core-features/tools.html#concurrent-tool-execution)) | `false` |
+| `contextBudget`             | Shares of the context window tool results may take: `{ perResult, perRequest }` ([see Tools guide](/core-features/tools.html#context-budgets)) | off |
 | `retry`                     | Retry configuration (legacy)        | `{ attempts: 1, delayMs: 0 }`     |
 
 ---

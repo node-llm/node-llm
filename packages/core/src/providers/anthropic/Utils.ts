@@ -1,4 +1,6 @@
+import { TOOL_SEARCH_NAME, deferredToolsOf, loadedByToolSearch } from "../../chat/ToolSearch.js";
 import { Message } from "../../chat/Message.js";
+import { ToolDefinition } from "../../chat/Tool.js";
 import { ContentPart } from "../../chat/Content.js";
 import { ChatRequest, ThinkingConfig, Usage } from "../Provider.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
@@ -25,13 +27,20 @@ export function formatSystemPrompt(messages: Message[]): string | undefined {
   return systemPrompt;
 }
 
-export function formatMessages(requestMessages: Message[]): AnthropicMessage[] {
+export function formatMessages(
+  requestMessages: Message[],
+  deferredNames?: Set<string>
+): AnthropicMessage[] {
   const messages: AnthropicMessage[] = [];
+  const searchCallIds = deferredNames ? toolSearchCallIds(requestMessages) : undefined;
 
   for (const msg of requestMessages) {
     if (msg.role === "system" || msg.role === "developer") continue;
 
-    const formatted = formatSingleMessage(msg);
+    const formatted =
+      searchCallIds && deferredNames && msg.role === "tool" && searchCallIds.has(msg.tool_call_id!)
+        ? formatToolSearchResult(msg, deferredNames)
+        : formatSingleMessage(msg);
     const lastMsg = messages[messages.length - 1];
 
     if (lastMsg && lastMsg.role === formatted.role) {
@@ -50,6 +59,39 @@ export function formatMessages(requestMessages: Message[]): AnthropicMessage[] {
     }
   }
   return messages;
+}
+
+function toolSearchCallIds(messages: Message[]): Set<string> {
+  const ids = new Set<string>();
+  for (const message of messages) {
+    for (const call of message.tool_calls ?? []) {
+      if (call.function.name === TOOL_SEARCH_NAME) ids.add(call.id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * With deferred loading on, a `tool_search` result is sent as `tool_reference`
+ * blocks: the API expands each into the tool's full definition for the model.
+ * A result that loaded nothing, or names a tool the request does not defer,
+ * stays as text.
+ */
+function formatToolSearchResult(msg: Message, deferredNames: Set<string>): AnthropicMessage {
+  const loaded = loadedByToolSearch(msg.content);
+  if (msg.isError || loaded.length === 0 || !loaded.every((name) => deferredNames.has(name))) {
+    return formatSingleMessage(msg);
+  }
+  return {
+    role: "user",
+    content: [
+      {
+        type: "tool_result",
+        tool_use_id: msg.tool_call_id!,
+        content: loaded.map((name) => ({ type: "tool_reference" as const, tool_name: name }))
+      }
+    ]
+  };
 }
 
 function formatSingleMessage(msg: Message): AnthropicMessage {
@@ -214,7 +256,14 @@ export function buildMessageRequest(
   } = request;
 
   let system = formatSystemPrompt(request.messages);
-  if (response_format) {
+  // Models that take a schema natively are held to it; others are asked for it in the prompt.
+  const nativeSchema =
+    response_format?.type === "json_schema" &&
+    response_format.json_schema?.schema &&
+    Capabilities.supportsStructuredOutputs(model)
+      ? structuredOutputSchema(response_format.json_schema.schema)
+      : undefined;
+  if (response_format && !nativeSchema) {
     let schemaText = "";
     if (response_format.type === "json_schema" && response_format.json_schema?.schema) {
       schemaText = "\nSchema:\n" + JSON.stringify(response_format.json_schema.schema, null, 2);
@@ -223,9 +272,14 @@ export function buildMessageRequest(
     system = system ? `${system}\n\n${instruction}` : instruction;
   }
 
+  const deferred = Capabilities.supportsToolSearch(model) ? deferredToolsOf(tools) : undefined;
+  const deferredNames = deferred?.length
+    ? new Set(deferred.map((tool) => tool.function.name))
+    : undefined;
+
   const body: AnthropicMessageRequest = {
     model,
-    messages: formatMessages(request.messages),
+    messages: formatMessages(request.messages, deferredNames),
     max_tokens: max_tokens || Capabilities.getMaxOutputTokens(model) || DEFAULT_MAX_TOKENS,
     system,
     ...params,
@@ -236,12 +290,28 @@ export function buildMessageRequest(
     body.temperature = temperature;
   }
 
+  if (nativeSchema) {
+    body.output_config = {
+      ...body.output_config,
+      format: { type: "json_schema", schema: nativeSchema }
+    };
+  }
+
   if (tools && tools.length > 0 && tool_choice !== "none") {
-    body.tools = tools.map((tool) => ({
+    const toAnthropic = (tool: ToolDefinition) => ({
       name: tool.function.name,
       description: tool.function.description,
       input_schema: tool.function.parameters
-    }));
+    });
+    body.tools =
+      deferred && deferredNames
+        ? // Every tool, in the same order on every request, so the tool list never changes
+          // and the prompt cache holds. Deferred ones load when tool_search finds them.
+          [
+            ...tools.filter((tool) => !deferredNames.has(tool.function.name)).map(toAnthropic),
+            ...deferred.map((tool) => ({ ...toAnthropic(tool), defer_loading: true }))
+          ]
+        : tools.map(toAnthropic);
   }
 
   if (tool_choice && tool_choice !== "none") {
@@ -260,6 +330,11 @@ export function buildMessageRequest(
   // breakpoint forward as the conversation grows.
   if (promptCache) {
     body.cache_control = { type: "ephemeral" };
+    // A second breakpoint after the instructions (and the tools before them): the moving one at
+    // the end stops fitting when an app rewrites earlier messages, such as leaving out old tool
+    // results, and then the instructions and tools would be paid for in full on every call.
+    if (typeof body.system === "string" && body.system)
+      body.system = [{ type: "text", text: body.system, cache_control: { type: "ephemeral" } }];
   }
 
   applyThinking(body, thinking, Boolean(max_tokens));
@@ -293,4 +368,62 @@ export function toUsage(usage: {
     cached_tokens: usage.cache_read_input_tokens,
     cache_creation_tokens: usage.cache_creation_input_tokens
   };
+}
+
+// Constraints Anthropic's structured outputs reject. The response is still checked against the
+// full schema afterwards, when it is a Zod schema.
+const UNSUPPORTED_CONSTRAINTS = new Set([
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "multipleOf",
+  "minLength",
+  "maxLength",
+  "minItems",
+  "maxItems",
+  "uniqueItems",
+  "minProperties",
+  "maxProperties"
+]);
+
+/**
+ * The schema to send as `output_config.format`: without the constraints Anthropic rejects, and
+ * with `additionalProperties: false` on every object, which it requires. Undefined for a schema it
+ * can't take, such as one with open-ended objects (a record) or one that refers to itself, which
+ * is then asked for in the prompt as before.
+ */
+export function structuredOutputSchema(
+  schema: Record<string, unknown>
+): Record<string, unknown> | undefined {
+  let supported = true;
+  const visit = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(visit);
+    if (node === null || typeof node !== "object") return node;
+    const result: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (UNSUPPORTED_CONSTRAINTS.has(key)) continue;
+      // A schema that refers to itself, which structured outputs can't take.
+      if (key === "$ref" && value === "#") supported = false;
+      // Keys under "properties" and "$defs" are names, not keywords.
+      if (key === "properties" || key === "$defs" || key === "definitions") {
+        result[key] = Object.fromEntries(
+          Object.entries(value as Record<string, unknown>).map(([name, child]) => [
+            name,
+            visit(child)
+          ])
+        );
+        continue;
+      }
+      result[key] = visit(value);
+    }
+    if (result.type === "object" || "properties" in result) {
+      if (result.additionalProperties !== undefined && result.additionalProperties !== false)
+        supported = false;
+      result.additionalProperties = false;
+    }
+    return result;
+  };
+  const converted = visit(schema) as Record<string, unknown>;
+  return supported ? converted : undefined;
 }
