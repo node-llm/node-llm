@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] (@node-llm/core)
+
+### Features
+
+- **fal.ai Provider**: `provider: "fal"` (`falApiKey` / `FAL_KEY`, `falApiBase` / `FAL_API_BASE`) generates images with `paint()` and transcribes audio with `transcribe()` through fal's queue API, with plain `fetch` and no new dependency. The default image model is `fal-ai/flux-pro/v1.1` and any fal image model id works; options such as `seed` or `aspect_ratio` go to the model as they are, `size: "1024x768"` becomes fal's `image_size`. The default transcription model is `fal-ai/elevenlabs/speech-to-text/scribe-v2`, with word timestamps and speaker segments; `fal-ai/whisper` works too. `requestTimeout` covers the whole queued request; when it runs out the request is cancelled on fal and an error with code `FAL_TIMEOUT` and its `requestId` is thrown. `chat()` throws `UnsupportedFeatureError`.
+- **Provider Metadata on Images and Transcriptions**: `GeneratedImage.metadata` and `Transcription.metadata` carry provider details when there are any, such as fal's `request_id` for matching requests to billing. `Transcription.meta` includes it only when set.
+
 ## [1.23.1] - 2026-11-22 (@node-llm/core)
 
 ### Fixes

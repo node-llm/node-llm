@@ -27,6 +27,11 @@ export class Transcription {
     return this.response.duration;
   }
 
+  /** Provider details, such as fal's request_id */
+  get metadata(): Record<string, unknown> | undefined {
+    return this.response.metadata;
+  }
+
   /**
    * Serializable object containing all response metadata.
    * Perfect for database persistence — mirrors ChatResponseString.meta.
@@ -37,7 +42,8 @@ export class Transcription {
       model: this.response.model,
       duration: this.response.duration,
       segments: this.response.segments,
-      words: this.response.words
+      words: this.response.words,
+      ...(this.response.metadata ? { metadata: this.response.metadata } : {})
     };
   }
 

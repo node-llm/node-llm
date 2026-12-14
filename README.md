@@ -35,7 +35,7 @@ for await (const chunk of chat.stream("Now explain it to a five-year-old.")) {
 }
 ```
 
-Same code on **OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry and TypeSafe**: switch providers with config, not a rewrite. [Full provider list ↓](#-supported-providers)
+Same code on **OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry, fal.ai and TypeSafe**: switch providers with config, not a rewrite. [Full provider list ↓](#-supported-providers)
 
 **Start a new project:** `npx create-nodellm-app my-agent` · **Docs:** [nodellm.dev](https://nodellm.dev/docs/intro)
 
@@ -347,6 +347,7 @@ Using NodeLLM in your project? Open a pull request to add it here.
 | <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/ollama.svg" height="18"> **Ollama**                                                                                                    | **Local Inference**, Chat, Streaming, Tools, Vision, Embeddings                                                                             |
 | <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/mistral-color.svg" height="18"> **Mistral**                                                                                            | Chat, Streaming, Tools, Vision, Embeddings, Transcription, Moderation, **Reasoning (Magistral)**                                            |
 | <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/azureai-color.svg" height="18"> **Azure AI Foundry**                                                                                   | **Every model a resource deploys** (OpenAI, Llama, DeepSeek, Mistral, Grok, Phi), Chat, Streaming, Tools, Vision, Embeddings, **Reasoning** |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/fal-color.svg" height="18"> **fal.ai**                                                                                                 | **Image Generation** (FLUX and any fal image model), **Transcription** (ElevenLabs Scribe, Whisper)                                         |
 | <img src="docs/assets/images/providers/typesafe.svg" height="18"> **TypeSafe**                                                                                                                                       | **Judgments**: typed probability, choice and score answers (Jev)                                                                            |
 
 ---

@@ -14,7 +14,8 @@ import {
   registerXAIProvider,
   registerMistralProvider,
   registerTypeSafeProvider,
-  registerAzureProvider
+  registerAzureProvider,
+  registerFalProvider
 } from "./providers/registry.js";
 import { GeneratedImage } from "./image/GeneratedImage.js";
 import { ModelRegistry } from "./models/ModelRegistry.js";
@@ -71,7 +72,8 @@ const PROVIDER_REGISTRARS: Record<string, () => void> = {
   xai: registerXAIProvider,
   mistral: registerMistralProvider,
   typesafe: registerTypeSafeProvider,
-  azure: registerAzureProvider
+  azure: registerAzureProvider,
+  fal: registerFalProvider
 };
 
 export class NodeLLMCore {

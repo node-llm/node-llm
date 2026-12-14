@@ -28,6 +28,7 @@ export const DEFAULT_OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";
 export const DEFAULT_XAI_BASE_URL = "https://api.x.ai/v1";
 export const DEFAULT_MISTRAL_BASE_URL = "https://api.mistral.ai/v1";
+export const DEFAULT_FAL_BASE_URL = "https://queue.fal.run";
 
 export const DEFAULT_TYPESAFE_BASE_URL = "https://api.typesafe.ai";
 
