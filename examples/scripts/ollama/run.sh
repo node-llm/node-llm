@@ -19,6 +19,7 @@ echo "Running Ollama examples..."
 # Ollama examples
 EXAMPLES=(
   "chat/basic.mjs"
+  "chat/structured.mjs"
   "chat/streaming.mjs"
   "chat/tools.mjs"
   "multimodal/vision.mjs"
