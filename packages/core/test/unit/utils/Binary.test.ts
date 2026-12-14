@@ -26,6 +26,17 @@ describe("BinaryUtils", () => {
         });
       });
 
+      it("should read a data URL with parameters before ;base64", async () => {
+        const result = await BinaryUtils.toBase64("data:text/plain;charset=utf-8;base64,aGVsbG8=");
+
+        expect(result).toEqual({ mimeType: "text/plain", data: "aGVsbG8=" });
+      });
+
+      it("should return null for a data URL that is not base64", async () => {
+        expect(await BinaryUtils.toBase64("data:text/plain;charset=utf-8,hello")).toBeNull();
+        expect(await BinaryUtils.toBase64("data:;base64,aGVsbG8=")).toBeNull();
+      });
+
       it("should return null for invalid data URL", async () => {
         const invalidUrl = "data:invalid";
         const result = await BinaryUtils.toBase64(invalidUrl);
@@ -61,6 +72,19 @@ describe("BinaryUtils", () => {
           "https://example.com/image.png",
           expect.objectContaining({ redirect: "manual" })
         );
+      });
+
+      it("should drop content-type parameters from the mime type", async () => {
+        const mockBuffer = Buffer.from("plain text");
+        global.fetch = vi.fn().mockResolvedValue({
+          ok: true,
+          arrayBuffer: async () => mockBuffer.buffer,
+          headers: new Map([["content-type", "Text/Plain; charset=UTF-8"]])
+        });
+
+        const result = await BinaryUtils.toBase64("https://example.com/notes.txt");
+
+        expect(result?.mimeType).toBe("text/plain");
       });
 
       it("should guess mime type when content-type header is missing", async () => {

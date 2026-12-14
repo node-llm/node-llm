@@ -26,19 +26,27 @@ export class BinaryUtils {
     rules: FileSecurity | undefined = config.fileSecurity
   ): Promise<Base64Data | null> {
     if (url.startsWith("data:")) {
-      const match = url.match(/^data:([^;]+);base64,(.+)$/);
-      if (match && match[1] && match[2]) {
-        return {
-          mimeType: match[1],
-          data: match[2]
-        };
+      // RFC 2397: data:<media type>[;<parameter>]*;base64,<data>, e.g. a charset or name
+      // parameter between the media type and ";base64".
+      const comma = url.indexOf(",");
+      const header = comma === -1 ? [] : url.slice("data:".length, comma).split(";");
+      const mimeType = mediaTypeOf(header[0]);
+      const data = comma === -1 ? "" : url.slice(comma + 1);
+      if (
+        mimeType &&
+        header.length > 1 &&
+        header.at(-1)?.trim().toLowerCase() === "base64" &&
+        data
+      ) {
+        return { mimeType, data };
       }
     } else if (isHttpUrl(url)) {
       try {
         const { response, bytes } = await readRemoteChecked(url, rules);
         if (!bytes) return null;
         const base64 = Buffer.from(bytes).toString("base64");
-        const mimeType = headerOf(response, "content-type") || this.guessMimeType(url);
+        // Providers expect a bare media type ("text/plain"), not "text/plain; charset=utf-8".
+        const mimeType = mediaTypeOf(headerOf(response, "content-type")) || this.guessMimeType(url);
         return {
           mimeType,
           data: base64
@@ -107,4 +115,9 @@ export class BinaryUtils {
         return "application/octet-stream";
     }
   }
+}
+
+/** The media type of a Content-Type value or data URL header, without its parameters. */
+function mediaTypeOf(value: string | null | undefined): string {
+  return (value ?? "").split(";")[0]!.trim().toLowerCase();
 }
