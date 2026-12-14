@@ -28,8 +28,10 @@ const PII_PATTERNS = {
   iban: /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b/g,
   // International numbers, written with a leading + and country code.
   internationalPhone: /\+\d{1,3}[\s.-]?\(?\d{1,4}\)?(?:[\s.-]?\d{2,4}){2,4}\b/g,
+  // Before `phone`, which would otherwise take most of a card number's digits and leave the rest.
+  // Separators are matched only between digits, so the space after a number is kept.
+  creditCard: /\b\d(?:[ -]?\d){12,15}\b/g,
   phone: /(\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}/g,
-  creditCard: /\b(?:\d[ -]?){13,16}\b/g,
   ssn: /\b\d{3}-\d{2}-\d{4}\b/g
 };
 
