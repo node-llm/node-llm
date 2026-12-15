@@ -21,8 +21,8 @@
 ## Installation
 
 ```bash
-npm install @node-llm/orm @node-llm/core @prisma/client
-npm install -D prisma
+npm install @node-llm/orm @node-llm/core @prisma/client@5
+npm install -D prisma@5
 ```
 
 ## Quick Start
