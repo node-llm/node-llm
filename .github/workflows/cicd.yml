@@ -47,7 +47,7 @@ jobs:
           version: 9
 
       - name: Setup Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: "pnpm"
@@ -111,7 +111,7 @@ jobs:
           version: 9
 
       - name: Setup Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.x"
           cache: "pnpm"
@@ -166,7 +166,7 @@ jobs:
 
       - name: Setup Node.js for GitHub Packages
         if: steps.check_version.outputs.version_changed == 'true'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22.x"
           registry-url: "https://npm.pkg.github.com"
@@ -181,7 +181,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.check_version.outputs.version_changed == 'true'
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.pkg.outputs.dir }}-v${{ steps.pkg.outputs.version }}
           name: ${{ steps.pkg.outputs.dir }} v${{ steps.pkg.outputs.version }}
