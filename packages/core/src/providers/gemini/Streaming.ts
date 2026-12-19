@@ -7,6 +7,7 @@ import { GeminiChatUtils } from "./ChatUtils.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { streamSignal } from "../../utils/abort.js";
 
 export class GeminiStreaming {
   constructor(
@@ -16,6 +17,7 @@ export class GeminiStreaming {
 
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const abortController = controller || new AbortController();
+    const signal = streamSignal(request.signal, abortController.signal);
     const temperature = Capabilities.normalizeTemperature(request.temperature, request.model);
     const url = `${this.baseUrl}/models/${request.model}:streamGenerateContent?alt=sse`;
 
@@ -48,6 +50,7 @@ export class GeminiStreaming {
       response_format: _format,
       headers: _headers,
       requestTimeout: _requestTimeout,
+      signal: _signal,
       thinking: _thinking,
       ...rest
     } = request;
@@ -127,7 +130,7 @@ export class GeminiStreaming {
             "Content-Type": "application/json"
           },
           body: JSON.stringify(payload),
-          signal: abortController.signal
+          signal
         },
         request.requestTimeout,
         { coverBody: false }

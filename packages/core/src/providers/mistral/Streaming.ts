@@ -4,6 +4,7 @@ import { logger } from "../../utils/logger.js";
 import { handleMistralError } from "./Errors.js";
 import { mapSystemMessages } from "../utils.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { streamSignal } from "../../utils/abort.js";
 
 export class MistralStreaming {
   constructor(
@@ -13,6 +14,7 @@ export class MistralStreaming {
 
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const abortController = controller || new AbortController();
+    const signal = streamSignal(request.signal, abortController.signal);
     const {
       model,
       messages,
@@ -85,7 +87,7 @@ export class MistralStreaming {
             ...request.headers
           },
           body: JSON.stringify(body),
-          signal: abortController.signal
+          signal
         },
         requestTimeout,
         { coverBody: false }

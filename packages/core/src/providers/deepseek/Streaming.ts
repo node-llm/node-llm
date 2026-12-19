@@ -5,6 +5,7 @@ import { logger } from "../../utils/logger.js";
 import { handleDeepSeekError } from "./Errors.js";
 import { mapSystemMessages } from "../utils.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { streamSignal } from "../../utils/abort.js";
 
 export class DeepSeekStreaming {
   constructor(
@@ -14,6 +15,7 @@ export class DeepSeekStreaming {
 
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const abortController = controller || new AbortController();
+    const signal = streamSignal(request.signal, abortController.signal);
     const {
       model,
       messages,
@@ -23,6 +25,7 @@ export class DeepSeekStreaming {
       thinking: _thinking,
       headers: _headers,
       requestTimeout,
+      signal: _signal,
       ...rest
     } = request;
 
@@ -63,7 +66,7 @@ export class DeepSeekStreaming {
             ...request.headers
           },
           body: JSON.stringify(body),
-          signal: abortController.signal
+          signal
         },
         requestTimeout,
         { coverBody: false }

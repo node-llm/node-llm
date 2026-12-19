@@ -6,6 +6,7 @@ import { buildUrl } from "./utils.js";
 import { APIError } from "../../errors/index.js";
 import { logger } from "../../utils/logger.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { streamSignal } from "../../utils/abort.js";
 
 import { OpenAIProvider } from "./OpenAIProvider.js";
 import { mapSystemMessages, normalizeOpenAIToolChoice } from "../utils.js";
@@ -37,7 +38,7 @@ export class OpenAIStreaming {
     const internalController = new AbortController();
     const abortController = controller || internalController;
 
-    const signal = request.signal ? (request.signal as AbortSignal) : abortController.signal;
+    const signal = streamSignal(request.signal, abortController.signal);
     const knownModel =
       typeof this.providerOrUrl === "string"
         ? request.model
