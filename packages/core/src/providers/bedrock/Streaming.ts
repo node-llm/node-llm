@@ -9,6 +9,7 @@ import { ChatRequest, ChatChunk, Usage } from "../Provider.js";
 import { BedrockConfig, validateBedrockConfig, getBedrockEndpoint } from "./config.js";
 import { signRequest, AwsCredentials } from "../../utils/AwsSigV4.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { streamSignal } from "../../utils/abort.js";
 import { handleBedrockError } from "./Errors.js";
 import { logger } from "../../utils/logger.js";
 import { buildConverseRequest } from "./mapper.js";
@@ -28,7 +29,7 @@ export class BedrockStreaming {
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const internalController = new AbortController();
     const abortController = controller || internalController;
-    const signal = request.signal ? (request.signal as AbortSignal) : abortController.signal;
+    const signal = streamSignal(request.signal, abortController.signal);
     const currentToolCalls: Map<number, { id: string; name: string; input: string }> = new Map();
     let currentReasoning = "";
 

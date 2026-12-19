@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased] (@node-llm/core)
 
+### Fixes
+
+- **`stream()` Honours the Caller's `signal`**: `chat.stream(content, { signal })` now stops the stream and cancels the provider request when that signal aborts, such as on a client disconnect. Before, only `stream.abort()` or leaving the loop stopped it, and Anthropic, Gemini, DeepSeek, xAI and Mistral kept generating until the reply was done. A stream aborted mid-turn keeps its partial reply in history, as before, but runs no tool calls and starts no new turn.
+- **No `signal` in Streaming Request Bodies**: Gemini, DeepSeek and xAI streaming requests no longer send an empty `"signal": {}` field in the JSON body.
+
 ### Features
 
 - **fal.ai Provider**: `provider: "fal"` (`falApiKey` / `FAL_KEY`, `falApiBase` / `FAL_API_BASE`) generates images with `paint()` and transcribes audio with `transcribe()` through fal's queue API, with plain `fetch` and no new dependency. The default image model is `fal-ai/flux-pro/v1.1` and any fal image model id works; options such as `seed` or `aspect_ratio` go to the model as they are, `size: "1024x768"` becomes fal's `image_size`. The default transcription model is `fal-ai/elevenlabs/speech-to-text/scribe-v2`, with word timestamps and speaker segments; `fal-ai/whisper` works too. `requestTimeout` covers the whole queued request; when it runs out the request is cancelled on fal and an error with code `FAL_TIMEOUT` and its `requestId` is thrown. `chat()` throws `UnsupportedFeatureError`.

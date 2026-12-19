@@ -110,6 +110,16 @@ export class ChatStream {
 
   create(content: string | ContentPart[], options: AskOptions = {}): Stream<ChatChunk> {
     const controller = new AbortController();
+    // Link the caller's signal (e.g. a client disconnect) so it stops the stream too.
+    const callerSignal = options.signal;
+    if (callerSignal) {
+      if (callerSignal.aborted) controller.abort(callerSignal.reason);
+      else
+        callerSignal.addEventListener("abort", () => controller.abort(callerSignal.reason), {
+          once: true,
+          signal: controller.signal
+        });
+    }
 
     const sideEffectGenerator = async function* (
       self: ChatStream,
@@ -391,6 +401,9 @@ export class ChatStream {
             reasoning: fullReasoning || undefined,
             usage: currentTurnUsage
           });
+
+          // Aborted mid-turn: keep the partial reply, but run no tools and start no new turn.
+          if (abortController.signal.aborted) break;
 
           if (!toolCalls || toolCalls.length === 0) {
             await runAllHandlers(endMessageHandlers, assistantResponse);
