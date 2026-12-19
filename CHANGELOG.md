@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] (@node-llm/orm)
+
+### Features
+
+- **Prisma 6 and 7**: `@prisma/client` 5, 6 and 7 are all supported (the peer range was `^5.0.0`); the ORM code needed no change. With Prisma 7 installed, `npx node-llm-orm init` writes `schema.prisma` without the datasource `url`, which Prisma 7 rejects, and adds a `prisma.config.ts` that reads `DATABASE_URL` from `.env`. An existing `prisma.config.*` is left alone. Prisma 5 and 6 setups are unchanged.
+
 ## [Unreleased] (@node-llm/core)
 
 ### Fixes

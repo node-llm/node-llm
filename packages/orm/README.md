@@ -25,6 +25,26 @@ npm install @node-llm/orm @node-llm/core @prisma/client@5
 npm install -D prisma@5
 ```
 
+### Prisma 6 and 7
+
+Prisma 5, 6 and 7 all work (v0.13.0+). For Prisma 6, install `@prisma/client@6` and `prisma@6`; nothing else changes.
+
+Prisma 7 no longer accepts the connection URL in `schema.prisma`, and `PrismaClient` needs a driver adapter. With Prisma 7 installed, `npx node-llm-orm init` writes the schema without the URL and adds a `prisma.config.ts` that reads `DATABASE_URL` from `.env`. Then pass an adapter:
+
+```bash
+npm install @node-llm/orm @node-llm/core @prisma/client@7 @prisma/adapter-pg@7
+npm install -D prisma@7
+```
+
+```typescript
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL })
+});
+```
+
 ## Quick Start
 
 ### Option 1: Using the CLI (Recommended)
