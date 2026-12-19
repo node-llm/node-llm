@@ -24,7 +24,8 @@ description: Production-ready Prisma adapter for NodeLLM Monitor. Store and quer
 ## Installation
 
 ```bash
-npm install @node-llm/monitor @prisma/client prisma
+npm install @node-llm/monitor @prisma/client@5
+npm install -D prisma@5
 ```
 
 ---

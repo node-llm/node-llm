@@ -24,7 +24,8 @@ Currently, we support **Prisma** with a dedicated adapter.
 ### installation
 
 ```bash
-npm install @node-llm/orm @node-llm/core @prisma/client
+npm install @node-llm/orm @node-llm/core @prisma/client@5
+npm install -D prisma@5
 ```
 
 ---
