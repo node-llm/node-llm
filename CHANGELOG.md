@@ -2,18 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
-## [Unreleased] (@node-llm/orm)
+## [0.13.0] - 2026-12-19 (@node-llm/orm)
 
 ### Features
 
 - **Prisma 6 and 7**: `@prisma/client` 5, 6 and 7 are all supported (the peer range was `^5.0.0`); the ORM code needed no change. With Prisma 7 installed, `npx node-llm-orm init` writes `schema.prisma` without the datasource `url`, which Prisma 7 rejects, and adds a `prisma.config.ts` that reads `DATABASE_URL` from `.env`. An existing `prisma.config.*` is left alone. Prisma 5 and 6 setups are unchanged.
 
-## [Unreleased] (@node-llm/core)
+## [1.24.0] - 2026-12-19 (@node-llm/core)
 
 ### Fixes
 
 - **`stream()` Honours the Caller's `signal`**: `chat.stream(content, { signal })` now stops the stream and cancels the provider request when that signal aborts, such as on a client disconnect. Before, only `stream.abort()` or leaving the loop stopped it, and Anthropic, Gemini, DeepSeek, xAI and Mistral kept generating until the reply was done. A stream aborted mid-turn keeps its partial reply in history, as before, but runs no tool calls and starts no new turn.
 - **No `signal` in Streaming Request Bodies**: Gemini, DeepSeek and xAI streaming requests no longer send an empty `"signal": {}` field in the JSON body.
+- **Local Paths Starting With `http`**: `FileLoader`, `BinaryUtils.toBase64` and `AudioUtils.load` treat only `http://` and `https://` references as URLs, so a local path such as `http-captures/shot.png` is read from disk instead of fetched.
+- **WAV Duration**: `AudioUtils.estimateDuration` finds the `fmt ` and `data` chunks instead of assuming a 44-byte header, so WAV files with a `LIST` chunk (such as ffmpeg output) get the right fallback duration.
+- **Card Numbers Fully Masked**: `PIIMaskMiddleware` masks card numbers before phone numbers, so no digits of a card number are left behind.
+- **Top-Level JSON Arrays in Prose**: `.parsed`, `.data` and `withSchema` extract a JSON array from a reply with text around it, instead of returning `null`.
+- **Bare Media Types**: `BinaryUtils.toBase64` uses the bare type from a `Content-Type` header or data URL (`text/plain`, not `text/plain; charset=utf-8`).
+- **OpenAI Retry Delay**: a 429 without a `retry-after` header reads the delay from messages such as `Please try again in 1.898s.`, `20ms` or `7m12s`.
 
 ### Features
 
