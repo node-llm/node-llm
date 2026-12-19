@@ -17,6 +17,40 @@ const pkgRoot = join(__dirname, "..");
 const REFERENCE_SCHEMA_PATH = join(pkgRoot, "schema.prisma");
 const SCHEMA_CONTENT = readFileSync(REFERENCE_SCHEMA_PATH, "utf-8");
 
+// Prisma 7 rejects `url` in the schema; the connection URL goes in prisma.config.ts.
+const PRISMA_CONFIG = `import { defineConfig, env } from "prisma/config";
+
+// Prisma 7 no longer reads .env by itself.
+try {
+  process.loadEnvFile();
+} catch {
+  // no .env file: DATABASE_URL comes from the environment
+}
+
+export default defineConfig({
+  schema: "prisma/schema.prisma",
+  datasource: { url: env("DATABASE_URL") }
+});
+`;
+
+/** Major version of the Prisma CLI installed in the project, or null. */
+function installedPrismaMajor(cwd) {
+  try {
+    const pkg = JSON.parse(
+      readFileSync(join(cwd, "node_modules", "prisma", "package.json"), "utf-8")
+    );
+    return parseInt(String(pkg.version).split(".")[0], 10) || null;
+  } catch {
+    return null;
+  }
+}
+
+function hasPrismaConfig(cwd) {
+  return ["ts", "mts", "js", "mjs", "cjs"].some((ext) =>
+    existsSync(join(cwd, `prisma.config.${ext}`))
+  );
+}
+
 function init() {
   const cwd = process.cwd();
   const prismaDir = join(cwd, "prisma");
@@ -36,12 +70,32 @@ function init() {
     return;
   }
 
+  const prisma7 = (installedPrismaMajor(cwd) ?? 0) >= 7;
+
   // Write schema
-  writeFileSync(schemaPath, SCHEMA_CONTENT);
+  writeFileSync(
+    schemaPath,
+    prisma7
+      ? SCHEMA_CONTENT.replace(/^\s*url\s*=\s*env\("DATABASE_URL"\)\s*\n/m, "")
+      : SCHEMA_CONTENT
+  );
   console.log("✓ Generated prisma/schema.prisma");
+
+  if (prisma7 && !hasPrismaConfig(cwd)) {
+    writeFileSync(join(cwd, "prisma.config.ts"), PRISMA_CONFIG);
+    console.log("✓ Generated prisma.config.ts (Prisma 7 reads DATABASE_URL from here)");
+  }
+
   console.log("\nNext steps:");
   console.log("  1. Update DATABASE_URL in .env");
   console.log("  2. Run: npx prisma migrate dev --name init");
+  if (prisma7) {
+    console.log("  3. Run: npx prisma generate");
+    console.log("  4. Pass a driver adapter to PrismaClient, e.g. @prisma/adapter-pg:");
+    console.log(
+      "     new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) })"
+    );
+  }
 }
 
 function sync() {
