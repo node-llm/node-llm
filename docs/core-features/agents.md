@@ -682,8 +682,8 @@ class AuditedAgent extends Agent {
 For long-running agents that need to persist conversations across requests (e.g., support tickets, chat sessions), use `AgentSession` from `@node-llm/orm`.
 
 ```bash
-npm install @node-llm/orm @prisma/client@5
-npm install -D prisma@5
+npm install @node-llm/orm @prisma/client@6
+npm install -D prisma@6
 ```
 
 ### Create & Resume Sessions
