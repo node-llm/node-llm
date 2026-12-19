@@ -24,13 +24,13 @@ Currently, we support **Prisma** with a dedicated adapter.
 ### installation
 
 ```bash
-npm install @node-llm/orm @node-llm/core @prisma/client@5
-npm install -D prisma@5
+npm install @node-llm/orm @node-llm/core @prisma/client@6
+npm install -D prisma@6
 ```
 
-### Prisma 6 and 7
+### Prisma versions
 
-Prisma 5, 6 and 7 all work (v0.13.0+). For Prisma 6, install `@prisma/client@6` and `prisma@6`; nothing else changes.
+Prisma 5, 6 and 7 all work (v0.13.0+). The install above uses Prisma 6. Prisma 5 works the same way: install `@prisma/client@5` and `prisma@5`.
 
 Prisma 7 no longer accepts the connection URL in `schema.prisma`, and `PrismaClient` needs a driver adapter. With Prisma 7 installed, `npx node-llm-orm init` writes the schema without the URL and adds a `prisma.config.ts` that reads `DATABASE_URL` from `.env`. Then pass an adapter:
 
