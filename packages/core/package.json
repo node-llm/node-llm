@@ -1,6 +1,6 @@
 {
   "name": "@node-llm/core",
-  "version": "1.23.1",
+  "version": "1.24.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -10,7 +10,7 @@
       "default": "./dist/index.js"
     }
   },
-  "description": "A provider-agnostic LLM core for Node.js, inspired by ruby-llm.",
+  "description": "The backend-first AI SDK for Node.js: one provider-agnostic API for OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, Ollama and more. Inspired by RubyLLM.",
   "publishConfig": {
     "access": "public"
   },
