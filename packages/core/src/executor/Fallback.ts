@@ -2,7 +2,13 @@ import { ChatChunk, ChatRequest, Provider } from "../providers/Provider.js";
 import { logger } from "../utils/logger.js";
 import { ConfigurationError } from "../errors/index.js";
 import { resolveModelAlias } from "../model_aliases.js";
-import { LLMError, NetworkError, RateLimitError, ServerError } from "../errors/index.js";
+import {
+  LLMError,
+  NetworkError,
+  RateLimitError,
+  ServerError,
+  UnsupportedParameterError
+} from "../errors/index.js";
 
 /** A model to try when the chat's model fails. A string is a model id on the same provider. */
 export type FallbackTarget = string | { model: string; provider?: string };
@@ -73,7 +79,9 @@ export async function* streamWithFallbacks(
   request: ChatRequest,
   fallbacks: FallbackTarget[] | undefined,
   resolveProvider: ((name: string) => Provider) | undefined,
-  onFallback?: (event: FallbackEvent) => void | Promise<void>
+  onFallback?: (event: FallbackEvent) => void | Promise<void>,
+  /** Retry each model without a parameter it rejects; see `chat.withDropUnsupported`. */
+  dropUnsupported?: boolean
 ): AsyncGenerator<ChatChunk> {
   const attempts: Array<() => ResolvedFallback> = [
     () => ({ provider, model: request.model }),
@@ -99,19 +107,30 @@ export async function* streamWithFallbacks(
     }
 
     let yielded = false;
-    try {
-      const attemptRequest =
-        index > 0
-          ? requestForFallback(target.provider, request, target.model)
-          : { ...request, model: target.model };
-      for await (const chunk of target.provider.stream(attemptRequest)) {
-        yielded = true;
-        yield chunk;
+    let attemptRequest =
+      index > 0
+        ? requestForFallback(target.provider, request, target.model)
+        : { ...request, model: target.model };
+    for (let dropped = 0; ; dropped++) {
+      try {
+        for await (const chunk of target.provider.stream(attemptRequest)) {
+          yielded = true;
+          yield chunk;
+        }
+        return;
+      } catch (error) {
+        const without =
+          dropUnsupported && !yielded && dropped < MAX_DROPPED_PARAMETERS
+            ? withoutUnsupportedParameter(attemptRequest, error)
+            : undefined;
+        if (without) {
+          attemptRequest = without;
+          continue;
+        }
+        if (yielded || !isFallbackError(error)) throw error;
+        lastError = error;
+        break;
       }
-      return;
-    } catch (error) {
-      if (yielded || !isFallbackError(error)) throw error;
-      lastError = error;
     }
   }
   throw lastError;
@@ -150,3 +169,34 @@ export function requestForFallback(
   }
   return adapted;
 }
+
+/** The request keys that carry each body parameter a provider may reject. */
+const PARAMETER_KEYS: Record<string, string[]> = {
+  max_tokens: ["max_tokens", "max_completion_tokens"],
+  max_completion_tokens: ["max_tokens", "max_completion_tokens"],
+  reasoning_effort: ["thinking", "reasoning_effort"],
+  reasoning: ["thinking", "reasoning"]
+};
+
+/**
+ * The request without the parameter an `UnsupportedParameterError` names, or undefined when the
+ * error names none or the request does not set it, so the caller throws the error as is.
+ */
+export function withoutUnsupportedParameter(
+  request: ChatRequest,
+  error: unknown
+): ChatRequest | undefined {
+  if (!(error instanceof UnsupportedParameterError)) return undefined;
+  const parameter = error.parameter.split(".")[0]!;
+  const keys = (PARAMETER_KEYS[parameter] ?? [parameter]).filter(
+    (key) => request[key] !== undefined && key !== "model" && key !== "messages"
+  );
+  if (keys.length === 0) return undefined;
+  const adapted: ChatRequest = { ...request };
+  for (const key of keys) delete adapted[key];
+  logger.debug(`${request.model} does not take ${parameter}; sending the request without it.`);
+  return adapted;
+}
+
+/** The most parameters a request drops before its error is thrown as is. */
+export const MAX_DROPPED_PARAMETERS = 5;

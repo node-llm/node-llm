@@ -228,6 +228,46 @@ const chat = NodeLLM.chat("gpt-5").withTools([FetchPage]).withToolConcurrency(4)
 
 Every call still runs and returns its result, four at a time. Results reach the conversation in the order the model asked for them. The same number works for `toolConcurrency` in chat options, agents and `config`.
 
+### Exclusive Tools <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.25.0+</span>
+
+Some tools share state, such as a browser page or a single file handle, and must not run at the same time as each other. Mark them `exclusive`:
+
+```ts
+class BrowserClick extends Tool<{ selector: string }> {
+  name = "browser_click";
+  description = "Click an element on the page";
+  schema = z.object({ selector: z.string() });
+  exclusive = true;
+
+  async execute({ selector }: { selector: string }) {
+    return page.click(selector);
+  }
+}
+```
+
+`defineTool({ ..., exclusive: true })` and a raw `ToolDefinition` with `exclusive: true` work too. In a concurrent turn, the other calls run in parallel first. Then each exclusive call runs alone, one at a time. Results still reach the conversation in the order the model asked for them. Without `toolConcurrency`, every call already runs one at a time, so the flag changes nothing. The flag stays in NodeLLM and is never sent to the provider.
+
+## Wrapping Tool Calls <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.25.0+</span>
+
+`aroundToolCall` runs each tool inside your own code. Use it to give tools a context that would otherwise be lost when calls run concurrently, such as a tenant or request store in `AsyncLocalStorage`, or to time each call:
+
+```ts
+import { AsyncLocalStorage } from "node:async_hooks";
+
+const tenant = new AsyncLocalStorage<string>();
+
+const chat = NodeLLM.chat("gpt-5")
+  .withTools([LookupOrder])
+  .withToolConcurrency(true)
+  .aroundToolCall((call, run) => tenant.run(account.id, run));
+```
+
+- Call `run()` to run the tool. It resolves when the tool has finished.
+- A handler that never calls `run()` skips the call. The model is told it was cancelled.
+- An error the tool throws reaches the usual tool error handling, even if your handler catches it.
+- Several handlers nest. The first one registered is outermost.
+- Agents declare it once with `static aroundToolCall = (call, run) => ...`. The chat option is `aroundToolCall`.
+
 ---
 
 ## Loop Protection (Loop Guard) 🛡️

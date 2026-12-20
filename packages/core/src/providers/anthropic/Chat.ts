@@ -13,6 +13,38 @@ export class AnthropicChat {
     private readonly apiKey: string
   ) {}
 
+  /**
+   * Counts a request's input tokens with `/messages/count_tokens`, which takes only the fields
+   * that shape the input: messages, system, tools, tool choice and thinking.
+   */
+  async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
+    const built = buildMessageRequest(request, false);
+    const body: Record<string, unknown> = { model: built.model, messages: built.messages };
+    for (const key of ["system", "tools", "tool_choice", "thinking"] as const) {
+      if (built[key] !== undefined) body[key] = built[key];
+    }
+
+    const headers: Record<string, string> = {
+      "x-api-key": this.apiKey,
+      "anthropic-version": "2023-06-01",
+      "content-type": "application/json",
+      ...request.headers
+    };
+    if (hasPdf(built)) headers["anthropic-beta"] = "pdfs-2024-09-25";
+
+    const url = `${this.baseUrl}/messages/count_tokens`;
+    logger.logRequest("Anthropic", "POST", url, body);
+    const response = await fetchWithTimeout(
+      url,
+      { method: "POST", headers, body: JSON.stringify(body), signal: request.signal },
+      request.requestTimeout
+    );
+    if (!response.ok) await handleAnthropicError(response, request.model);
+    const json = (await response.json()) as { input_tokens: number };
+    logger.logResponse("Anthropic", response.status, response.statusText, json);
+    return { input_tokens: json.input_tokens };
+  }
+
   async execute(request: ChatRequest): Promise<ChatResponse> {
     const model = request.model;
     const body = buildMessageRequest(request, false);

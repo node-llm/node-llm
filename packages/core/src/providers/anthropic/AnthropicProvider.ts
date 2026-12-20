@@ -68,6 +68,10 @@ export class AnthropicProvider extends BaseProvider implements Provider {
     yield* this.streamHandler.execute(request);
   }
 
+  async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
+    return this.chatHandler.countTokens(request);
+  }
+
   async listModels(): Promise<ModelInfo[]> {
     return this.modelsHandler.execute();
   }

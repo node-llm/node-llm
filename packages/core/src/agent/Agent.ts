@@ -1,3 +1,4 @@
+import type { AroundToolCall } from "../chat/ToolCallOutcome.js";
 import type { RouteModel } from "../chat/ModelRoute.js";
 import { Chat, AskOptions } from "../chat/Chat.js";
 import { askFrames, type SubagentResponse } from "../chat/AskFrame.js";
@@ -80,6 +81,12 @@ export interface AgentConfig<I = Record<string, any>> {
   /** Run independent tool calls within the same turn concurrently */
   toolConcurrency?: boolean | number;
 
+  /** Wraps every tool run; see Chat.aroundToolCall */
+  aroundToolCall?: AroundToolCall;
+
+  /** Retry without a parameter the model rejects; see Chat.withDropUnsupported */
+  dropUnsupported?: boolean;
+
   contextBudget?: ContextBudget | null;
 
   /** Cache the repeated start of each request on providers that need asking to */
@@ -130,6 +137,10 @@ export abstract class Agent<
   /** The most an ask may spend, in US dollars; see ChatOptions.maxCost */
   static maxCost?: number;
   static toolConcurrency?: boolean | number;
+  /** Wraps every tool run; see Chat.aroundToolCall */
+  static aroundToolCall?: AroundToolCall;
+  /** Retry without a parameter the model rejects; see Chat.withDropUnsupported */
+  static dropUnsupported?: boolean;
   static contextBudget?: ContextBudget | null;
 
   /** Stops a tool loop that is going nowhere; see ChatOptions.stallGuard */
@@ -311,6 +322,10 @@ export abstract class Agent<
       maxCost: overrides.maxCost ?? ctor.maxCost,
       stallGuard: overrides.stallGuard !== undefined ? overrides.stallGuard : ctor.stallGuard,
       toolConcurrency: overrides.toolConcurrency ?? ctor.toolConcurrency,
+      aroundToolCallHandlers: [ctor.aroundToolCall, overrides.aroundToolCall].filter(
+        (handler): handler is AroundToolCall => typeof handler === "function"
+      ),
+      dropUnsupported: overrides.dropUnsupported ?? ctor.dropUnsupported,
       contextBudget:
         overrides.contextBudget !== undefined ? overrides.contextBudget : ctor.contextBudget,
       promptCache: overrides.promptCache ?? ctor.promptCache,
@@ -639,6 +654,8 @@ export function defineAgent<
     static override maxCost = config.maxCost;
     static override stallGuard = config.stallGuard;
     static override toolConcurrency = config.toolConcurrency;
+    static override aroundToolCall = config.aroundToolCall;
+    static override dropUnsupported = config.dropUnsupported;
     static override contextBudget = config.contextBudget;
     static override promptCache = config.promptCache;
     static override routeModel = config.routeModel;

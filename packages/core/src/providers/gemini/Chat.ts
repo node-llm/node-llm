@@ -13,6 +13,52 @@ export class GeminiChat {
     private readonly apiKey: string
   ) {}
 
+  /**
+   * Counts a request's input tokens with `:countTokens`, sending the contents, system
+   * instruction and tools a `generateContent` request would carry.
+   */
+  async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
+    const url = `${this.baseUrl}/models/${request.model}:countTokens`;
+    const { contents, systemInstructionParts } = await GeminiChatUtils.convertMessages(
+      request.messages
+    );
+    const generateContentRequest: Record<string, unknown> = {
+      model: `models/${request.model}`,
+      contents
+    };
+    if (systemInstructionParts.length > 0) {
+      generateContentRequest.systemInstruction = { parts: systemInstructionParts };
+    }
+    if (request.tools && request.tools.length > 0) {
+      generateContentRequest.tools = [
+        {
+          functionDeclarations: request.tools.map((t) => ({
+            name: t.function.name,
+            description: t.function.description,
+            parametersJsonSchema: t.function.parameters
+          }))
+        }
+      ];
+    }
+    const payload = { generateContentRequest };
+
+    logger.logRequest("Gemini", "POST", url, payload);
+    const response = await fetchWithTimeout(
+      url,
+      {
+        method: "POST",
+        headers: { "x-goog-api-key": this.apiKey, "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        signal: request.signal
+      },
+      request.requestTimeout
+    );
+    if (!response.ok) await handleGeminiError(response, request.model);
+    const json = (await response.json()) as { totalTokens?: number };
+    logger.logResponse("Gemini", response.status, response.statusText, json);
+    return { input_tokens: json.totalTokens ?? 0 };
+  }
+
   async execute(request: ChatRequest): Promise<ChatResponse> {
     const temperature = Capabilities.normalizeTemperature(request.temperature, request.model);
     const url = `${this.baseUrl}/models/${request.model}:generateContent`;

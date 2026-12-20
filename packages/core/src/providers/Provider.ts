@@ -273,6 +273,8 @@ export interface Provider {
   moderate?(request: ModerationRequest): Promise<ModerationResponse>;
   embed?(request: EmbeddingRequest): Promise<EmbeddingResponse>;
   judge?(request: JudgmentRequest): Promise<JudgmentResponse>;
+  /** Counts the input tokens a chat request would use, without generating a reply. */
+  countTokens?(request: ChatRequest): Promise<{ input_tokens: number }>;
   defaultModel(feature?: string): string;
   /**
    * The model the registry knows a request's model as, for pricing: an Azure deployment's name

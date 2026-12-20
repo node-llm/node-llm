@@ -6,6 +6,7 @@ export type { ContextBudget } from "./chat/ContextBudget.js";
 export * from "./chat/ChatResponse.js";
 export * from "./chat/Chat.js";
 export * from "./chat/ChatStream.js";
+export type { AroundToolCall } from "./chat/ToolCallOutcome.js";
 export * from "./streaming/Stream.js";
 export * from "./errors/index.js";
 export { Agent, defineAgent } from "./agent/Agent.js";

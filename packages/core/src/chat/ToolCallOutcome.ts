@@ -17,6 +17,60 @@ export interface ToolCallExecutionOptions {
   onConfirmToolCall?: (toolCall: ToolCall) => Promise<boolean> | boolean;
   onToolCallStart?: (toolCall: ToolCall) => void;
   onToolCallEnd?: (toolCall: ToolCall, result: unknown) => void;
+  aroundToolCallHandlers?: AroundToolCall[];
+}
+
+/**
+ * Wraps a tool run. Call `run` to run the tool inside your code, for example inside
+ * `AsyncLocalStorage.run(...)` so tenant or request context reaches tools that run concurrently.
+ * A handler that never calls `run` skips the call, and the model is told it was cancelled.
+ */
+export type AroundToolCall = (toolCall: ToolCall, run: () => Promise<void>) => unknown;
+
+/**
+ * Runs `execute` inside the `aroundToolCall` handlers, the first registered outermost.
+ * Returns undefined when a handler skipped the call. An error the tool threw is rethrown even
+ * when a handler swallowed it, so error handling sees every failure.
+ */
+export async function runAroundToolCall(
+  handlers: AroundToolCall[] | undefined,
+  toolCall: ToolCall,
+  execute: () => Promise<ToolExecutionResult>
+): Promise<ToolExecutionResult | undefined> {
+  if (!handlers?.length) return execute();
+
+  let result: ToolExecutionResult | undefined;
+  let failure: { error: unknown } | undefined;
+  let started: Promise<void> | undefined;
+  const innermost = () =>
+    (started ??= execute().then(
+      (value) => {
+        result = value;
+      },
+      (error: unknown) => {
+        failure = { error };
+        throw error;
+      }
+    ));
+
+  const chain = handlers.reduceRight<() => Promise<void>>((next, handler) => {
+    let layer: Promise<void> | undefined;
+    return () => (layer ??= Promise.resolve(handler(toolCall, next)).then(() => undefined));
+  }, innermost);
+
+  try {
+    await chain();
+  } catch (error) {
+    if (!failure) throw error;
+  }
+  // A handler that started the tool without awaiting it still gets the tool's own result.
+  if (started) await started.catch(() => undefined);
+  if (failure) throw failure.error;
+  return result;
+}
+
+function isExclusive(toolCall: ToolCall, tools: ToolDefinition[] | undefined): boolean {
+  return Boolean(tools?.find((tool) => tool.function.name === toolCall.function.name)?.exclusive);
 }
 
 /**
@@ -41,12 +95,10 @@ async function executeToolCallOutcome(
   await runMiddleware(middlewares, "onToolCallStart", context, toolCall);
 
   try {
-    const toolResult = await ToolHandler.execute(
-      toolCall,
-      options.tools,
-      options.onToolCallStart,
-      options.onToolCallEnd
+    const toolResult = await runAroundToolCall(options.aroundToolCallHandlers, toolCall, () =>
+      ToolHandler.execute(toolCall, options.tools, options.onToolCallStart, options.onToolCallEnd)
     );
+    if (!toolResult) return { kind: "cancelled", toolCall };
 
     const changed = await runToolCallEnd(middlewares, context, toolCall, toolResult.content);
 
@@ -89,18 +141,30 @@ export async function executeToolCallOutcomes(
   if (concurrent) {
     const run = (toolCall: ToolCall) =>
       executeToolCallOutcome(toolCall, options, middlewares, context);
-    if (!limit || limit >= toolCalls.length) return Promise.all(toolCalls.map(run));
-
-    // A fixed number of workers, each taking the next call; results stay in call order.
     const outcomes: ToolCallOutcome[] = new Array(toolCalls.length);
-    let next = 0;
-    const worker = async () => {
-      while (next < toolCalls.length) {
-        const index = next++;
-        outcomes[index] = await run(toolCalls[index]!);
-      }
-    };
-    await Promise.all(Array.from({ length: Math.max(1, Math.floor(limit)) }, worker));
+    // Exclusive tools share state (a browser page, say), so each runs alone once the rest are done.
+    const shared: number[] = [];
+    const exclusive: number[] = [];
+    toolCalls.forEach((toolCall, index) =>
+      (isExclusive(toolCall, options.tools) ? exclusive : shared).push(index)
+    );
+
+    if (!limit || limit >= shared.length) {
+      const results = await Promise.all(shared.map((index) => run(toolCalls[index]!)));
+      shared.forEach((index, i) => (outcomes[index] = results[i]!));
+    } else {
+      // A fixed number of workers, each taking the next call; results stay in call order.
+      let next = 0;
+      const worker = async () => {
+        while (next < shared.length) {
+          const index = shared[next++]!;
+          outcomes[index] = await run(toolCalls[index]!);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.max(1, Math.floor(limit)) }, worker));
+    }
+
+    for (const index of exclusive) outcomes[index] = await run(toolCalls[index]!);
     return outcomes;
   }
 

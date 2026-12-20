@@ -82,6 +82,10 @@ export class GeminiProvider extends BaseProvider implements Provider {
     return this.chatHandler.execute(request);
   }
 
+  async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
+    return this.chatHandler.countTokens(request);
+  }
+
   async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
     yield* this.streamingHandler.execute(request);
   }

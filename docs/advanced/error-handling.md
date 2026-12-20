@@ -258,6 +258,35 @@ chat.onFallback(({ error, from, to, attempt }) => {
 
 Pick fallback models that support what the request needs, such as tools, vision or structured output.
 
+## Dropping Unsupported Parameters <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.25.0+</span>
+
+Some models reject a parameter others take, for example a reasoning model that only takes the default `temperature`. OpenAI's rejection now throws `UnsupportedParameterError`, with `parameter` naming what was rejected. It is a `BadRequestError`, with the same name, message and status as before, so existing error handling still matches.
+
+Opt in, and the chat sends the request again without that parameter instead of failing:
+
+```ts
+const chat = NodeLLM.chat("o3")
+  .withTemperature(0.2)
+  .withDropUnsupported()
+  .withFallbacks("gpt-4.1-mini");
+```
+
+- Each model, fallbacks included, drops parameters on its own, so `gpt-4.1-mini` above still gets the temperature.
+- Up to five parameters are dropped per request, one per rejection.
+- A parameter set with `withParams()` is dropped the same way.
+- It works for `ask()` and `stream()`. Agents take `static dropUnsupported = true`.
+- Other providers' rejections stay `BadRequestError` and fail as before.
+
+```ts
+import { UnsupportedParameterError } from "@node-llm/core";
+
+try {
+  await chat.ask("Hi");
+} catch (error) {
+  if (error instanceof UnsupportedParameterError) console.log(error.parameter); // "temperature"
+}
+```
+
 ---
 
 ## Debugging
