@@ -8,6 +8,10 @@ import {
   ModelInfo,
   ImageRequest,
   ImageResponse,
+  VideoRequest,
+  VideoResponse,
+  MusicRequest,
+  MusicResponse,
   TranscriptionRequest,
   TranscriptionResponse,
   ModerationRequest,
@@ -75,6 +79,14 @@ export abstract class BaseProvider implements Provider {
 
   async paint?(_request: ImageRequest): Promise<ImageResponse> {
     this.throwUnsupportedError("paint");
+  }
+
+  async generateVideo?(_request: VideoRequest): Promise<VideoResponse> {
+    this.throwUnsupportedError("generateVideo");
+  }
+
+  async generateMusic?(_request: MusicRequest): Promise<MusicResponse> {
+    this.throwUnsupportedError("generateMusic");
   }
 
   async transcribe?(_request: TranscriptionRequest): Promise<TranscriptionResponse> {

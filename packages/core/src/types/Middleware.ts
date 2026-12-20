@@ -4,6 +4,7 @@ import { ChatOptions } from "../chat/ChatOptions.js";
 import { ChatResponseString } from "../chat/ChatResponse.js";
 import { ToolCall } from "../chat/Tool.js";
 import { GeneratedImage } from "../image/GeneratedImage.js";
+import { GeneratedVideo, GeneratedMusic } from "../media/GeneratedMedia.js";
 import { Transcription } from "../transcription/Transcription.js";
 import { Moderation } from "../moderation/Moderation.js";
 import { Embedding } from "../embedding/Embedding.js";
@@ -14,6 +15,8 @@ import { Embedding } from "../embedding/Embedding.js";
 export type NodeLLMResponse =
   | ChatResponseString
   | GeneratedImage
+  | GeneratedVideo
+  | GeneratedMusic
   | Transcription
   | Moderation
   | Embedding;
@@ -85,6 +88,16 @@ export interface MiddlewareContext {
    * Options passed to the image generation request (Paint only).
    */
   imageOptions?: Record<string, unknown>;
+
+  /**
+   * Options passed to the video generation request (generateVideo only).
+   */
+  videoOptions?: Record<string, unknown>;
+
+  /**
+   * Options passed to the music generation request (generateMusic only).
+   */
+  musicOptions?: Record<string, unknown>;
 
   /**
    * Shared state storage for passing data between middleware hooks.

@@ -1,6 +1,6 @@
 import fs from "fs/promises";
 import { Readable } from "stream";
-import { ImageResponse } from "../providers/Provider.js";
+import { ImageResponse, MediaUsage } from "../providers/Provider.js";
 import { config } from "../config.js";
 import { readRemoteChecked } from "../utils/FileSecurity.js";
 
@@ -28,6 +28,11 @@ export class GeneratedImage extends String {
   /** Provider details, such as fal's request_id and seed */
   get metadata(): Record<string, unknown> | undefined {
     return this.response.metadata;
+  }
+
+  /** What the request used: model, pictures and, when known, cost in US dollars */
+  get usage(): MediaUsage | undefined {
+    return this.response.usage;
   }
 
   get isBase64(): boolean {

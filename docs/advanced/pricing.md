@@ -131,6 +131,22 @@ console.log(costInfo.cost); // Total cost in USD
 
 ---
 
+## Media Pricing
+
+<span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.75em; font-weight: 600;">v1.26.0+</span>
+
+Pictures, videos and music tracks are priced per item or per second, with `media`. A price makes `usage.cost` appear on the result of `paint()`, `generateVideo()` and `generateMusic()`:
+
+```ts
+PricingRegistry.register("vertex", "veo-3.1-lite-generate-001", { media: { per_second: 0.03 } });
+PricingRegistry.register("vertex", "gemini-nano-banana-3", { media: { per_image: 0.034 } });
+PricingRegistry.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
+```
+
+A cost the provider reports itself, such as OpenRouter's for video, is used as it is. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
+
+---
+
 ## Advanced: Reasoning & Batch Pricing
 
 For models that support specialized features, you can define more granular pricing:

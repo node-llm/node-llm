@@ -11,6 +11,7 @@ import { registerMistralProvider } from "./mistral/index.js";
 import { registerTypeSafeProvider } from "./typesafe/index.js";
 import { registerAzureProvider } from "./azure/index.js";
 import { registerFalProvider } from "./fal/index.js";
+import { registerVertexProvider } from "./vertex/index.js";
 
 import { NodeLLMConfig } from "../config.js";
 
@@ -100,5 +101,6 @@ export {
   registerMistralProvider,
   registerTypeSafeProvider,
   registerAzureProvider,
-  registerFalProvider
+  registerFalProvider,
+  registerVertexProvider
 };

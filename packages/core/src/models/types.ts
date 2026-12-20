@@ -31,6 +31,15 @@ export interface ModelPricing {
       output_per_million?: number;
     };
   };
+  /** Prices for generated media, in US dollars */
+  media?: {
+    /** Per picture returned */
+    per_image?: number;
+    /** Per second of video or audio returned */
+    per_second?: number;
+    /** Per video or track returned */
+    per_item?: number;
+  };
 }
 
 /**

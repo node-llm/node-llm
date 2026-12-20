@@ -1,0 +1,91 @@
+import { fetchWithTimeout } from "../../utils/fetch.js";
+import { logger } from "../../utils/logger.js";
+import { MediaRetryOptions, withMediaRetry } from "../../media/MediaRetry.js";
+import { handleGeminiError } from "../gemini/Errors.js";
+import { VertexAuth } from "./Auth.js";
+
+/** The global endpoint, or a regional one such as us-central1-aiplatform.googleapis.com. */
+export function vertexBaseUrl(location: string): string {
+  return location === "global"
+    ? "https://aiplatform.googleapis.com"
+    : `https://${location}-aiplatform.googleapis.com`;
+}
+
+const LOCATION = /^[a-z]+(?:-[a-z0-9]+)*$/;
+const MODEL = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
+
+/** Sends signed-in JSON requests to Vertex AI, retrying rate limits and server errors. */
+export class VertexClient {
+  constructor(
+    private readonly auth: VertexAuth,
+    readonly projectId: string,
+    private readonly retry: MediaRetryOptions = {},
+    private readonly baseUrlFor: (location: string) => string = vertexBaseUrl
+  ) {}
+
+  /** The URL of a Google model's method, such as `veo-3.1-lite-generate-001:predictLongRunning`. */
+  modelUrl(location: string, model: string, method: string, version = "v1"): string {
+    if (!LOCATION.test(location)) throw new Error(`Invalid Vertex AI location: ${location}`);
+    if (!MODEL.test(model)) throw new Error(`Invalid Vertex AI model id: ${model}`);
+    return `${this.baseUrlFor(location)}/${version}/projects/${encodeURIComponent(this.projectId)}/locations/${location}/publishers/google/models/${model}:${method}`;
+  }
+
+  /** A project-level URL, such as `.../locations/global/interactions`. */
+  projectUrl(location: string, path: string, version = "v1"): string {
+    if (!LOCATION.test(location)) throw new Error(`Invalid Vertex AI location: ${location}`);
+    return `${this.baseUrlFor(location)}/${version}/projects/${encodeURIComponent(this.projectId)}/locations/${location}/${path}`;
+  }
+
+  async send<T>(
+    method: "GET" | "POST",
+    url: string,
+    body: unknown,
+    options: {
+      model?: string;
+      timeoutMs?: number;
+      signal?: AbortSignal;
+      headers?: Record<string, string>;
+    } = {}
+  ): Promise<T> {
+    return withMediaRetry(
+      async () => {
+        let response = await this.fetch(method, url, body, options);
+        if (response.status === 401) {
+          // The cached token may have been revoked: sign in again once.
+          this.auth.reset();
+          response = await this.fetch(method, url, body, options);
+        }
+        if (!response.ok) await handleGeminiError(response, options.model, "vertex");
+        const json = (await response.json()) as T;
+        logger.logResponse("Vertex AI", response.status, response.statusText, json);
+        return json;
+      },
+      this.retry,
+      options.signal
+    );
+  }
+
+  private async fetch(
+    method: string,
+    url: string,
+    body: unknown,
+    options: { timeoutMs?: number; signal?: AbortSignal; headers?: Record<string, string> }
+  ): Promise<Response> {
+    const token = await this.auth.accessToken();
+    if (method === "POST") logger.logRequest("Vertex AI", method, url, body);
+    return fetchWithTimeout(
+      url,
+      {
+        method,
+        headers: {
+          ...options.headers,
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json"
+        },
+        body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
+        signal: options.signal
+      },
+      options.timeoutMs
+    );
+  }
+}
