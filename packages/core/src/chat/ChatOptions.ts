@@ -3,6 +3,7 @@ import type { SubagentResponse } from "./AskFrame.js";
 import type { ContextBudget } from "./ContextBudget.js";
 import type { EndWith } from "./EndWith.js";
 import type { StallGuard } from "./StallGuard.js";
+import type { AroundToolCall } from "./ToolCallOutcome.js";
 import type { FileSecurity } from "../utils/FileSecurity.js";
 import { Middleware } from "../types/Middleware.js";
 import { Message } from "./Message.js";
@@ -109,6 +110,12 @@ export interface ChatOptions {
   toolChoice?: ToolChoice;
   toolCalls?: "one" | "many" | number;
   onConfirmToolCall?: (toolCall: ToolCall) => Promise<boolean> | boolean;
+  /**
+   * Wraps every tool run, for example in `AsyncLocalStorage.run(...)` so tenant or request
+   * context reaches tools that run concurrently. See `Chat.aroundToolCall`.
+   */
+  aroundToolCall?: AroundToolCall;
+  aroundToolCallHandlers?: AroundToolCall[];
   onBeforeRequest?: (messages: Message[]) => Promise<Message[] | void>;
   onAfterResponse?: (response: ChatResponseString) => Promise<ChatResponseString | void>;
   onConfirmToolCallHandlers?: Array<(toolCall: ToolCall) => Promise<boolean> | boolean>;
@@ -122,6 +129,8 @@ export interface ChatOptions {
   onAfterSubagentResponseHandlers?: Array<(response: SubagentResponse) => void | Promise<void>>;
   /** Models to try, in order, when the chat's model fails with a rate limit, server or network error. */
   fallbacks?: FallbackTarget[];
+  /** Retry each model without a parameter it rejects; see `Chat.withDropUnsupported`. */
+  dropUnsupported?: boolean;
   onFallbackHandlers?: Array<(event: FallbackEvent) => void | Promise<void>>;
   /**
    * @internal Resolves a provider by registry name for cross-provider fallbacks.

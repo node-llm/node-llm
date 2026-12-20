@@ -74,6 +74,24 @@ export class ContextWindowExceededError extends BadRequestError {
 }
 
 /**
+ * 400 - The model does not take a request parameter, such as `temperature` on a reasoning model.
+ * `parameter` names it as the provider does. A `BadRequestError`, so existing handlers still match.
+ * With `chat.withDropUnsupported()`, the chat retries without the parameter instead of failing.
+ */
+export class UnsupportedParameterError extends BadRequestError {
+  constructor(
+    message: string,
+    public readonly parameter: string,
+    body: unknown,
+    provider?: string,
+    model?: string
+  ) {
+    super(message, body, provider, model);
+    // Keeps the name existing code may already match on; check with `instanceof` instead.
+  }
+}
+
+/**
  * 401 - Invalid or missing API key
  */
 export class UnauthorizedError extends APIError {

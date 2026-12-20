@@ -9,13 +9,17 @@ import {
   FallbackEvent,
   ResolvedFallback,
   isFallbackError,
-  requestForFallback
+  requestForFallback,
+  withoutUnsupportedParameter,
+  MAX_DROPPED_PARAMETERS
 } from "./Fallback.js";
 
 export interface FallbackSettings {
   /** Fallbacks in the order to try them, resolved lazily. */
   resolve: () => Array<() => ResolvedFallback>;
   onFallback?: (event: FallbackEvent) => void | Promise<void>;
+  /** Whether to retry each model without a parameter it rejects. */
+  dropUnsupported?: () => boolean;
 }
 
 export class Executor {
@@ -78,6 +82,21 @@ export class Executor {
   }
 
   private async executeOn(provider: Provider, request: ChatRequest): Promise<ChatResponse> {
+    for (let dropped = 0; ; dropped++) {
+      try {
+        return await this.retryOn(provider, request);
+      } catch (error) {
+        const without =
+          this.fallbacks?.dropUnsupported?.() && dropped < MAX_DROPPED_PARAMETERS
+            ? withoutUnsupportedParameter(request, error)
+            : undefined;
+        if (!without) throw error;
+        request = without;
+      }
+    }
+  }
+
+  private async retryOn(provider: Provider, request: ChatRequest): Promise<ChatResponse> {
     let lastError: unknown;
 
     if (request.prediction && !provider.capabilities?.supportsPrediction?.(request.model)) {

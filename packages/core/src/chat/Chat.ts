@@ -50,7 +50,8 @@ import {
   ConfigurationError,
   CostLimitError,
   EndToolNotCalledError,
-  ToolCallLimitError
+  ToolCallLimitError,
+  UnsupportedFeatureError
 } from "../errors/index.js";
 import { calledTool, EndWith, endWithTool } from "./EndWith.js";
 import { stallWatch } from "./StallGuard.js";
@@ -60,10 +61,12 @@ import {
   shouldRunToolCallsConcurrently,
   toolWorkerLimit,
   executeToolCallOutcomes,
+  runAroundToolCall,
   toolCallLimitResults,
   unrunToolCallResults,
   runToolCallEnd,
-  runToolResult
+  runToolResult,
+  type AroundToolCall
 } from "./ToolCallOutcome.js";
 import { logger } from "../utils/logger.js";
 import {
@@ -137,7 +140,8 @@ export class Chat<S = unknown> {
         (this.options.fallbacks ?? []).map((target) => () => this.resolveFallback(target)),
       onFallback: async (event) => {
         for (const handler of this.options.onFallbackHandlers ?? []) await handler(event);
-      }
+      },
+      dropUnsupported: () => this.options.dropUnsupported === true
     });
 
     // A Zod object or plain JSON Schema passed as the `schema` option was stored
@@ -539,6 +543,57 @@ export class Chat<S = unknown> {
     return this;
   }
 
+  /**
+   * Counts the input tokens the chat's next request would use, without generating a reply: the
+   * instructions, history, tools and, when given, a new message. Nothing is added to the history.
+   * Supported on Anthropic and Gemini; other providers throw `UnsupportedFeatureError`.
+   *
+   * @example
+   * ```typescript
+   * const { input_tokens } = await chat.countTokens("Summarize the contract");
+   * ```
+   */
+  async countTokens(
+    content?: string | ContentPart[],
+    options: { signal?: AbortSignal } = {}
+  ): Promise<{ input_tokens: number; model: string; provider: string }> {
+    if (!this.provider.countTokens) {
+      throw new UnsupportedFeatureError(this.provider.id, "countTokens");
+    }
+    const messages: Message[] = [
+      ...this.systemMessages,
+      ...this.messages,
+      ...(content !== undefined ? [{ role: "user" as const, content }] : [])
+    ];
+    const { input_tokens } = await this.provider.countTokens({
+      model: this.model,
+      messages,
+      tools: requestTools(this.options.tools as ToolDefinition[], messages),
+      tool_choice: this.options.toolChoice,
+      thinking: this.options.thinking,
+      headers: { ...this.options.headers },
+      requestTimeout: this.options.requestTimeout ?? config.requestTimeout,
+      signal: options.signal
+    });
+    return { input_tokens, model: this.model, provider: this.provider.id };
+  }
+
+  /**
+   * When a model rejects a parameter it does not take, such as `temperature` on a reasoning
+   * model, send the request again without it instead of failing. Each model, fallbacks included,
+   * retries on its own, so a parameter one model rejects still reaches the next. Today OpenAI
+   * names the parameter (`UnsupportedParameterError`); other providers' rejections fail as before.
+   *
+   * @example
+   * ```typescript
+   * chat.withTemperature(0.2).withDropUnsupported().withFallbacks("gpt-4.1-mini");
+   * ```
+   */
+  withDropUnsupported(enabled = true): this {
+    this.options.dropUnsupported = enabled;
+    return this;
+  }
+
   /** Called before each fallback attempt with the error and the models involved. */
   onFallback(handler: (event: FallbackEvent) => void | Promise<void>): this {
     this.options.onFallbackHandlers = [...(this.options.onFallbackHandlers ?? []), handler];
@@ -616,6 +671,22 @@ export class Chat<S = unknown> {
       ...(this.options.onConfirmToolCallHandlers ?? []),
       handler
     ];
+    return this;
+  }
+
+  /**
+   * Wraps every tool run in your code. Call `run` to run the tool; its context (an
+   * `AsyncLocalStorage` store, a tenant, a timer) reaches the tool even when tool calls run
+   * concurrently. A handler that never calls `run` skips the call, and the model is told it was
+   * cancelled. Several handlers nest, the first registered outermost.
+   *
+   * @example
+   * ```typescript
+   * chat.aroundToolCall((call, run) => tenantStore.run(account, run));
+   * ```
+   */
+  aroundToolCall(handler: AroundToolCall): this {
+    this.options.aroundToolCallHandlers = [...(this.options.aroundToolCallHandlers ?? []), handler];
     return this;
   }
 
@@ -842,6 +913,10 @@ export class Chat<S = unknown> {
     const combinedConfirmToolCall = confirmToolCallHandlers.length
       ? (call: ToolCall) => runConfirmHandlers(confirmToolCallHandlers, call)
       : undefined;
+    const aroundToolCallHandlers = collectHandlers(
+      this.options.aroundToolCall,
+      this.options.aroundToolCallHandlers
+    );
 
     try {
       // 1. onRequest Hook
@@ -1046,7 +1121,8 @@ export class Chat<S = unknown> {
               tools: executableTools(this.options.tools as unknown as ToolDefinition[]),
               onToolCallStart: combinedToolCallStart,
               onToolCallEnd: combinedToolCallEnd,
-              onConfirmToolCall: combinedConfirmToolCall
+              onConfirmToolCall: combinedConfirmToolCall,
+              aroundToolCallHandlers
             },
             this.middlewares,
             context,
@@ -1108,12 +1184,25 @@ export class Chat<S = unknown> {
             if (directive === "STOP") throw currentError;
             if (directive === "RETRY") {
               try {
-                const toolResult = await ToolHandler.execute(
-                  toolCall,
-                  executableTools(this.options.tools as unknown as ToolDefinition[]),
-                  combinedToolCallStart,
-                  combinedToolCallEnd
+                const toolResult = await runAroundToolCall(aroundToolCallHandlers, toolCall, () =>
+                  ToolHandler.execute(
+                    toolCall,
+
+                    executableTools(this.options.tools as unknown as ToolDefinition[]),
+
+                    combinedToolCallStart,
+
+                    combinedToolCallEnd
+                  )
                 );
+
+                if (!toolResult) {
+                  this.messages.push(
+                    this.provider.formatToolResultMessage(toolCall.id, "Action cancelled by user.")
+                  );
+
+                  continue;
+                }
                 const changed = await runToolCallEnd(
                   this.middlewares,
                   context,

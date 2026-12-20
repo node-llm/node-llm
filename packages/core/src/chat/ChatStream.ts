@@ -38,6 +38,7 @@ import {
   shouldRunToolCallsConcurrently,
   toolWorkerLimit,
   executeToolCallOutcomes,
+  runAroundToolCall,
   toolCallLimitResults,
   unrunToolCallResults,
   runToolCallEnd,
@@ -184,6 +185,10 @@ export class ChatStream {
       const combinedConfirmToolCall = confirmToolCallHandlers.length
         ? (call: ToolCall) => runConfirmHandlers(confirmToolCallHandlers, call)
         : undefined;
+      const aroundToolCallHandlers = collectHandlers(
+        options.aroundToolCall,
+        options.aroundToolCallHandlers
+      );
 
       // Process Multimodal Content
       let messageContent: MessageContent = content;
@@ -336,7 +341,8 @@ export class ChatStream {
             async (event) => {
               for (const handler of options.onFallbackHandlers ?? []) await handler(event);
               await runMiddleware(middlewares, "onFallback", context, event);
-            }
+            },
+            options.dropUnsupported
           )) {
             if (isFirst) {
               await runAllHandlers(newMessageHandlers);
@@ -452,7 +458,8 @@ export class ChatStream {
               tools: executableTools(options.tools as unknown as ToolDefinition[]),
               onToolCallStart: combinedToolCallStart,
               onToolCallEnd: combinedToolCallEnd,
-              onConfirmToolCall: combinedConfirmToolCall
+              onConfirmToolCall: combinedConfirmToolCall,
+              aroundToolCallHandlers
             },
             middlewares,
             context,
@@ -503,12 +510,25 @@ export class ChatStream {
 
             if (directive === "RETRY") {
               try {
-                const toolResult = await ToolHandler.execute(
-                  toolCall,
-                  executableTools(options.tools as unknown as ToolDefinition[]),
-                  combinedToolCallStart,
-                  combinedToolCallEnd
+                const toolResult = await runAroundToolCall(aroundToolCallHandlers, toolCall, () =>
+                  ToolHandler.execute(
+                    toolCall,
+
+                    executableTools(options.tools as unknown as ToolDefinition[]),
+
+                    combinedToolCallStart,
+
+                    combinedToolCallEnd
+                  )
                 );
+
+                if (!toolResult) {
+                  messages.push(
+                    provider.formatToolResultMessage(toolCall.id, "Action cancelled by user.")
+                  );
+
+                  continue;
+                }
                 const changed = await runToolCallEnd(
                   middlewares,
                   context,

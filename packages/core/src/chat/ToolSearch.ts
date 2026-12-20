@@ -59,7 +59,10 @@ export function requestTools(
   tools: ToolDefinition[] | undefined,
   messages: Message[]
 ): ToolDefinition[] | undefined {
-  if (!tools || !hasDeferredTools(tools)) return tools;
+  if (!tools) return tools;
+  if (!hasDeferredTools(tools)) {
+    return tools.some((tool) => "exclusive" in tool) ? tools.map(withoutDefer) : tools;
+  }
 
   const deferred = tools.filter((tool) => tool.defer);
   const loaded = loadedToolNames(messages, new Set(deferred.map((tool) => tool.function.name)));
@@ -74,9 +77,10 @@ export function requestTools(
   return result;
 }
 
+/** A tool as the provider sees it: without the fields only node-llm reads. */
 function withoutDefer(tool: ToolDefinition): ToolDefinition {
-  if (!("defer" in tool)) return tool;
-  const { defer: _defer, ...rest } = tool;
+  if (!("defer" in tool) && !("exclusive" in tool)) return tool;
+  const { defer: _defer, exclusive: _exclusive, ...rest } = tool;
   return rest;
 }
 

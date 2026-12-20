@@ -1,5 +1,6 @@
 import {
   BadRequestError,
+  UnsupportedParameterError,
   ContextWindowExceededError,
   InsufficientQuotaError,
   InvalidModelError,
@@ -17,6 +18,7 @@ export async function handleOpenAIError(response: Response, model?: string): Pro
   let body: any;
   let message = `OpenAI error (${status})`;
   let code: string | undefined;
+  let param: string | undefined;
 
   try {
     body = await response.json();
@@ -28,6 +30,7 @@ export async function handleOpenAIError(response: Response, model?: string): Pro
         } else if (err && typeof err === "object") {
           if (err.message) message = err.message;
           if (err.code) code = err.code;
+          if (typeof err.param === "string") param = err.param;
         }
       } else if ("message" in body) {
         message = (body as any).message;
@@ -52,6 +55,10 @@ export async function handleOpenAIError(response: Response, model?: string): Pro
       message.includes("too many tokens")
     ) {
       throw new ContextWindowExceededError(message, body, provider, model);
+    }
+    const unsupported = unsupportedParameter(code, param, message);
+    if (unsupported) {
+      throw new UnsupportedParameterError(message, unsupported, body, provider, model);
     }
     throw new BadRequestError(message, body, provider, model);
   }
@@ -93,6 +100,20 @@ export async function handleOpenAIError(response: Response, model?: string): Pro
   }
 
   throw new APIError(message, status, body, provider, model);
+}
+
+/**
+ * The parameter a 400 says the model does not take: OpenAI answers
+ * `code: "unsupported_parameter"` or `"unsupported_value"` with `param` naming it, and writes
+ * "Unsupported parameter: 'temperature' is not supported with this model."
+ */
+function unsupportedParameter(
+  code: string | undefined,
+  param: string | undefined,
+  message: string
+): string | undefined {
+  if ((code === "unsupported_parameter" || code === "unsupported_value") && param) return param;
+  return message.match(/Unsupported (?:parameter|value): '([A-Za-z0-9_.]+)'/)?.[1];
 }
 
 const DELAY_UNIT_SECONDS: Record<string, number> = { ms: 0.001, s: 1, m: 60, h: 3600 };

@@ -45,6 +45,12 @@ export interface ToolDefinition {
    * the built-in `tool_search` tool. For chats with many tools.
    */
   defer?: boolean;
+  /**
+   * Run this tool by itself: when a chat runs tool calls concurrently, an exclusive call waits
+   * until the others finish, and exclusive calls run one at a time. For tools that share state,
+   * such as a browser page. Never sent to the provider.
+   */
+  exclusive?: boolean;
   // Arguments are parsed from the model's JSON; `any` lets a handler declare
   // their shape, which `unknown` rejected.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -147,6 +153,12 @@ export abstract class Tool<T = Record<string, any>> {
    * see at once.
    */
   public defer?: boolean;
+
+  /**
+   * Run this tool by itself while a concurrent round runs the others in parallel. For tools
+   * that share state, such as a browser page. See `ToolDefinition.exclusive`.
+   */
+  public exclusive?: boolean;
 
   /**
    * The core logic for the tool.
@@ -273,6 +285,7 @@ export abstract class Tool<T = Record<string, any>> {
         parameters: parameters as Record<string, unknown>
       },
       ...(this.defer ? { defer: true } : {}),
+      ...(this.exclusive ? { exclusive: true } : {}),
       handler: (args: unknown) => this.handler(args as T)
     };
     // A Zod schema checks the arguments itself, coercions and defaults included.
@@ -305,6 +318,8 @@ export function defineTool<Args extends Record<string, unknown>>(definition: {
   strict?: boolean;
   /** See `Tool.defer`. */
   defer?: boolean;
+  /** See `Tool.exclusive`. */
+  exclusive?: boolean;
   execute: (args: Args) => unknown;
   /** Error handlers, as `[ErrorClass, handler]` pairs; see `Tool.rescueFrom`. */
   rescueFrom?: Array<[ErrorClass, ToolRescueHandler<Error, Args>]>;
@@ -315,6 +330,7 @@ export function defineTool<Args extends Record<string, unknown>>(definition: {
     schema = definition.schema;
     strict = definition.strict;
     defer = definition.defer;
+    exclusive = definition.exclusive;
 
     constructor() {
       super();

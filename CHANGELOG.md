@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased] (@node-llm/core)
+
+### Features
+
+- **Wrapping Tool Calls**: `chat.aroundToolCall((call, run) => ...)` runs each tool inside your code, so an `AsyncLocalStorage` store (a tenant, a request) reaches tools that run concurrently. A handler that never calls `run` skips the call, and the model is told it was cancelled. Handlers nest, the first registered outermost. Also a chat option and `static aroundToolCall` on agents.
+- **Exclusive Tools**: `exclusive = true` on a tool (class, `defineTool` or `ToolDefinition`) makes it run alone. In a concurrent turn, the other calls run in parallel first, then each exclusive call runs by itself. Results keep the order the model asked for them. The flag is never sent to the provider.
+- **Dropping Unsupported Parameters**: `chat.withDropUnsupported()` sends a request again without a parameter the model rejects, such as `temperature` on a reasoning model, instead of failing. Each model, fallbacks included, retries on its own. Works for `ask()` and `stream()`, and as `static dropUnsupported` on agents. OpenAI's rejection is now an `UnsupportedParameterError` with `parameter`. It is a `BadRequestError` with the same name, message and status, so existing error handling is unchanged.
+- **Counting Tokens**: `chat.countTokens(content?)` returns the input tokens the next request would use, without generating a reply or changing the history. Supported on Anthropic (`/messages/count_tokens`) and Gemini (`:countTokens`). Other providers throw `UnsupportedFeatureError`. Providers can implement the new optional `Provider.countTokens`.
+
 ## [0.13.0] - 2026-12-19 (@node-llm/orm)
 
 ### Features
