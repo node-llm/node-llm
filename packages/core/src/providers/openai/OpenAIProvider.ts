@@ -42,6 +42,8 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
   protected moderationHandler: OpenAIModeration;
   protected embeddingHandler: OpenAIEmbedding;
 
+  public readonly singleCallImages = true;
+
   public capabilities = {
     supportsVision: (model: string) => Capabilities.supportsVision(model),
     supportsTools: (model: string) => Capabilities.supportsTools(model),
@@ -64,7 +66,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
     this.streamingHandler = new OpenAIStreaming(this, options.apiKey);
     this.responsesHandler = new OpenAIResponses(this);
     this.modelsHandler = new OpenAIModels(this.baseUrl, options.apiKey);
-    this.imageHandler = new OpenAIImage(this.baseUrl, options.apiKey);
+    this.imageHandler = new OpenAIImage(this.baseUrl, options.apiKey, () => this.id);
     this.transcriptionHandler = new OpenAITranscription(this.baseUrl, options.apiKey);
     this.moderationHandler = new OpenAIModeration(this.baseUrl, options.apiKey);
     this.embeddingHandler = new OpenAIEmbedding(this.baseUrl, options.apiKey);

@@ -66,6 +66,8 @@ export interface NodeLLMConfig {
   bedrockApiBase?: string; // Custom endpoint override (e.g. for a proxy/gateway)
   bedrockGuardrailIdentifier?: string; // AWS Guardrail ID
   bedrockGuardrailVersion?: string; // AWS Guardrail Version
+  /** Where Bedrock writes generated videos, such as s3://my-bucket/videos */
+  bedrockVideoS3Uri?: string;
   // General options
   debug?: boolean;
   maxToolCalls?: number;
@@ -454,6 +456,7 @@ export class Configuration implements NodeLLMConfig {
   public contextBudget: ContextBudget | null | undefined = undefined;
   public fileSecurity: FileSecurity | undefined = undefined;
   public apiBaseSecurity: ApiBaseSecurity | undefined = undefined;
+  public bedrockVideoS3Uri: string | undefined = undefined;
   public mediaConcurrency: number | undefined = undefined;
   public mediaRetry: MediaRetryOptions | undefined = undefined;
 

@@ -21,6 +21,8 @@ export function registerXAIProvider(config?: NodeLLMConfig) {
 
     return new XAIProvider({
       apiKey,
+      maxConcurrency: activeConfig?.mediaConcurrency,
+      retry: activeConfig?.mediaRetry,
       baseUrl: checkApiBase("xaiApiBase", activeConfig?.xaiApiBase, {
         security: activeConfig?.apiBaseSecurity,
         example: "https://api.x.ai/v1",

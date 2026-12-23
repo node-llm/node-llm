@@ -22,6 +22,8 @@ export function registerGeminiProvider() {
 
     return new GeminiProvider({
       apiKey,
+      maxConcurrency: cfg.mediaConcurrency,
+      retry: cfg.mediaRetry,
       baseUrl: checkApiBase("geminiApiBase", cfg.geminiApiBase, {
         security: cfg?.apiBaseSecurity,
         example: "https://generativelanguage.googleapis.com/v1beta",

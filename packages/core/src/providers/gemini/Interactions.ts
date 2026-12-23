@@ -1,6 +1,6 @@
 import { APIError } from "../../errors/index.js";
 import { MediaJobError, MediaTimeoutError, pollUntilDone, timeLeft } from "../../media/MediaJob.js";
-import { VertexClient } from "./VertexClient.js";
+import { GoogleMediaClient } from "./MediaClient.js";
 
 export interface InteractionContent {
   type: string;
@@ -10,11 +10,17 @@ export interface InteractionContent {
   mime_type?: string;
 }
 
+interface InteractionError {
+  code?: number | string;
+  message?: string;
+}
+
 export interface Interaction {
   id?: string;
   status?: string;
   model?: string;
-  error?: { code?: number | string; message?: string };
+  error?: InteractionError;
+  errors?: InteractionError[];
   usage?: Record<string, unknown>;
   steps?: Array<{ type?: string; content?: InteractionContent[] }>;
 }
@@ -22,18 +28,18 @@ export interface Interaction {
 const RUNNING = new Set(["in_progress", "pending", "queued", "running"]);
 
 /**
- * Vertex AI's interactions API, used by Gemini Omni (video) and Lyria 3 (music). A background
- * interaction is checked with GET .../interactions/{id} until it is no longer in progress.
+ * Google's interactions API, on the Gemini API and on Vertex AI, used by Gemini Omni (video) and
+ * Lyria 3 (music). A background interaction is checked with GET .../interactions/{id} until it is
+ * no longer in progress.
  */
-export class VertexInteractions {
-  constructor(private readonly client: VertexClient) {}
+export class GoogleInteractions {
+  constructor(private readonly client: GoogleMediaClient) {}
 
   async run(
-    location: string,
+    url: string,
     body: Record<string, unknown>,
     options: {
       model: string;
-      version: string;
       label: string;
       deadline: number;
       timeoutMs: number;
@@ -43,11 +49,11 @@ export class VertexInteractions {
     }
   ): Promise<Interaction> {
     const { model, deadline, signal } = options;
-    const url = this.client.projectUrl(location, "interactions", options.version);
+    const provider = this.client.provider;
     const timedOut = (id?: string) =>
       new MediaTimeoutError(
         `${options.label} job ${id ?? ""} for ${model} did not finish within ${options.timeoutMs}ms. It may still finish and be charged; raise requestTimeout.`,
-        "vertex",
+        provider,
         model,
         id
       );
@@ -72,7 +78,7 @@ export class VertexInteractions {
     if (started.status && RUNNING.has(started.status)) {
       const id = started.id;
       if (!id || !/^[A-Za-z0-9_.-]+$/.test(id)) {
-        throw new APIError("Vertex AI returned no interaction id", 200, started, "vertex", model);
+        throw new APIError("Google returned no interaction id", 200, started, provider, model);
       }
       finished = await pollUntilDone(
         async () => {
@@ -87,13 +93,14 @@ export class VertexInteractions {
       );
     }
 
-    if (finished.error || (finished.status && finished.status !== "completed")) {
+    const failure = finished.error ?? finished.errors?.[0];
+    if (failure || (finished.status && finished.status !== "completed")) {
       throw new MediaJobError(
-        `${options.label} job for ${model} ${finished.status ?? "failed"}: ${finished.error?.message ?? "no output"}`,
-        "vertex",
+        `${options.label} job for ${model} ${finished.status ?? "failed"}: ${failure?.message ?? "no output"}`,
+        provider,
         model,
         finished.id,
-        finished.error?.code ?? finished.status,
+        failure?.code ?? finished.status,
         finished
       );
     }

@@ -6,7 +6,9 @@
 
 import { ImageRequest, ImageResponse } from "../Provider.js";
 import { BedrockConfig, getBedrockEndpoint } from "./config.js";
-import { signRequest, AwsCredentials } from "../../utils/AwsSigV4.js";
+import { bedrockHeaders } from "./headers.js";
+import { handleBedrockError } from "./Errors.js";
+import { withMediaCost } from "../../media/MediaCost.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { logger } from "../../utils/logger.js";
 
@@ -28,7 +30,7 @@ export class BedrockImage {
 
     const body = this.buildRequestBody(modelId, request);
     const bodyJson = JSON.stringify(body);
-    const headers = this.buildHeaders(url, bodyJson, request.headers);
+    const headers = bedrockHeaders(this.config, "POST", url, bodyJson, request.headers);
 
     logger.logRequest("BedrockImage", "POST", url, body);
 
@@ -43,13 +45,18 @@ export class BedrockImage {
     );
 
     if (!response.ok) {
-      const errorText = await response.text();
-      logger.logResponse("BedrockImage", response.status, response.statusText, errorText);
-      throw new Error(`Bedrock Image Generation error (${response.status}): ${errorText}`);
+      await handleBedrockError(response, modelId);
     }
 
     const data = await response.json();
-    return this.parseResponse(modelId, data);
+    return {
+      ...this.parseResponse(modelId, data),
+      usage: withMediaCost({
+        provider: "bedrock",
+        model: modelId,
+        images: (data.images ?? data.artifacts)?.length
+      })
+    };
   }
 
   /**
@@ -137,47 +144,5 @@ export class BedrockImage {
       };
     }
     return null;
-  }
-
-  /**
-   * Build headers with SigV4 signing.
-   */
-  private buildHeaders(
-    url: string,
-    body: string,
-    additionalHeaders?: Record<string, string>
-  ): Record<string, string> {
-    const headers: Record<string, string> = {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...additionalHeaders
-    };
-
-    if (this.config.apiKey) {
-      headers["Authorization"] = `Bearer ${this.config.apiKey}`;
-    } else if (this.config.accessKeyId && this.config.secretAccessKey && this.config.region) {
-      const accessKeyId = this.config.accessKeyId;
-      const secretAccessKey = this.config.secretAccessKey;
-      const region = this.config.region;
-
-      const credentials: AwsCredentials = {
-        accessKeyId,
-        secretAccessKey,
-        sessionToken: this.config.sessionToken
-      };
-
-      const signedHeaders = signRequest({
-        method: "POST",
-        url,
-        body,
-        credentials,
-        region,
-        service: "bedrock"
-      });
-
-      return { ...headers, ...signedHeaders };
-    }
-
-    return headers;
   }
 }

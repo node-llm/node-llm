@@ -143,7 +143,7 @@ PricingRegistry.register("vertex", "gemini-nano-banana-3", { media: { per_image:
 PricingRegistry.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
 ```
 
-A cost the provider reports itself, such as OpenRouter's for video, is used as it is. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
+A cost the provider reports itself, such as OpenRouter's for video or xAI's, is used as it is. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
 
 ---
 

@@ -2,20 +2,8 @@ import { APIError } from "../../errors/index.js";
 import { ImageRequest, ImageResponse } from "../Provider.js";
 import { readMediaInput } from "../../media/MediaInput.js";
 import { withMediaCost } from "../../media/MediaCost.js";
+import { drawWithGemini } from "../gemini/NativeImage.js";
 import { VertexClient } from "./VertexClient.js";
-
-interface GeminiPart {
-  text?: string;
-  thought?: boolean;
-  inlineData?: { mimeType?: string; data?: string };
-}
-
-interface GenerateContentResponse {
-  candidates?: Array<{ content?: { parts?: GeminiPart[] }; finishReason?: string }>;
-  promptFeedback?: { blockReason?: string };
-  usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
-  modelVersion?: string;
-}
 
 interface PredictResponse {
   predictions?: Array<{ bytesBase64Encoded?: string; mimeType?: string }>;
@@ -36,72 +24,12 @@ export class VertexImage {
     const model = request.model!;
     return model.startsWith("imagen")
       ? this.predict(model, request)
-      : this.generateContent(model, request);
-  }
-
-  private async generateContent(
-    model: string,
-    request: ImageRequest & { location?: string }
-  ): Promise<ImageResponse> {
-    const parts: GeminiPart[] = [{ text: request.prompt }];
-    for (const image of request.images ?? []) {
-      const { data, mimeType } = await readMediaInput(image, "reference image");
-      parts.push({ inlineData: { mimeType, data } });
-    }
-
-    const imageConfig: Record<string, unknown> = {};
-    if (typeof request.aspectRatio === "string") imageConfig.aspectRatio = request.aspectRatio;
-    if (typeof request.imageSize === "string") imageConfig.imageSize = request.imageSize;
-
-    const body = {
-      contents: [{ role: "user", parts }],
-      generationConfig: {
-        responseModalities: ["TEXT", "IMAGE"],
-        ...(Object.keys(imageConfig).length ? { imageConfig } : {}),
-        ...(request.providerOptions as Record<string, unknown> | undefined)
-      }
-    };
-
-    const location = request.location ?? this.location();
-    const json = await this.client.send<GenerateContentResponse>(
-      "POST",
-      this.client.modelUrl(location, model, "generateContent"),
-      body,
-      {
-        model,
-        timeoutMs: request.requestTimeout,
-        signal: request.signal as AbortSignal | undefined,
-        headers: request.headers
-      }
-    );
-
-    const candidate = json.candidates?.[0];
-    const responseParts = candidate?.content?.parts ?? [];
-    const picture = responseParts.find((part) => !part.thought && part.inlineData?.data);
-    if (!picture?.inlineData?.data) {
-      const reason =
-        json.promptFeedback?.blockReason ?? candidate?.finishReason ?? "no picture in the reply";
-      throw new APIError(`Vertex AI returned no picture (${reason})`, 200, json, "vertex", model);
-    }
-
-    const text = responseParts
-      .filter((part) => !part.thought && part.text)
-      .map((part) => part.text)
-      .join("");
-
-    return {
-      data: picture.inlineData.data,
-      mime_type: picture.inlineData.mimeType ?? "image/png",
-      revised_prompt: text || undefined,
-      metadata: { modelVersion: json.modelVersion, finishReason: candidate?.finishReason },
-      usage: withMediaCost({
-        provider: "vertex",
-        model,
-        images: 1,
-        input_tokens: json.usageMetadata?.promptTokenCount,
-        output_tokens: json.usageMetadata?.candidatesTokenCount
-      })
-    };
+      : drawWithGemini(
+          this.client,
+          this.client.modelUrl(request.location ?? this.location(), model, "generateContent"),
+          model,
+          request
+        );
   }
 
   private async predict(

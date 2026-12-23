@@ -6,7 +6,7 @@ import { OpenRouterVideo, OpenRouterVideoModel } from "./Video.js";
 import { VideoRequest, VideoResponse } from "../Provider.js";
 import { MediaRetryOptions } from "../../media/MediaRetry.js";
 import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
-import { sharedLimit } from "../../media/sharedLimit.js";
+import { mediaAccount, sharedLimit } from "../../media/sharedLimit.js";
 
 export interface OpenRouterProviderOptions {
   apiKey: string;
@@ -47,7 +47,7 @@ export class OpenRouterProvider extends OpenAIProvider {
       baseUrl: options.baseUrl || DEFAULT_OPENROUTER_BASE_URL
     });
     this.videoHandler = new OpenRouterVideo(this.baseUrl, options.apiKey, options.retry);
-    this.videoLimit = sharedLimit("openrouter:video", options.maxConcurrency);
+    this.videoLimit = sharedLimit(mediaAccount("openrouter"), options.maxConcurrency);
   }
 
   public override defaultModel(feature?: string): string {

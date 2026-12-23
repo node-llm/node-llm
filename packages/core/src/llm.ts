@@ -20,6 +20,8 @@ import {
 } from "./providers/registry.js";
 import { GeneratedImage } from "./image/GeneratedImage.js";
 import { GeneratedVideo, GeneratedMusic } from "./media/GeneratedMedia.js";
+import { withMediaRetry } from "./media/MediaRetry.js";
+import { mediaAccount, sharedLimit } from "./media/sharedLimit.js";
 import { ModelRegistry } from "./models/ModelRegistry.js";
 import { PricingRegistry } from "./models/PricingRegistry.js";
 import { Model } from "./models/types.js";
@@ -256,12 +258,17 @@ export class NodeLLMCore {
         throw new ModelCapabilityError(model, "image generation");
       }
 
-      const response = await provider.paint({
+      const request = {
         prompt: currentPrompt,
         ...options,
         model,
         requestTimeout: options?.requestTimeout ?? this.config.requestTimeout
-      });
+      };
+      const response = await this.runImageJob(
+        provider,
+        () => provider.paint!(request),
+        options?.signal as AbortSignal | undefined
+      );
 
       const imageResult = new GeneratedImage(response);
       await runMiddleware(middlewares, "onResponse", context, imageResult);
@@ -271,6 +278,23 @@ export class NodeLLMCore {
       await runMiddleware(middlewares, "onError", context, error as Error);
       throw error;
     }
+  }
+
+  /**
+   * Runs an image request with the `mediaConcurrency` and `mediaRetry` settings, for providers
+   * whose image call is one HTTP request. Without those settings it is a plain call. Providers
+   * that queue a job retry inside it instead, so a retry never starts, and charges, a second job.
+   */
+  private async runImageJob<T>(
+    provider: Provider,
+    call: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    if (!provider.singleCallImages) return call();
+    const { mediaRetry, mediaConcurrency } = this.config;
+    const job = mediaRetry ? () => withMediaRetry(call, mediaRetry, signal) : call;
+    const limit = sharedLimit(mediaAccount(provider.id), mediaConcurrency);
+    return limit ? limit.run(job, signal) : job();
   }
 
   /**

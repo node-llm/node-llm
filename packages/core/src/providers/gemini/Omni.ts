@@ -1,27 +1,31 @@
 import { VideoRequest, VideoResponse } from "../Provider.js";
 import { readMediaInput } from "../../media/MediaInput.js";
 import { withMediaCost } from "../../media/MediaCost.js";
-import { MediaJobError } from "../../media/MediaJob.js";
-import { VertexClient } from "./VertexClient.js";
-import { VertexInteractions } from "./Interactions.js";
-import { DEFAULT_VIDEO_POLL_MS, DEFAULT_VIDEO_TIMEOUT_MS } from "./Video.js";
+import {
+  DEFAULT_VIDEO_POLL_MS,
+  DEFAULT_VIDEO_TIMEOUT_MS,
+  MediaJobError
+} from "../../media/MediaJob.js";
+import { GoogleMediaClient } from "./MediaClient.js";
+import { GoogleInteractions } from "./Interactions.js";
 
 /**
- * Gemini Omni video on Vertex AI, through the interactions API (v1beta1). The job runs in the
- * background and is checked until done; the video comes back inline as base64.
+ * Gemini Omni video through the interactions API, on the Gemini API or Vertex AI. The job runs in
+ * the background and is checked until done; the video comes back inline as base64.
  */
-export class VertexOmni {
-  private readonly interactions: VertexInteractions;
+export class GeminiOmni {
+  private readonly interactions: GoogleInteractions;
 
   constructor(
-    client: VertexClient,
-    private readonly location: () => string
+    private readonly client: GoogleMediaClient,
+    private readonly url: (request: VideoRequest) => string
   ) {
-    this.interactions = new VertexInteractions(client);
+    this.interactions = new GoogleInteractions(client);
   }
 
-  async execute(request: VideoRequest & { location?: string }): Promise<VideoResponse> {
+  async execute(request: VideoRequest): Promise<VideoResponse> {
     const model = request.model!;
+    const vertex = this.client.provider === "vertex";
     const timeoutMs = request.requestTimeout ?? DEFAULT_VIDEO_TIMEOUT_MS;
 
     const input: Array<Record<string, unknown>> = [{ type: "text", text: request.prompt }];
@@ -34,7 +38,9 @@ export class VertexOmni {
       input.push({ type: "image", data, mime_type: mimeType });
     }
 
-    const format: Record<string, unknown> = { type: "video", delivery: "inline" };
+    // Omni takes no negative prompt or seed, and always makes sound.
+    const format: Record<string, unknown> = { type: "video" };
+    if (vertex) format.delivery = "inline";
     if (request.aspectRatio) format.aspect_ratio = request.aspectRatio;
     if (request.resolution) format.resolution = request.resolution;
     if (request.durationSeconds !== undefined) format.duration = `${request.durationSeconds}s`;
@@ -43,16 +49,20 @@ export class VertexOmni {
       model,
       background: true,
       input,
-      response_format: [format],
-      generation_config: {
-        video_config: { task: request.image ? "image_to_video" : "text_to_video" }
-      },
+      response_format: vertex ? [format] : format,
+      // The Gemini API works the task out from the input; Google advises leaving it out there.
+      ...(vertex
+        ? {
+            generation_config: {
+              video_config: { task: request.image ? "image_to_video" : "text_to_video" }
+            }
+          }
+        : {}),
       ...request.providerOptions
     };
 
-    const done = await this.interactions.run(request.location ?? this.location(), body, {
+    const done = await this.interactions.run(this.url(request), body, {
       model,
-      version: "v1beta1",
       label: "Gemini Omni",
       deadline: Date.now() + timeoutMs,
       timeoutMs,
@@ -61,13 +71,13 @@ export class VertexOmni {
       headers: request.headers
     });
 
-    const video = VertexInteractions.outputs(done).find(
+    const video = GoogleInteractions.outputs(done).find(
       (part) => part.type === "video" && (part.data || part.uri)
     );
     if (!video) {
       throw new MediaJobError(
         `Gemini Omni returned no video for ${model}`,
-        "vertex",
+        this.client.provider,
         model,
         done.id,
         "no_output",
@@ -83,7 +93,7 @@ export class VertexOmni {
       mime_type: video.mime_type ?? "video/mp4",
       metadata: { interactionId: done.id, usage: done.usage },
       usage: withMediaCost({
-        provider: "vertex",
+        provider: this.client.provider,
         model,
         count: 1,
         seconds: request.durationSeconds,

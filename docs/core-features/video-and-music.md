@@ -22,10 +22,10 @@ description: Generate videos from a prompt and a first frame, and music tracks f
 
 | Feature | Providers |
 | :------ | :-------- |
-| `generateVideo()` | [Google Vertex AI](../providers/vertex.md) (Veo, Gemini Omni), [OpenRouter](../providers/openrouter.md#video-generation) |
-| `generateMusic()` | [Google Vertex AI](../providers/vertex.md) (Lyria) |
+| `generateVideo()` | [Google Vertex AI](../providers/vertex.md) (Veo, Gemini Omni), [OpenRouter](../providers/openrouter.md#video-generation), and from v1.27.0 [Gemini](../providers/gemini.md#video-generation) (Omni), [xAI](../providers/xai.md) (Grok Imagine) and [Bedrock](../providers/bedrock.md#video-generation) (Luma Ray2) |
+| `generateMusic()` | [Google Vertex AI](../providers/vertex.md) (Lyria), and from v1.27.0 [Gemini](../providers/gemini.md#music-generation) (Lyria) |
 
-Other providers throw `UnsupportedFeatureError`.
+Other providers throw `UnsupportedFeatureError`. OpenAI and Azure have no video model to call since Sora was shut down.
 
 ---
 
@@ -56,7 +56,7 @@ await video.save("ad.mp4");
 | `durationSeconds` | Length, such as 4, 6 or 8 |
 | `aspectRatio` | Such as `"9:16"` or `"16:9"` |
 | `resolution` | Such as `"720p"` |
-| `generateAudio` | Whether to add sound; off unless set |
+| `generateAudio` | Whether to add sound; off unless set. Gemini Omni always adds sound |
 | `negativePrompt`, `seed` | Where the model takes them |
 | `requestTimeout` | Time for the whole job, 10 minutes by default |
 | `pollIntervalMs` | Wait between status checks, 10 s by default |
@@ -92,7 +92,7 @@ The result is a `GeneratedMusic`, with the same `data`, `mimeType`, `toBuffer()`
 
 ## Usage and Cost
 
-Every picture, video and track has `usage`, so an app can record what it spent:
+Every video and track, and every picture except fal's, has `usage`, so an app can record what it spent:
 
 ```ts
 video.usage;
@@ -106,7 +106,7 @@ video.usage;
 | `seconds` | Seconds of video or audio, all items together |
 | `count` | Videos or tracks returned |
 | `input_tokens`, `output_tokens` | When the provider reports them |
-| `cost` | US dollars: the provider's own figure (OpenRouter), or your price for the model |
+| `cost` | US dollars: the provider's own figure (OpenRouter video, xAI), or your price for the model |
 
 Media prices change often and depend on resolution and sound, so NodeLLM ships none. Register the prices you pay, and `cost` is filled in:
 
@@ -124,7 +124,9 @@ NodeLLM.pricing.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
 
 ## Retries and Concurrency
 
-Media requests retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off. Set `mediaRetry` to change the tries and waits.
+Video and music requests, and every request to Vertex AI, retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off. Set `mediaRetry` to change the tries and waits.
+
+`paint()` on OpenAI, Gemini, xAI and Bedrock retries only when you set `mediaRetry` (v1.27.0+). fal's images use neither setting.
 
 `mediaConcurrency` limits how many media jobs run at once per provider account. `mediaConcurrency: 1` runs them one at a time, for a low quota:
 

@@ -18,7 +18,7 @@ import { VertexAuth, VertexCredentials } from "./Auth.js";
 import { VertexClient, vertexBaseUrl } from "./VertexClient.js";
 import { VertexImage } from "./Image.js";
 import { VertexVeo } from "./Video.js";
-import { VertexOmni } from "./Omni.js";
+import { GeminiOmni } from "../gemini/Omni.js";
 import { VertexLyria } from "./Music.js";
 import { VertexCapabilities, DEFAULT_VERTEX_MODELS } from "./Capabilities.js";
 
@@ -49,7 +49,7 @@ export class VertexProvider extends BaseProvider implements Provider {
   private readonly limit?: ConcurrencyLimit;
   private readonly imageHandler: VertexImage;
   private readonly veoHandler: VertexVeo;
-  private readonly omniHandler: VertexOmni;
+  private readonly omniHandler: GeminiOmni;
   private readonly musicHandler: VertexLyria;
   private readonly location: string;
   private readonly region: string;
@@ -85,7 +85,13 @@ export class VertexProvider extends BaseProvider implements Provider {
       () => this.region
     );
     this.veoHandler = new VertexVeo(this.client, () => this.region);
-    this.omniHandler = new VertexOmni(this.client, () => this.location);
+    this.omniHandler = new GeminiOmni(this.client, (request) =>
+      this.client.projectUrl(
+        (request.location as string | undefined) ?? this.location,
+        "interactions",
+        "v1beta1"
+      )
+    );
     this.musicHandler = new VertexLyria(
       this.client,
       () => this.region,

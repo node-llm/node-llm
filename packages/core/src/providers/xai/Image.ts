@@ -2,12 +2,15 @@ import { ImageRequest, ImageResponse } from "../Provider.js";
 import { handleXAIError } from "./Errors.js";
 import { logger } from "../../utils/logger.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { withMediaCost } from "../../media/MediaCost.js";
+import { XAIMediaUsage, costOf } from "./usage.js";
 
 interface XAIImageResponse {
   data?: Array<{
     url?: string;
     revised_prompt?: string;
   }>;
+  usage?: XAIMediaUsage;
 }
 
 export class XAIImage {
@@ -58,7 +61,15 @@ export class XAIImage {
     return {
       url: data.url,
       revised_prompt: data.revised_prompt,
-      mime_type: "image/png"
+      mime_type: "image/png",
+      usage: withMediaCost({
+        provider: "xai",
+        model: body.model as string,
+        images: json.data?.length,
+        input_tokens: json.usage?.input_tokens,
+        output_tokens: json.usage?.output_tokens,
+        cost: costOf(json.usage)
+      })
     };
   }
 }

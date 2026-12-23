@@ -37,6 +37,8 @@ import {
   EmbeddingResponse,
   ImageRequest,
   ImageResponse,
+  VideoRequest,
+  VideoResponse,
   ModerationRequest,
   ModerationResponse
 } from "../Provider.js";
@@ -47,6 +49,9 @@ import { BedrockModels } from "./Models.js";
 import { BedrockStreaming } from "./Streaming.js";
 import { BedrockEmbeddings } from "./Embeddings.js";
 import { BedrockImage } from "./Image.js";
+import { BedrockVideo, DEFAULT_BEDROCK_VIDEO_MODEL } from "./Video.js";
+import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
+import { mediaAccount, sharedLimit } from "../../media/sharedLimit.js";
 import { BedrockModeration } from "./Moderation.js";
 import { Capabilities } from "./Capabilities.js";
 
@@ -57,7 +62,11 @@ export class BedrockProvider extends BaseProvider implements Provider {
   private readonly streamingHandler: BedrockStreaming;
   private readonly embeddingsHandler: BedrockEmbeddings;
   private readonly imageHandler: BedrockImage;
+  private readonly videoHandler: BedrockVideo;
+  private readonly limit?: ConcurrencyLimit;
   private readonly moderationHandler: BedrockModeration;
+
+  public readonly singleCallImages = true;
 
   public capabilities: ProviderCapabilities = {
     supportsVision: (model: string) => Capabilities.supportsVision(model),
@@ -65,6 +74,7 @@ export class BedrockProvider extends BaseProvider implements Provider {
     supportsStructuredOutput: (model: string) => Capabilities.supportsJsonMode(model),
     supportsEmbeddings: (model: string) => Capabilities.supportsEmbeddings(model),
     supportsImageGeneration: (model: string) => Capabilities.supportsImageGeneration(model),
+    supportsVideoGeneration: (model: string) => Capabilities.supportsVideoGeneration(model),
     supportsTranscription: (_model: string) => false,
     supportsModeration: (_model: string) =>
       !!(this.config.guardrailIdentifier && this.config.guardrailVersion),
@@ -83,6 +93,8 @@ export class BedrockProvider extends BaseProvider implements Provider {
     this.streamingHandler = new BedrockStreaming(config);
     this.embeddingsHandler = new BedrockEmbeddings(config);
     this.imageHandler = new BedrockImage(config);
+    this.videoHandler = new BedrockVideo(config);
+    this.limit = sharedLimit(mediaAccount("bedrock"), config.mediaConcurrency);
     this.moderationHandler = new BedrockModeration(config);
   }
 
@@ -124,6 +136,11 @@ export class BedrockProvider extends BaseProvider implements Provider {
     return this.imageHandler.execute(request);
   }
 
+  async generateVideo(request: VideoRequest): Promise<VideoResponse> {
+    const job = () => this.videoHandler.execute(request);
+    return this.limit ? this.limit.run(job, request.signal) : job();
+  }
+
   async moderate(request: ModerationRequest): Promise<ModerationResponse> {
     return this.moderationHandler.execute(request);
   }
@@ -132,6 +149,7 @@ export class BedrockProvider extends BaseProvider implements Provider {
     if (feature === "embeddings") {
       return "amazon.titan-embed-text-v2:0";
     }
+    if (feature === "video") return DEFAULT_BEDROCK_VIDEO_MODEL;
     // Amazon Nova Lite is available by default and cost-effective
     return "amazon.nova-lite-v1:0";
   }

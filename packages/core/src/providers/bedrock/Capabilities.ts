@@ -82,6 +82,10 @@ export class Capabilities {
     );
   }
 
+  static supportsVideoGeneration(modelId: string): boolean {
+    return modelId.includes("luma.ray");
+  }
+
   static supportsToolChoice(_modelId: string): boolean {
     return true;
   }
