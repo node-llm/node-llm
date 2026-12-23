@@ -13,9 +13,9 @@ async function main() {
     console.log("🎨 No logo.png found. Generating a base image first...");
     try {
       const baseImage = await llm.paint("A simple square logo with a blue circle on a white background", {
-        model: "dall-e-3",
+        model: "gpt-image-2.6-flare",
         size: "1024x1024",
-        requestTimeout: 60000
+        requestTimeout: 120000
       });
       console.log("✅ Base image generated. Saving to logo.png...");
       await baseImage.save(logoPath);
@@ -29,10 +29,10 @@ async function main() {
   
   try {
     const response = await llm.paint("Add a cute robot head inside the blue circle", {
-      model: "gpt-image-1",
+      model: "gpt-image-2.6-flare",
       images: [logoPath], // The image to edit
       size: "1024x1024",
-      requestTimeout: 60000
+      requestTimeout: 120000
     });
 
     console.log("✅ Image Edit Success!");
