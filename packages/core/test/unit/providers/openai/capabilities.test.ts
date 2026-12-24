@@ -49,6 +49,17 @@ describe("OpenAI Capabilities", () => {
     expect(Capabilities.needsMaxCompletionTokens("gpt-3.5-turbo")).toBe(false);
   });
 
+  it("knows the image models, including ones the registry has not caught up with", () => {
+    for (const model of [
+      "gpt-image-2.6-flare",
+      "gpt-image-2.6-sunburst",
+      "gpt-image-2",
+      "dall-e-3"
+    ])
+      expect(Capabilities.supportsImageGeneration(model)).toBe(true);
+    expect(Capabilities.supportsImageGeneration("gpt-4o")).toBe(false);
+  });
+
   it("formats display names correctly", () => {
     expect(Capabilities.formatDisplayName("gpt-4o")).toBe("GPT-4o");
     // DALL-E models may not be in the filtered registry, skip this test

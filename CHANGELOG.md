@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.25.1] - 2026-12-23 (@node-llm/core)
+
+### Fixes
+
+- **`paint()` on OpenAI Works Again Without a Model**: the default is now `gpt-image-2.6-flare`, for new images and edits. The old defaults, `dall-e-3` and `gpt-image-1`, were shut down by OpenAI on 2026-05-12 and 2026-10-23. `DEFAULT_MODELS.IMAGE` changes with it. A model you name yourself is still sent as it is.
+- **Current GPT Image Models Accepted**: `paint()` no longer rejects `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` and other `gpt-image-*` models that the registry does not list yet.
+- **Quality on GPT Image Models**: `quality` is no longer sent as DALL-E's `standard` when you leave it out; OpenAI chooses. `standard` and `hd` are sent as `medium` and `high`. Other models are unchanged.
+
+GPT Image models return image data instead of a link, so `image.url` is `undefined`. `save()`, `toBuffer()`, `toStream()` and `image.data` work as before.
+
 ## [1.25.0] - 2026-12-20 (@node-llm/core)
 
 ### Features

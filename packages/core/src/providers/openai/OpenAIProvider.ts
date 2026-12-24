@@ -15,7 +15,7 @@ import {
   EmbeddingResponse
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
-import { DEFAULT_OPENAI_BASE_URL } from "../../constants.js";
+import { DEFAULT_MODELS, DEFAULT_OPENAI_BASE_URL } from "../../constants.js";
 import { Capabilities } from "./Capabilities.js";
 import { OpenAIChat } from "./Chat.js";
 import { OpenAIStreaming } from "./Streaming.js";
@@ -116,7 +116,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
       case "moderation":
         return "omni-moderation-latest";
       case "image":
-        return "dall-e-3";
+        return DEFAULT_MODELS.IMAGE;
       default:
         return "gpt-4o";
     }

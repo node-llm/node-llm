@@ -10,11 +10,12 @@ async function main() {
   console.log("🎨 Generating image...");
   try {
     const image = await llm.paint("a cute robot holding a sign that says NODE-NodeLLM", {
-      model: "dall-e-3",
-      size: "1024x1024" // DALL-E 3 standard
+      model: "gpt-image-2.6-flare",
+      size: "1024x1024",
+      requestTimeout: 120000
     });
 
-    console.log(`✅ Image generated! URL: ${image.url}`);
+    console.log(`✅ Image generated! Type: ${image.mimeType}`);
 
     // 1. Save to disk
     const filename = "robot.png";

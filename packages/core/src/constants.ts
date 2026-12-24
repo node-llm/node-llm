@@ -36,7 +36,7 @@ export const DEFAULT_MODELS = {
   TRANSCRIPTION: "whisper-1",
   MODERATION: "omni-moderation-latest",
   EMBEDDING: "text-embedding-3-small",
-  IMAGE: "dall-e-3",
+  IMAGE: "gpt-image-2.6-flare",
   JUDGMENT: "jev-latest"
 } as const;
 

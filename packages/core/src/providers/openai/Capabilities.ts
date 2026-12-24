@@ -1,6 +1,7 @@
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { PricingRegistry } from "../../models/PricingRegistry.js";
 import { ModelPricing } from "../../models/types.js";
+import { isGptImageModel } from "./utils.js";
 
 export class Capabilities {
   static supportsTemperature(modelId: string): boolean {
@@ -46,7 +47,7 @@ export class Capabilities {
     return (
       ModelRegistry.supports(modelId, "image_generation", "openai") ||
       modelId.includes("dall-e") ||
-      modelId === "gpt-image-1"
+      isGptImageModel(modelId)
     );
   }
 
