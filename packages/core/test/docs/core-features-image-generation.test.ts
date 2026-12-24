@@ -40,7 +40,7 @@ describe("core-features-image-generation", () => {
       expect(typeof NodeLLM.paint).toBe("function");
     });
 
-    it("paint() accepts quality option (DALL-E 3)", () => {
+    it("paint() accepts quality option", () => {
       // Verify the method signature accepts options
       expect(typeof NodeLLM.paint).toBe("function");
     });

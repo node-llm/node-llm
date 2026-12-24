@@ -71,7 +71,7 @@ console.log(response.content);
 
 ```ts
 const image = await llm.paint("A cyberpunk city with neon rain");
-console.log(image.url);
+await image.save("./city.png");
 ```
 
 ### Create Embeddings

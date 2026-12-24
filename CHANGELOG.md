@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.27.0] - 2026-12-23 (@node-llm/core)
+## [1.27.0] - 2026-12-24 (@node-llm/core)
 
 ### Features
 
@@ -20,6 +20,8 @@ All notable changes to this project will be documented in this file.
 
 ## [1.26.0] - 2026-12-21 (@node-llm/core)
 
+Not published on its own; released as part of 1.27.0.
+
 ### Features
 
 - **Google Vertex AI Provider**: `provider: "vertex"` signs in as a service account (a JSON key file or its text, or an access token) and bills a Google Cloud project, so Google Cloud credit applies. NodeLLM signs an RS256 JWT for the `cloud-platform` scope, exchanges it at `https://oauth2.googleapis.com/token` (never at a key file's own `token_uri`), and caches the token until five minutes before it expires. Keys and tokens are never logged. Settings: `vertexCredentials` (`GOOGLE_APPLICATION_CREDENTIALS`), `vertexAccessToken`, `vertexProject` (`GOOGLE_CLOUD_PROJECT`), `vertexLocation` (`global` by default) and `vertexRegion` (`us-central1` by default).
@@ -29,6 +31,16 @@ All notable changes to this project will be documented in this file.
 - **Media Usage and Cost**: pictures, videos and tracks have `usage`, with the provider, model, pictures or seconds, tokens when reported, and `cost` in US dollars. The cost is the provider's own figure (OpenRouter video) or comes from a price registered with the new `media` pricing (`per_image`, `per_second`, `per_item`). `GeneratedImage` gains `usage`; providers without it leave it unset.
 - **Media Retries and Concurrency**: media requests on Vertex and OpenRouter video retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off, honouring `Retry-After` (`mediaRetry` to change it). `mediaConcurrency: 1` runs media jobs for a provider account one at a time, across every `createLLM()` in the process.
 - `Provider` gains optional `generateVideo` and `generateMusic`, and `ProviderCapabilities` optional `supportsVideoGeneration` and `supportsMusicGeneration`. `handleGeminiError` takes an optional provider name. `GeneratedImage`, `OpenRouterProvider` and `VertexProvider` are exported. Existing providers and code are unchanged.
+
+## [1.25.1] - 2026-12-23 (@node-llm/core)
+
+### Fixes
+
+- **`paint()` on OpenAI Works Again Without a Model**: the default is now `gpt-image-2.6-flare`, for new images and edits. The old defaults, `dall-e-3` and `gpt-image-1`, were shut down by OpenAI on 2026-05-12 and 2026-10-23. `DEFAULT_MODELS.IMAGE` changes with it. A model you name yourself is still sent as it is.
+- **Current GPT Image Models Accepted**: `paint()` no longer rejects `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` and other `gpt-image-*` models that the registry does not list yet.
+- **Quality on GPT Image Models**: `quality` is no longer sent as DALL-E's `standard` when you leave it out; OpenAI chooses. `standard` and `hd` are sent as `medium` and `high`. Other models are unchanged.
+
+GPT Image models return image data instead of a link, so `image.url` is `undefined`. `save()`, `toBuffer()`, `toStream()` and `image.data` work as before.
 
 ## [1.25.0] - 2026-12-20 (@node-llm/core)
 

@@ -74,7 +74,7 @@ const audioModels = NodeLLM.models.all().filter((m) => m.capabilities.includes("
 
 The registry includes models from:
 
-- **OpenAI** (GPT-4o, GPT-3.5, DALL-E)
+- **OpenAI** (GPT-4o, GPT-3.5, GPT Image)
 - **Anthropic** (Claude 3.5 Sonnet, Haiku, Opus)
 - **Google Gemini** (Gemini 1.5 Pro, Flash)
 - **DeepSeek** (DeepSeek V3, R1)

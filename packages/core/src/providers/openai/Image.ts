@@ -1,10 +1,14 @@
 import { ImageRequest, ImageResponse, MediaUsage } from "../Provider.js";
 import { handleOpenAIError } from "./Errors.js";
-import { buildUrl } from "./utils.js";
+import { buildUrl, isGptImageModel } from "./utils.js";
+import { DEFAULT_MODELS } from "../../constants.js";
 import { logger } from "../../utils/logger.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { BinaryUtils } from "../../utils/Binary.js";
 import { withMediaCost } from "../../media/MediaCost.js";
+
+/** DALL-E quality names, for callers whose code was written for the old default model */
+const GPT_IMAGE_QUALITY: Record<string, string> = { standard: "medium", hd: "high" };
 
 export class OpenAIImage {
   constructor(
@@ -16,7 +20,7 @@ export class OpenAIImage {
 
   async execute(request: ImageRequest): Promise<ImageResponse> {
     const isEdit = !!(request.images && request.images.length > 0);
-    const model = request.model || (isEdit ? "gpt-image-1" : "dall-e-3");
+    const model = request.model || DEFAULT_MODELS.IMAGE;
 
     if (isEdit) {
       return this.executeEdit(request, model);
@@ -26,7 +30,7 @@ export class OpenAIImage {
       model,
       prompt: request.prompt,
       size: request.size || "1024x1024",
-      quality: request.quality || "standard",
+      quality: this.quality(model, request.quality),
       n: request.n || 1
     };
 
@@ -66,6 +70,12 @@ export class OpenAIImage {
       mime_type: "image/png",
       usage: this.usage(model, json)
     };
+  }
+
+  /** GPT Image models choose their own quality unless told; the others keep "standard" */
+  private quality(model: string, quality?: string): string | undefined {
+    if (!isGptImageModel(model)) return quality || "standard";
+    return quality ? (GPT_IMAGE_QUALITY[quality] ?? quality) : undefined;
   }
 
   private async executeEdit(request: ImageRequest, model: string): Promise<ImageResponse> {

@@ -62,7 +62,7 @@ const chat = llm.chat("gpt-5").withParams({
 - **Strict Structured Output**: Supports OpenAI's "Strict Mode" for 100% schema adherence.
 - **Predicted Outputs**: Optimize latency for code-editing tasks by providing expected output previews.
 - **Embeddings**: Vector generation via `text-embedding-3-small`/`text-embedding-3-large`.
-- **Image Generation & Editing**: DALL-E and `gpt-image-1` generation, plus in-painting/edits and variations via `paint()`.
+- **Image Generation & Editing**: GPT Image generation, plus in-painting and edits, via `paint()`. The default is `gpt-image-2.6-flare`; the result is image data, not a link.
 - **Transcription**: Audio transcription via Whisper, including word-level timestamps.
 - **Moderation**: Content moderation via the `omni-moderation`/`text-moderation` model family.
 

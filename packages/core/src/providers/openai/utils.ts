@@ -23,3 +23,8 @@ export function buildUrl(baseUrl: string, endpoint: string): string {
   }
   return `${baseUrl}${endpoint}`;
 }
+
+/** The GPT Image family (gpt-image-*, chatgpt-image-*), whose options differ from DALL-E's */
+export function isGptImageModel(modelId: string): boolean {
+  return /^(chat)?gpt-image-/.test(modelId);
+}
