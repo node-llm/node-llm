@@ -6,6 +6,8 @@
  * 2. SigV4 (IAM credentials) - For EC2/ECS/Lambda with IAM roles
  */
 
+import type { MediaRetryOptions } from "../../media/MediaRetry.js";
+
 export interface BedrockConfig {
   /**
    * AWS Region where Bedrock is enabled.
@@ -69,6 +71,15 @@ export interface BedrockConfig {
    * Default Bedrock Guardrail version (e.g., "1", "DRAFT").
    */
   guardrailVersion?: string;
+
+  /** Where Bedrock writes generated videos, such as s3://my-bucket/videos */
+  videoS3Uri?: string;
+
+  /** Videos that may run at once; no limit by default */
+  mediaConcurrency?: number;
+
+  /** Retries of rate limits and server errors in video requests */
+  mediaRetry?: MediaRetryOptions;
 }
 
 /**

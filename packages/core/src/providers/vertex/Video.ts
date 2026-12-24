@@ -2,7 +2,14 @@ import { APIError } from "../../errors/index.js";
 import { VideoRequest, VideoResponse } from "../Provider.js";
 import { readMediaInput } from "../../media/MediaInput.js";
 import { withMediaCost } from "../../media/MediaCost.js";
-import { MediaJobError, MediaTimeoutError, pollUntilDone, timeLeft } from "../../media/MediaJob.js";
+import {
+  DEFAULT_VIDEO_POLL_MS,
+  DEFAULT_VIDEO_TIMEOUT_MS,
+  MediaJobError,
+  MediaTimeoutError,
+  pollUntilDone,
+  timeLeft
+} from "../../media/MediaJob.js";
 import { VertexClient } from "./VertexClient.js";
 
 interface VeoOperation {
@@ -15,9 +22,6 @@ interface VeoOperation {
     raiMediaFilteredReasons?: string[];
   };
 }
-
-export const DEFAULT_VIDEO_TIMEOUT_MS = 10 * 60 * 1000;
-export const DEFAULT_VIDEO_POLL_MS = 10_000;
 
 /**
  * Veo on Vertex AI: predictLongRunning starts the job, fetchPredictOperation checks it until it

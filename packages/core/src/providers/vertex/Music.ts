@@ -3,7 +3,7 @@ import { MusicRequest, MusicResponse } from "../Provider.js";
 import { withMediaCost } from "../../media/MediaCost.js";
 import { MediaJobError } from "../../media/MediaJob.js";
 import { VertexClient } from "./VertexClient.js";
-import { VertexInteractions } from "./Interactions.js";
+import { GoogleInteractions } from "../gemini/Interactions.js";
 
 interface LyriaPredictResponse {
   predictions?: Array<{ audioContent?: string; bytesBase64Encoded?: string; mimeType?: string }>;
@@ -18,14 +18,14 @@ const LYRIA_2_SECONDS = 30;
  * WAV tracks; Lyria 3 models (lyria-3-*) use the global interactions API and return MP3.
  */
 export class VertexLyria {
-  private readonly interactions: VertexInteractions;
+  private readonly interactions: GoogleInteractions;
 
   constructor(
     private readonly client: VertexClient,
     private readonly region: () => string,
     private readonly location: () => string = () => "global"
   ) {
-    this.interactions = new VertexInteractions(client);
+    this.interactions = new GoogleInteractions(client);
   }
 
   async execute(request: MusicRequest & { location?: string }): Promise<MusicResponse> {
@@ -93,9 +93,9 @@ export class VertexLyria {
       input: [{ type: "user_input", content: [{ type: "text", text: request.prompt }] }],
       ...request.providerOptions
     };
-    const done = await this.interactions.run(request.location ?? this.location(), body, {
+    const url = this.client.projectUrl(request.location ?? this.location(), "interactions", "v1");
+    const done = await this.interactions.run(url, body, {
       model,
-      version: "v1",
       label: "Lyria",
       deadline: Date.now() + timeoutMs,
       timeoutMs,
@@ -104,7 +104,7 @@ export class VertexLyria {
       headers: request.headers
     });
 
-    const outputs = VertexInteractions.outputs(done);
+    const outputs = GoogleInteractions.outputs(done);
     const audio = outputs.find((part) => part.type === "audio" && (part.data || part.uri));
     if (!audio) {
       throw new MediaJobError(

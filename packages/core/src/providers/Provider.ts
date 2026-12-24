@@ -361,6 +361,12 @@ export interface Provider {
   stream?(request: ChatRequest): AsyncIterable<ChatChunk>;
   listModels?(): Promise<ModelInfo[]>;
   paint?(request: ImageRequest): Promise<ImageResponse>;
+  /**
+   * True when paint() is one HTTP request, so NodeLLM can apply the `mediaRetry` and
+   * `mediaConcurrency` settings around it. Leave it out when paint() handles them itself or
+   * starts a job that a retry would start, and charge, again.
+   */
+  singleCallImages?: boolean;
   /** Generates a video, waiting for the provider's job to finish. */
   generateVideo?(request: VideoRequest): Promise<VideoResponse>;
   /** Generates a music track. */

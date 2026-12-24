@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.0] - 2026-12-23 (@node-llm/core)
+
+### Features
+
+- **Nano Banana on the Gemini API**: `paint()` on Gemini draws with Gemini image models through `generateContent`, with reference pictures, `aspectRatio` and `imageSize`. `gemini-nano-banana-3` is the default. Before, these models were sent to Imagen's `predict` and failed, and `paint()` without a model was refused. `imagen-*` models still use `predict`.
+- **Video on Gemini, xAI and Bedrock**: `generateVideo()` works with Gemini Omni (`gemini-omni-1.2-flash`) through the Gemini API, Grok Imagine (`grok-imagine-video-1.5`, with xAI's own cost in `usage`) and Luma Ray2 on Bedrock (`luma.ray-v2:0`). Bedrock writes to the S3 address in the new `bedrockVideoS3Uri` setting (or `s3Uri` per call) and returns that `s3://` address.
+- **Music on Gemini**: `generateMusic()` works with Lyria (`lyria-4` by default) through the Gemini API.
+- **Image Usage**: `paint()` on OpenAI, Gemini, xAI and Bedrock sets `usage`, with tokens or cost when the provider reports them.
+- **Image Retries and Concurrency**: `paint()` on OpenAI, Gemini, xAI and Bedrock follows `mediaRetry` and `mediaConcurrency` when they are set. Without them nothing changes.
+
+### Changes
+
+- Bedrock image errors are now NodeLLM's typed errors, such as `RateLimitError`, instead of a plain `Error`. They still extend `Error`; the message is now AWS's own.
+- `paint()` on Gemini honours a `requestTimeout` passed with the call.
+- A failed interaction that Google reports in `errors` keeps its code and message in `MediaJobError`.
+
 ## [1.26.0] - 2026-12-21 (@node-llm/core)
 
 ### Features

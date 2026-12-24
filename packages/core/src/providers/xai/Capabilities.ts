@@ -35,6 +35,10 @@ export class Capabilities {
     );
   }
 
+  static supportsVideoGeneration(modelId: string): boolean {
+    return modelId.includes("imagine-video");
+  }
+
   static supportsTranscription(modelId: string): boolean {
     return ModelRegistry.supports(modelId, "transcription", "xai");
   }

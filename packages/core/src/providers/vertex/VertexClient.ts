@@ -2,6 +2,7 @@ import { fetchWithTimeout } from "../../utils/fetch.js";
 import { logger } from "../../utils/logger.js";
 import { MediaRetryOptions, withMediaRetry } from "../../media/MediaRetry.js";
 import { handleGeminiError } from "../gemini/Errors.js";
+import { GoogleMediaClient, MediaSendOptions } from "../gemini/MediaClient.js";
 import { VertexAuth } from "./Auth.js";
 
 /** The global endpoint, or a regional one such as us-central1-aiplatform.googleapis.com. */
@@ -15,7 +16,9 @@ const LOCATION = /^[a-z]+(?:-[a-z0-9]+)*$/;
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9._@-]*$/;
 
 /** Sends signed-in JSON requests to Vertex AI, retrying rate limits and server errors. */
-export class VertexClient {
+export class VertexClient implements GoogleMediaClient {
+  readonly provider = "vertex";
+
   constructor(
     private readonly auth: VertexAuth,
     readonly projectId: string,
@@ -40,12 +43,7 @@ export class VertexClient {
     method: "GET" | "POST",
     url: string,
     body: unknown,
-    options: {
-      model?: string;
-      timeoutMs?: number;
-      signal?: AbortSignal;
-      headers?: Record<string, string>;
-    } = {}
+    options: MediaSendOptions = {}
   ): Promise<T> {
     return withMediaRetry(
       async () => {

@@ -1,14 +1,17 @@
-import { ImageRequest, ImageResponse } from "../Provider.js";
+import { ImageRequest, ImageResponse, MediaUsage } from "../Provider.js";
 import { handleOpenAIError } from "./Errors.js";
 import { buildUrl } from "./utils.js";
 import { logger } from "../../utils/logger.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { BinaryUtils } from "../../utils/Binary.js";
+import { withMediaCost } from "../../media/MediaCost.js";
 
 export class OpenAIImage {
   constructor(
     private readonly baseUrl: string,
-    private readonly apiKey: string
+    private readonly apiKey: string,
+    /** The provider named in usage; OpenAI-compatible providers share this handler */
+    private readonly provider: () => string = () => "openai"
   ) {}
 
   async execute(request: ImageRequest): Promise<ImageResponse> {
@@ -60,7 +63,8 @@ export class OpenAIImage {
       url: data.url,
       data: data.b64_json,
       revised_prompt: data.revised_prompt,
-      mime_type: "image/png"
+      mime_type: "image/png",
+      usage: this.usage(model, json)
     };
   }
 
@@ -125,7 +129,21 @@ export class OpenAIImage {
       url: data.url,
       data: data.b64_json,
       revised_prompt: data.revised_prompt,
-      mime_type: "image/png"
+      mime_type: "image/png",
+      usage: this.usage(model, json)
     };
+  }
+
+  private usage(
+    model: string,
+    json: { data?: unknown[]; usage?: { input_tokens?: number; output_tokens?: number } }
+  ): MediaUsage {
+    return withMediaCost({
+      provider: this.provider().toLowerCase(),
+      model,
+      images: json.data?.length,
+      input_tokens: json.usage?.input_tokens,
+      output_tokens: json.usage?.output_tokens
+    });
   }
 }

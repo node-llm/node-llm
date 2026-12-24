@@ -18,3 +18,8 @@ export function sharedLimit(
   limits.set(account, { max, limit });
   return limit;
 }
+
+/** The limit key for a provider's media calls, so its images and videos share one limit. */
+export function mediaAccount(providerId: string): string {
+  return `${providerId.toLowerCase()}:media`;
+}

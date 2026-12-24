@@ -45,7 +45,7 @@ const image = await NodeLLM.paint("A red panda coding", {
 });
 ```
 
-Supported sizes vary by model. Check your provider's documentation.
+Gemini image models take `aspectRatio` and `imageSize` instead of `size`. Supported sizes vary by model. Check your provider's documentation.
 
 ## Working with the Image Object
 
