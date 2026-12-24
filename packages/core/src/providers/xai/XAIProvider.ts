@@ -5,7 +5,9 @@ import {
   ModelInfo,
   ChatChunk,
   ImageRequest,
-  ImageResponse
+  ImageResponse,
+  VideoRequest,
+  VideoResponse
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_XAI_BASE_URL } from "../../constants.js";
@@ -14,10 +16,18 @@ import { XAIModels } from "./Models.js";
 import { XAIStreaming } from "./Streaming.js";
 import { Capabilities } from "./Capabilities.js";
 import { XAIImage } from "./Image.js";
+import { DEFAULT_XAI_VIDEO_MODEL, XAIVideo } from "./Video.js";
+import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
+import { MediaRetryOptions } from "../../media/MediaRetry.js";
+import { mediaAccount, sharedLimit } from "../../media/sharedLimit.js";
 
 export interface XAIProviderOptions {
   apiKey: string;
   baseUrl?: string;
+  /** Videos that may run at once; no limit by default */
+  maxConcurrency?: number;
+  /** Retries of rate limits and server errors in video requests */
+  retry?: MediaRetryOptions;
 }
 
 export class XAIProvider extends BaseProvider implements Provider {
@@ -26,6 +36,10 @@ export class XAIProvider extends BaseProvider implements Provider {
   private readonly streamingHandler: XAIStreaming;
   private readonly modelsHandler: XAIModels;
   private readonly imageHandler: XAIImage;
+  private readonly videoHandler: XAIVideo;
+  private readonly limit?: ConcurrencyLimit;
+
+  public readonly singleCallImages = true;
 
   public capabilities = {
     supportsVision: (model: string) => Capabilities.supportsVision(model),
@@ -33,6 +47,7 @@ export class XAIProvider extends BaseProvider implements Provider {
     supportsStructuredOutput: (model: string) => Capabilities.supportsStructuredOutput(model),
     supportsEmbeddings: (model: string) => Capabilities.supportsEmbeddings(model),
     supportsImageGeneration: (model: string) => Capabilities.supportsImageGeneration(model),
+    supportsVideoGeneration: (model: string) => Capabilities.supportsVideoGeneration(model),
     supportsTranscription: (model: string) => Capabilities.supportsTranscription(model),
     supportsModeration: (model: string) => Capabilities.supportsModeration(model),
     supportsReasoning: (model: string) => Capabilities.supportsReasoning(model),
@@ -48,6 +63,8 @@ export class XAIProvider extends BaseProvider implements Provider {
     this.streamingHandler = new XAIStreaming(this.baseUrl, options.apiKey);
     this.modelsHandler = new XAIModels(this.baseUrl, options.apiKey);
     this.imageHandler = new XAIImage(this.baseUrl, options.apiKey);
+    this.videoHandler = new XAIVideo(this.baseUrl, options.apiKey, options.retry);
+    this.limit = sharedLimit(mediaAccount("xai"), options.maxConcurrency);
   }
 
   public get id(): string {
@@ -69,7 +86,9 @@ export class XAIProvider extends BaseProvider implements Provider {
     return "xAI";
   }
 
-  public override defaultModel(_feature?: string): string {
+  public override defaultModel(feature?: string): string {
+    if (feature === "image") return "grok-imagine-image";
+    if (feature === "video") return DEFAULT_XAI_VIDEO_MODEL;
     return "grok-2";
   }
 
@@ -87,5 +106,10 @@ export class XAIProvider extends BaseProvider implements Provider {
 
   async paint(request: ImageRequest): Promise<ImageResponse> {
     return this.imageHandler.execute(request);
+  }
+
+  async generateVideo(request: VideoRequest): Promise<VideoResponse> {
+    const job = () => this.videoHandler.execute(request);
+    return this.limit ? this.limit.run(job, request.signal) : job();
   }
 }

@@ -145,6 +145,8 @@ export interface ProviderCapabilities {
   supportsTemperature?(modelId: string): boolean;
   supportsPromptCaching?(modelId: string): boolean;
   supportsToolChoice?(modelId: string): boolean;
+  supportsVideoGeneration?(modelId: string): boolean;
+  supportsMusicGeneration?(modelId: string): boolean;
   getContextWindow(modelId: string): number | null;
 }
 
@@ -180,6 +182,96 @@ export interface ImageResponse {
   mime_type?: string;
   revised_prompt?: string;
   /** Provider details, such as fal's request_id and seed */
+  metadata?: Record<string, unknown>;
+  /** What the request used, for recording spend. Set by providers that report it. */
+  usage?: MediaUsage;
+}
+
+/**
+ * What a media request (image, video or music) used, so an app can record its spend.
+ * `cost` is set when the provider reports it or when the model has a price in the PricingRegistry.
+ */
+export interface MediaUsage {
+  provider: string;
+  model: string;
+  /** Pictures returned */
+  images?: number;
+  /** Seconds of video or audio returned, all items together */
+  seconds?: number;
+  /** Videos or tracks returned */
+  count?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  /** Cost in US dollars */
+  cost?: number;
+}
+
+/**
+ * A picture, as a local path, an http(s) URL, a data URL, or base64 bytes with their media type.
+ */
+export type MediaInput = string | { data: string; mimeType: string };
+
+export interface VideoRequest {
+  model?: string;
+  prompt: string;
+  /** The first frame */
+  image?: MediaInput;
+  /** The last frame, for models that support it */
+  lastFrame?: MediaInput;
+  /** Length in seconds, such as 4, 6 or 8 */
+  durationSeconds?: number;
+  /** Such as "9:16" or "16:9" */
+  aspectRatio?: string;
+  /** Such as "720p" or "1080p" */
+  resolution?: string;
+  /** Whether to generate sound. Off unless set. */
+  generateAudio?: boolean;
+  negativePrompt?: string;
+  seed?: number;
+  /** Time for the whole job: submit, wait and download, in ms. */
+  requestTimeout?: number;
+  /** First wait between status checks, in ms. */
+  pollIntervalMs?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** Provider-specific fields merged into the request body's parameters. */
+  providerOptions?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface VideoResponse {
+  /** base64 bytes */
+  data?: string;
+  /** Where to download the video, when the provider returns a link instead of bytes */
+  url?: string;
+  mime_type?: string;
+  /** The provider's job or operation id */
+  id?: string;
+  usage?: MediaUsage;
+  metadata?: Record<string, unknown>;
+}
+
+export interface MusicRequest {
+  model?: string;
+  prompt: string;
+  negativePrompt?: string;
+  seed?: number;
+  /** Tracks to generate, where the model supports more than one */
+  n?: number;
+  requestTimeout?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** Provider-specific fields merged into the request body's parameters. */
+  providerOptions?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface MusicResponse {
+  /** base64 bytes */
+  data?: string;
+  url?: string;
+  mime_type?: string;
+  usage?: MediaUsage;
   metadata?: Record<string, unknown>;
 }
 
@@ -269,6 +361,16 @@ export interface Provider {
   stream?(request: ChatRequest): AsyncIterable<ChatChunk>;
   listModels?(): Promise<ModelInfo[]>;
   paint?(request: ImageRequest): Promise<ImageResponse>;
+  /**
+   * True when paint() is one HTTP request, so NodeLLM can apply the `mediaRetry` and
+   * `mediaConcurrency` settings around it. Leave it out when paint() handles them itself or
+   * starts a job that a retry would start, and charge, again.
+   */
+  singleCallImages?: boolean;
+  /** Generates a video, waiting for the provider's job to finish. */
+  generateVideo?(request: VideoRequest): Promise<VideoResponse>;
+  /** Generates a music track. */
+  generateMusic?(request: MusicRequest): Promise<MusicResponse>;
   transcribe?(request: TranscriptionRequest): Promise<TranscriptionResponse>;
   moderate?(request: ModerationRequest): Promise<ModerationResponse>;
   embed?(request: EmbeddingRequest): Promise<EmbeddingResponse>;

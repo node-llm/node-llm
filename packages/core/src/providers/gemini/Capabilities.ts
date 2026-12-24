@@ -1,6 +1,7 @@
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { PricingRegistry } from "../../models/PricingRegistry.js";
 import { ModelPricing } from "../../models/types.js";
+import { GeminiMediaCapabilities } from "./MediaCapabilities.js";
 
 export class Capabilities {
   static supportsTemperature(modelId: string): boolean {
@@ -51,7 +52,8 @@ export class Capabilities {
     return (
       model?.capabilities?.includes("image_generation") ||
       model?.modalities?.output?.includes("image") ||
-      modelId.includes("imagen")
+      modelId.includes("imagen") ||
+      GeminiMediaCapabilities.isNativeImage(modelId)
     );
   }
 

@@ -4,7 +4,15 @@ import { fetchWithTimeout } from "../../utils/fetch.js";
 import { handleGeminiError } from "./Errors.js";
 import { logger } from "../../utils/logger.js";
 import { BinaryUtils } from "../../utils/Binary.js";
+import { withMediaCost } from "../../media/MediaCost.js";
+import { GeminiMediaClient } from "./MediaClient.js";
+import { DEFAULT_GEMINI_MEDIA_MODELS, GeminiMediaCapabilities } from "./MediaCapabilities.js";
+import { drawWithGemini } from "./NativeImage.js";
 
+/**
+ * Pictures on the Gemini API. Gemini image models (Nano Banana) use generateContent; Imagen
+ * models use predict.
+ */
 export class GeminiImage {
   constructor(
     private readonly baseUrl: string,
@@ -12,14 +20,24 @@ export class GeminiImage {
   ) {}
 
   async execute(request: ImageRequest): Promise<ImageResponse> {
-    const modelId = request.model || "imagen-4.0-generate-001";
-    const url = `${this.baseUrl}/models/${modelId}:predict`;
+    const modelId = request.model || DEFAULT_GEMINI_MEDIA_MODELS.image;
 
     if (request.size) {
       logger.warn(
-        `[Gemini] Ignoring size ${request.size}. Gemini does not support image size customization.`
+        `[Gemini] Ignoring size ${request.size}. Gemini image models take aspectRatio and imageSize instead.`
       );
     }
+
+    const requestTimeout = request.requestTimeout ?? config.requestTimeout;
+    if (GeminiMediaCapabilities.isNativeImage(modelId)) {
+      // One try here: llm.paint() applies the mediaRetry setting around the whole call.
+      const client = new GeminiMediaClient(this.baseUrl, this.apiKey, { attempts: 1 });
+      return drawWithGemini(client, client.modelUrl(modelId, "generateContent"), modelId, {
+        ...request,
+        requestTimeout
+      });
+    }
+    const url = `${this.baseUrl}/models/${modelId}:predict`;
 
     const instance: Record<string, unknown> = {
       prompt: request.prompt
@@ -58,7 +76,7 @@ export class GeminiImage {
         },
         body: JSON.stringify(body)
       },
-      config.requestTimeout
+      requestTimeout
     );
 
     if (!response.ok) {
@@ -78,7 +96,8 @@ export class GeminiImage {
 
     return {
       data: base64Data,
-      mime_type: mimeType
+      mime_type: mimeType,
+      usage: withMediaCost({ provider: "gemini", model: modelId, images: 1 })
     };
   }
 }

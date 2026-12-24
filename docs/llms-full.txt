@@ -4112,7 +4112,7 @@ GPT Image models take `quality` as `low`, `medium`, `high`, `xhigh`, `max` or `a
 
 A detailed picture can take longer than the default 30-second request timeout. Raise `requestTimeout` if you see timeouts.
 
-Supported sizes vary by model. Check your provider's documentation.
+Gemini image models take `aspectRatio` and `imageSize` instead of `size`. Supported sizes vary by model. Check your provider's documentation.
 
 ## Working with the Image Object
 
@@ -4177,6 +4177,150 @@ const image = await NodeLLM.paint("Draw a variation of this logo in the same sty
 ```
 
 <!-- END FILE: core-features/image-generation.md -->
+----------------------------------------
+
+<!-- FILE: core-features/video-and-music.md -->
+
+# 📄 core-features/video-and-music.md
+
+# Video and Music <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
+
+Generate videos from a prompt and a first frame, and music tracks from a prompt, with the usage and cost of each.
+
+---
+
+| Feature | Providers |
+| :------ | :-------- |
+| `generateVideo()` | [Google Vertex AI](../providers/vertex.md) (Veo, Gemini Omni), [OpenRouter](../providers/openrouter.md#video-generation), and from v1.27.0 [Gemini](../providers/gemini.md#video-generation) (Omni), [xAI](../providers/xai.md) (Grok Imagine) and [Bedrock](../providers/bedrock.md#video-generation) (Luma Ray2) |
+| `generateMusic()` | [Google Vertex AI](../providers/vertex.md) (Lyria), and from v1.27.0 [Gemini](../providers/gemini.md#music-generation) (Lyria) |
+
+Other providers throw `UnsupportedFeatureError`. OpenAI and Azure have no video model to call since Sora was shut down.
+
+---
+
+## Video
+
+Video models run as long jobs. `generateVideo()` starts the job, checks it until it is done, and returns the video.
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const vertex = createLLM({ provider: "vertex" });
+
+const video = await vertex.generateVideo("The shop mascot waves a rice packet", {
+  image: "./first-frame.png", // a path, URL, data URL or { data, mimeType }
+  aspectRatio: "9:16",
+  durationSeconds: 4,
+  resolution: "720p"
+});
+
+await video.save("ad.mp4");
+```
+
+| Option | Use |
+| :----- | :-- |
+| `model` | The model; each provider has a default except OpenRouter |
+| `image` | The first frame |
+| `lastFrame` | The last frame, on models that support it |
+| `durationSeconds` | Length, such as 4, 6 or 8 |
+| `aspectRatio` | Such as `"9:16"` or `"16:9"` |
+| `resolution` | Such as `"720p"` |
+| `generateAudio` | Whether to add sound; off unless set. Gemini Omni always adds sound |
+| `negativePrompt`, `seed` | Where the model takes them |
+| `requestTimeout` | Time for the whole job, 10 minutes by default |
+| `pollIntervalMs` | Wait between status checks, 10 s by default |
+| `signal` | An `AbortSignal` that stops waiting |
+| `providerOptions` | Provider fields, sent as they are |
+
+The result is a `GeneratedVideo`:
+
+```ts
+video.id;          // the provider's job id
+video.mimeType;    // "video/mp4"
+video.data;        // base64 bytes
+await video.toBuffer();
+await video.save("ad.mp4");
+video.usage;       // see below
+```
+
+---
+
+## Music
+
+```ts
+const track = await vertex.generateMusic("Upbeat festival drums, no vocals", {
+  negativePrompt: "vocals"
+});
+
+await track.save("music.wav");
+```
+
+The result is a `GeneratedMusic`, with the same `data`, `mimeType`, `toBuffer()`, `save()` and `usage` as a video.
+
+---
+
+## Usage and Cost
+
+Every video and track, and every picture except fal's, has `usage`, so an app can record what it spent:
+
+```ts
+video.usage;
+// { provider: "vertex", model: "veo-3.1-lite-generate-001", count: 1, seconds: 4, cost: 0.12 }
+```
+
+| Field | Meaning |
+| :---- | :------ |
+| `provider`, `model` | Who made it |
+| `images` | Pictures returned (`paint()`) |
+| `seconds` | Seconds of video or audio, all items together |
+| `count` | Videos or tracks returned |
+| `input_tokens`, `output_tokens` | When the provider reports them |
+| `cost` | US dollars: the provider's own figure (OpenRouter video, xAI), or your price for the model |
+
+Media prices change often and depend on resolution and sound, so NodeLLM ships none. Register the prices you pay, and `cost` is filled in:
+
+```ts
+import { NodeLLM } from "@node-llm/core";
+
+NodeLLM.pricing.register("vertex", "veo-3.1-lite-generate-001", { media: { per_second: 0.03 } });
+NodeLLM.pricing.register("vertex", "gemini-nano-banana-3", { media: { per_image: 0.034 } });
+NodeLLM.pricing.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
+```
+
+`media` takes `per_image`, `per_second` and `per_item` (per video or track).
+
+---
+
+## Retries and Concurrency
+
+Video and music requests, and every request to Vertex AI, retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off. Set `mediaRetry` to change the tries and waits.
+
+`paint()` on OpenAI, Gemini, xAI and Bedrock retries only when you set `mediaRetry` (v1.27.0+). fal's images use neither setting.
+
+`mediaConcurrency` limits how many media jobs run at once per provider account. `mediaConcurrency: 1` runs them one at a time, for a low quota:
+
+```ts
+const vertex = createLLM({
+  provider: "vertex",
+  mediaConcurrency: 1,
+  mediaRetry: { attempts: 6, delayMs: 2000, maxDelayMs: 30_000 }
+});
+```
+
+---
+
+## Errors
+
+| Error | When |
+| :---- | :--- |
+| `MediaJobError` | The provider reports the job failed, was filtered, cancelled or expired. Has `jobId` and `providerCode`. |
+| `MediaTimeoutError` | The job ran past `requestTimeout`. It may still finish, and be charged, on the provider. Has `jobId`. |
+| `RateLimitError`, `ServerError` | Still failing after the retries |
+| `ModelCapabilityError` | The model is not a video (or music) model. Pass `assumeModelExists: true` to skip the check. |
+
+Middlewares see these requests too: `onRequest` gets `videoOptions` or `musicOptions` in the context, and `onResponse` gets the `GeneratedVideo` or `GeneratedMusic`.
+
+<!-- END FILE: core-features/video-and-music.md -->
 ----------------------------------------
 
 <!-- FILE: core-features/reasoning.md -->
@@ -6828,6 +6972,22 @@ const usage = {
 const costInfo = ModelRegistry.calculateCost(usage, "gpt-5", "openai");
 console.log(costInfo.cost); // Total cost in USD
 ```
+
+---
+
+## Media Pricing
+
+<span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.75em; font-weight: 600;">v1.26.0+</span>
+
+Pictures, videos and music tracks are priced per item or per second, with `media`. A price makes `usage.cost` appear on the result of `paint()`, `generateVideo()` and `generateMusic()`:
+
+```ts
+PricingRegistry.register("vertex", "veo-3.1-lite-generate-001", { media: { per_second: 0.03 } });
+PricingRegistry.register("vertex", "gemini-nano-banana-3", { media: { per_image: 0.034 } });
+PricingRegistry.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
+```
+
+A cost the provider reports itself, such as OpenRouter's for video or xAI's, is used as it is. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
 
 ---
 
@@ -10215,7 +10375,8 @@ const chat = llm.chat("gemini-pro-latest").withParams({
 - **System Instructions**: Supported.
 - **Structured Output**: Native JSON schema support.
 - **Embeddings**: Vector generation via `text-embedding-004`.
-- **Image Generation**: Imagen model support via `llm.paint()`.
+- **Image Generation**: Nano Banana (Gemini image models) via `llm.paint()`.
+- **Video and Music Generation**: Gemini Omni via `llm.generateVideo()` and Lyria via `llm.generateMusic()`.
 - **Transcription**: Audio transcription via Gemini's multimodal `generateContent` endpoint.
 
 ---
@@ -10248,15 +10409,57 @@ console.log(embedding.vector); // number[]
 
 ## Image Generation
 
-Use the `paint()` method to generate images with Imagen.
+Use the `paint()` method to draw with Gemini's image models. `gemini-nano-banana-3` is the default.
 
 ```ts
-const response = await llm.paint("A futuristic city on Mars, high quality, 4k", {
-  model: "imagen-4.0-generate-001"
+const image = await llm.paint("Put this mango on a wooden table", {
+  images: ["./mango.jpg"], // reference pictures
+  aspectRatio: "16:9",
+  imageSize: "2K",
+  requestTimeout: 120_000 // larger pictures take longer than the 30 s default
 });
 
-await response.save("./mars-city.png");
+await image.save("./mango-table.jpg");
 ```
+
+`imagen-*` models are still sent to `predict`, but Google has shut Imagen 4 down on the Gemini API.
+
+---
+
+## Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateVideo()` uses Gemini Omni, `gemini-omni-1.2-flash` by default.
+
+```ts
+const video = await llm.generateVideo("Slow pan across the fruit stall", {
+  image: "./first-frame.png",
+  durationSeconds: 6,
+  aspectRatio: "16:9",
+  resolution: "720p"
+});
+
+await video.save("./stall.mp4");
+```
+
+- Omni always makes sound, and takes no `seed` or negative prompt.
+- With `lastFrame`, Omni gets both pictures in order; describe the change between them in the prompt.
+- The job runs in the background and is checked until it is done. To make one direct call instead, pass `providerOptions: { background: false }`.
+- Veo is no longer on the Gemini API. Use it through [Vertex AI](vertex.md).
+
+---
+
+## Music Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateMusic()` uses Lyria, `lyria-4` by default. Ask for the length in the prompt.
+
+```ts
+const track = await llm.generateMusic("A 60-second upbeat acoustic jingle, no vocals");
+
+await track.save("./jingle.mp3");
+console.log(track.metadata.text); // lyrics or the song plan, when Lyria returns them
+```
+
+For WAV, pass `providerOptions: { responseFormat: { audio: { mimeType: "AUDIO_WAV" } } }`. See [Video and Music](../core-features/video-and-music.md) for all options, usage and errors.
 
 ---
 
@@ -10594,6 +10797,7 @@ const llm = createLLM({
 - **Reasoning**: Access chain-of-thought for reasoning-capable models (e.g., DeepSeek R1).
 - **Streaming**: Native streaming support with the advanced `Stream` utility.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.
+- **Video Generation** (v1.26.0+): `generateVideo()` with OpenRouter's video models.
 
 ---
 
@@ -10607,6 +10811,43 @@ const chat = llm.chat("google/gemini-2.5-flash").withParams({
   route: "fallback"
 });
 ```
+
+---
+
+## Video Generation
+
+<span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.75em; font-weight: 600;">v1.26.0+</span>
+
+OpenRouter's video API runs as a job: NodeLLM starts it with `POST /videos`, checks `GET /videos/{id}` until it is `completed` (`failed`, `cancelled` and `expired` throw `MediaJobError`), then downloads `GET /videos/{id}/content`. Name the model: OpenRouter's video models change often and their prices vary a lot, so there is no default.
+
+```ts
+const openrouter = createLLM({ provider: "openrouter" });
+
+const video = await openrouter.generateVideo("The shop mascot waves a rice packet", {
+  model: "google/veo-3.1-fast",
+  image: "./first-frame.png", // sent as a first_frame data URL
+  lastFrame: "./last-frame.png", // sent as a last_frame data URL
+  durationSeconds: 4,
+  aspectRatio: "9:16",
+  resolution: "720p"
+});
+
+await video.save("ad.mp4");
+console.log(video.usage?.cost); // OpenRouter's own figure, in US dollars
+```
+
+`generateAudio` is sent as `false` unless you set it. Other OpenRouter fields, such as `provider` or `input_references`, go in `providerOptions`.
+
+To see which models take a first or last frame, and their prices:
+
+```ts
+import { OpenRouterProvider } from "@node-llm/core";
+
+const models = await new OpenRouterProvider({ apiKey: process.env.OPENROUTER_API_KEY! }).listVideoModels();
+// [{ id, supported_frame_images, supported_aspect_ratios, supported_durations, pricing_skus, ... }]
+```
+
+Retries, `mediaConcurrency` and `usage` work as for every media request; see [Video and Music](../core-features/video-and-music.md).
 
 ---
 
@@ -10694,6 +10935,7 @@ const llm = createLLM({
 - **Models**: Access to `amazon.titan`, `anthropic.claude`, `meta.llama3`, `mistral`, `cohere`, and `amazon.nova`.
 - **Cross-Region Inference**: Natively supports inference profiles (e.g., `us.anthropic.claude-sonnet-5...`) for higher throughput.
 - **Image Generation**: First-class support for **Titan Image Generator** and **Stable Diffusion**.
+- **Video Generation**: **Luma Ray2**, written to your S3 bucket.
 - **Prompt Caching**: Save up to 90% on costs with Claude and Nova models.
 - **Multimodal**: Send images to Claude and Nova models easily.
 - **Extended Thinking (Reasoning)**: Native support for Claude 3.7 and DeepSeek R1 thinking budgets.
@@ -10717,6 +10959,33 @@ await response.save("./mars-city.png");
 // Or access raw base64
 console.log(response.data);
 ```
+
+---
+
+## Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateVideo()` uses Luma Ray2 (`luma.ray-v2:0`), which AWS serves in `us-west-2`. Bedrock writes the video to an S3 bucket of yours in the same region:
+
+```ts
+const llm = createLLM({
+  provider: "bedrock",
+  bedrockRegion: "us-west-2",
+  bedrockVideoS3Uri: "s3://my-bucket/videos"
+});
+
+const video = await llm.generateVideo("Slow pan across the fruit stall", {
+  image: "./first-frame.png",
+  durationSeconds: 5, // 5 or 9
+  aspectRatio: "16:9",
+  resolution: "720p"
+});
+
+console.log(video.url); // the s3:// folder that holds the MP4
+```
+
+- The result is an `s3://` address, not bytes: `save()` and `toBuffer()` can't read it, so download the file with your own S3 client. Pass `s3Uri` to use another bucket for one video.
+- The credentials need `bedrock:InvokeModel`, `bedrock:GetAsyncInvoke` and `s3:PutObject` on the bucket.
+- Ray2 takes no `seed`, negative prompt or sound.
 
 ---
 
@@ -10898,6 +11167,7 @@ const chat = NodeLLM.chat("grok-3");
 | `grok-2-1212`          | Chat, Streaming, Tools, Structured Output        |
 | `grok-2-vision-1212`   | Chat, Streaming, **Vision**, Structured Output   |
 | `grok-imagine-image`   | **Image Generation**                            |
+| `grok-imagine-video-1.5` | **Video Generation**                          |
 
 For the full list, run:
 
@@ -10975,6 +11245,22 @@ const response = await llm.paint("A futuristic city at night, cyberpunk style", 
 console.log(response.url); // URL of generated image
 ```
 
+### 🎬 Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+```ts
+const video = await llm.generateVideo("The mascot waves at the camera", {
+  image: "./first-frame.png",
+  durationSeconds: 8,
+  aspectRatio: "9:16",
+  resolution: "720p"
+});
+
+await video.save("./mascot.mp4");
+console.log(video.usage.cost); // US dollars, from xAI
+```
+
+`grok-imagine-video-1.5` is the default model. xAI's link to a video is temporary, so NodeLLM downloads the video at once. If that download fails, `video.data` is empty and `video.url` holds the link. Sound is off unless you set `generateAudio: true`. See [Video and Music](../core-features/video-and-music.md) for all options.
+
 ### 🛠️ Tool Calling
 
 ```ts
@@ -11005,6 +11291,7 @@ const response = await chat.withTool(WeatherTool).ask("What's the weather in Lon
 | Structured Output     | ✅        |
 | Vision                | ✅        |
 | Image Generation      | ✅        |
+| Video Generation      | ✅        |
 | Reasoning             | ✅        |
 | Embeddings            | ❌        |
 | Transcription         | ❌        |
@@ -11502,6 +11789,196 @@ Text-to-speech, video and music models on fal are not covered yet.
 Create a key at [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys).
 
 <!-- END FILE: providers/fal.md -->
+----------------------------------------
+
+<!-- FILE: providers/vertex.md -->
+
+# 📄 providers/vertex.md
+
+# Google Vertex AI <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
+
+Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni) and music (Lyria) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
+
+---
+
+The `vertex` provider calls Google's models through Vertex AI rather than an AI Studio key. Requests are billed to a Google Cloud project, so Google Cloud credit applies to them.
+
+It covers three features:
+
+| Feature | Models | Method |
+| :------ | :----- | :----- |
+| Pictures | `gemini-nano-banana-3` (default) and other Gemini image models, `imagen-*` | `paint()` |
+| Video | `veo-3.1-lite-generate-001` (default), `veo-3.1-fast-generate-001`, `veo-3.1-generate-001`, `gemini-omni-1.2-flash` | `generateVideo()` |
+| Music | `lyria-002` (default), `lyria-3-clip-preview`, `lyria-3-pro-preview` | `generateMusic()` |
+
+The provider has no chat: `chat()` throws `UnsupportedFeatureError`. For chat, use the `gemini` provider or another one in the same app.
+
+---
+
+## Configuration
+
+Create a service account in the Google Cloud console with the **Vertex AI User** role, and download a JSON key for it. Then point NodeLLM at the key:
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const vertex = createLLM({
+  provider: "vertex",
+  vertexCredentials: "/secrets/vertex-key.json", // or the JSON text itself
+  vertexProject: "my-project" // optional: the key's project_id by default
+});
+```
+
+Or via environment variables:
+
+```env
+NODELLM_PROVIDER=vertex
+GOOGLE_APPLICATION_CREDENTIALS=/secrets/vertex-key.json
+GOOGLE_CLOUD_PROJECT=my-project
+```
+
+To use Vertex next to a chat provider, scope it:
+
+```ts
+const vertex = NodeLLM.withProvider("vertex");
+const picture = await vertex.paint("A shop mascot holding a rice packet");
+```
+
+| Setting | Environment variable | Default | Use |
+| :------ | :------------------- | :------ | :-- |
+| `vertexCredentials` | `GOOGLE_APPLICATION_CREDENTIALS` | none | Service-account key: a file path or the JSON text |
+| `vertexAccessToken` | none | none | An OAuth access token, instead of a key |
+| `vertexProject` | `GOOGLE_CLOUD_PROJECT` | the key's `project_id` | Project to bill |
+| `vertexLocation` | `GOOGLE_CLOUD_LOCATION` | `global` | Location for Gemini models (Nano Banana, Omni, Lyria 3) |
+| `vertexRegion` | none | `us-central1` | Region for models served only in regions (Veo, Lyria 2, Imagen) |
+
+`global` uses `https://aiplatform.googleapis.com`. A region such as `us-central1` uses `https://us-central1-aiplatform.googleapis.com`. A request can name its own with the `location` option.
+
+### How Sign-In Works
+
+NodeLLM signs a JWT with the key's private key (RS256) for the `https://www.googleapis.com/auth/cloud-platform` scope and exchanges it at `https://oauth2.googleapis.com/token`. It caches the access token until five minutes before it expires, and signs in again once if Vertex refuses a token (401). The JWT is only ever sent to Google's token endpoint, whatever `token_uri` the key file names.
+
+Keys and tokens never appear in logs or error messages.
+
+To sign in another way (workload identity, `google-auth-library`), pass a token function:
+
+```ts
+import { VertexProvider } from "@node-llm/core";
+import { GoogleAuth } from "google-auth-library";
+
+const auth = new GoogleAuth({ scopes: "https://www.googleapis.com/auth/cloud-platform" });
+const provider = new VertexProvider({
+  credentials: { accessToken: async () => (await auth.getAccessToken())! },
+  project: "my-project"
+});
+```
+
+---
+
+## 🎨 Pictures: Nano Banana
+
+Gemini image models run through `generateContent`. Reference pictures are sent inline. `aspectRatio` and `imageSize` become `imageConfig`.
+
+```ts
+const picture = await vertex.paint("The mascot holding this rice packet, shop counter behind", {
+  model: "gemini-nano-banana-3",
+  images: ["./mascot.png", "./rice-packet.jpg"], // paths, URLs or data URLs
+  aspectRatio: "9:16",
+  imageSize: "1K"
+});
+
+await picture.save("mascot-rice.png");
+console.log(picture.usage); // { provider: "vertex", model: "gemini-nano-banana-3", images: 1, input_tokens: 560, output_tokens: 1290 }
+```
+
+NodeLLM returns the first picture in the reply that is not a thought. The reply's text, if any, is in `revisedPrompt`. A reply with no picture throws an `APIError` with the reason, such as `SAFETY`.
+
+`paint()` waits up to the config's `requestTimeout` (30 s by default). Larger pictures can take longer, so pass `requestTimeout: 120_000` for `2K` and above.
+
+`imagen-*` models use `predict` in `vertexRegion` instead.
+
+---
+
+## 🎬 Video: Veo
+
+Veo runs as a long job. NodeLLM starts it with `predictLongRunning`, checks it with `fetchPredictOperation` every `pollIntervalMs` (10 s by default) until it is done, and returns the video bytes.
+
+```ts
+const video = await vertex.generateVideo("The mascot waves the rice packet, slow push-in", {
+  model: "veo-3.1-lite-generate-001",
+  image: "./mascot-rice.png", // the first frame
+  aspectRatio: "9:16",
+  durationSeconds: 4, // 4, 6 or 8
+  resolution: "720p",
+  requestTimeout: 5 * 60_000
+});
+
+await video.save("ad.mp4");
+console.log(video.id);    // the operation name
+console.log(video.usage); // { provider: "vertex", model: "veo-3.1-lite-generate-001", count: 1, seconds: 4 }
+```
+
+`generateAudio` is `false` unless you set it, since sound costs more. `lastFrame` sets the last frame on models that support it (`veo-3.1-generate-001`, `veo-3.1-fast-generate-001`). Other Veo parameters, such as `personGeneration` or `storageUri`, go in `providerOptions`. With `storageUri`, Veo writes to Cloud Storage and the result has `url` (`gs://...`) instead of bytes.
+
+Google's model card for `veo-3.1-lite-generate-001` is unclear on whether it takes a first frame. If it refuses one, the job fails with a `MediaJobError`; use `veo-3.1-fast-generate-001` instead.
+
+---
+
+## 🎬 Video: Gemini Omni
+
+Gemini Omni runs through the interactions API (`/v1beta1/projects/{project}/locations/global/interactions`). NodeLLM starts it in the background and checks `GET .../interactions/{id}` until it is completed.
+
+```ts
+const video = await vertex.generateVideo("The mascot dances behind the counter", {
+  model: "gemini-omni-1.2-flash",
+  image: "./mascot-rice.png",
+  aspectRatio: "9:16",
+  durationSeconds: 6,
+  resolution: "720p"
+});
+```
+
+`image` and `lastFrame` become image inputs, and `durationSeconds` becomes `duration: "6s"`. The video comes back inline. Google recommends Cloud Storage delivery for videos over 4 MB; pass it in `providerOptions` (`response_format` with `delivery: "uri"` and `gcs_uri`).
+
+---
+
+## 🎵 Music: Lyria
+
+`lyria-002` returns about 30 seconds of instrumental WAV audio per track.
+
+```ts
+const track = await vertex.generateMusic("Upbeat Kerala festival drums with nadaswaram", {
+  negativePrompt: "vocals",
+  seed: 7
+});
+
+await track.save("music.wav");
+```
+
+Lyria 2 refuses `seed` together with more than one track, so `n` is ignored when `seed` is set. Lyria 3 models (`lyria-3-clip-preview`, `lyria-3-pro-preview`) run through the interactions API and return MP3; their text replies are in `metadata.text`.
+
+---
+
+## Retries, One Job at a Time, and Costs
+
+These apply to every Vertex call, and to [OpenRouter video](openrouter.md#video-generation):
+
+- **Retries:** rate limits (429), server errors (5xx) and dropped connections are retried with exponential back-off: 4 tries, starting at 2 s, at most 30 s apart, longer if the provider sends `Retry-After`. Set `mediaRetry: { attempts, delayMs, maxDelayMs }` to change this. A retried start can, in rare cases, start a second job on the provider when the first one was accepted but its answer was lost.
+- **One job at a time:** Vertex quotas for video are low. `mediaConcurrency: 1` makes jobs for a project wait for each other, across every `createLLM()` in the process.
+- **Costs:** every result has `usage`, with the model, the pictures or seconds, and `cost` in US dollars once you give the model a price. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
+
+```ts
+const vertex = createLLM({
+  provider: "vertex",
+  vertexCredentials: process.env.VERTEX_KEY_JSON,
+  mediaConcurrency: 1,
+  mediaRetry: { attempts: 6 }
+});
+```
+
+Errors map to NodeLLM's types: `AuthenticationError` (401, 403, or a refused key), `BadRequestError` (400), `RateLimitError` (429, after retries), `ServerError` (5xx, after retries). A job Google reports as failed or filtered throws `MediaJobError`, and one that runs past `requestTimeout` throws `MediaTimeoutError`. Both carry `jobId`.
+
+<!-- END FILE: providers/vertex.md -->
 ----------------------------------------
 
 <!-- FILE: mcp.md -->

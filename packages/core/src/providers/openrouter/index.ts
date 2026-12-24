@@ -4,6 +4,7 @@ import { providerRegistry } from "../registry.js";
 import { OpenRouterProvider } from "./OpenRouterProvider.js";
 
 export * from "./OpenRouterProvider.js";
+export type { OpenRouterVideoModel } from "./Video.js";
 
 let registered = false;
 
@@ -29,7 +30,12 @@ export function registerOpenRouterProvider() {
       );
     }
 
-    return new OpenRouterProvider({ apiKey, baseUrl });
+    return new OpenRouterProvider({
+      apiKey,
+      baseUrl,
+      maxConcurrency: cfg.mediaConcurrency,
+      retry: cfg.mediaRetry
+    });
   });
 
   registered = true;

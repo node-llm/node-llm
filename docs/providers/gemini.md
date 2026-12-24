@@ -78,7 +78,8 @@ const chat = llm.chat("gemini-pro-latest").withParams({
 - **System Instructions**: Supported.
 - **Structured Output**: Native JSON schema support.
 - **Embeddings**: Vector generation via `text-embedding-004`.
-- **Image Generation**: Imagen model support via `llm.paint()`.
+- **Image Generation**: Nano Banana (Gemini image models) via `llm.paint()`.
+- **Video and Music Generation**: Gemini Omni via `llm.generateVideo()` and Lyria via `llm.generateMusic()`.
 - **Transcription**: Audio transcription via Gemini's multimodal `generateContent` endpoint.
 
 ---
@@ -111,15 +112,57 @@ console.log(embedding.vector); // number[]
 
 ## Image Generation
 
-Use the `paint()` method to generate images with Imagen.
+Use the `paint()` method to draw with Gemini's image models. `gemini-nano-banana-3` is the default.
 
 ```ts
-const response = await llm.paint("A futuristic city on Mars, high quality, 4k", {
-  model: "imagen-4.0-generate-001"
+const image = await llm.paint("Put this mango on a wooden table", {
+  images: ["./mango.jpg"], // reference pictures
+  aspectRatio: "16:9",
+  imageSize: "2K",
+  requestTimeout: 120_000 // larger pictures take longer than the 30 s default
 });
 
-await response.save("./mars-city.png");
+await image.save("./mango-table.jpg");
 ```
+
+`imagen-*` models are still sent to `predict`, but Google has shut Imagen 4 down on the Gemini API.
+
+---
+
+## Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateVideo()` uses Gemini Omni, `gemini-omni-1.2-flash` by default.
+
+```ts
+const video = await llm.generateVideo("Slow pan across the fruit stall", {
+  image: "./first-frame.png",
+  durationSeconds: 6,
+  aspectRatio: "16:9",
+  resolution: "720p"
+});
+
+await video.save("./stall.mp4");
+```
+
+- Omni always makes sound, and takes no `seed` or negative prompt.
+- With `lastFrame`, Omni gets both pictures in order; describe the change between them in the prompt.
+- The job runs in the background and is checked until it is done. To make one direct call instead, pass `providerOptions: { background: false }`.
+- Veo is no longer on the Gemini API. Use it through [Vertex AI](vertex.md).
+
+---
+
+## Music Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateMusic()` uses Lyria, `lyria-4` by default. Ask for the length in the prompt.
+
+```ts
+const track = await llm.generateMusic("A 60-second upbeat acoustic jingle, no vocals");
+
+await track.save("./jingle.mp3");
+console.log(track.metadata.text); // lyrics or the song plan, when Lyria returns them
+```
+
+For WAV, pass `providerOptions: { responseFormat: { audio: { mimeType: "AUDIO_WAV" } } }`. See [Video and Music](../core-features/video-and-music.md) for all options, usage and errors.
 
 ---
 

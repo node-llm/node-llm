@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.27.0] - 2026-12-24 (@node-llm/core)
+
+### Features
+
+- **Nano Banana on the Gemini API**: `paint()` on Gemini draws with Gemini image models through `generateContent`, with reference pictures, `aspectRatio` and `imageSize`. `gemini-nano-banana-3` is the default. Before, these models were sent to Imagen's `predict` and failed, and `paint()` without a model was refused. `imagen-*` models still use `predict`.
+- **Video on Gemini, xAI and Bedrock**: `generateVideo()` works with Gemini Omni (`gemini-omni-1.2-flash`) through the Gemini API, Grok Imagine (`grok-imagine-video-1.5`, with xAI's own cost in `usage`) and Luma Ray2 on Bedrock (`luma.ray-v2:0`). Bedrock writes to the S3 address in the new `bedrockVideoS3Uri` setting (or `s3Uri` per call) and returns that `s3://` address.
+- **Music on Gemini**: `generateMusic()` works with Lyria (`lyria-4` by default) through the Gemini API.
+- **Image Usage**: `paint()` on OpenAI, Gemini, xAI and Bedrock sets `usage`, with tokens or cost when the provider reports them.
+- **Image Retries and Concurrency**: `paint()` on OpenAI, Gemini, xAI and Bedrock follows `mediaRetry` and `mediaConcurrency` when they are set. Without them nothing changes.
+
+### Changes
+
+- Bedrock image errors are now NodeLLM's typed errors, such as `RateLimitError`, instead of a plain `Error`. They still extend `Error`; the message is now AWS's own.
+- `paint()` on Gemini honours a `requestTimeout` passed with the call.
+- A failed interaction that Google reports in `errors` keeps its code and message in `MediaJobError`.
+
+## [1.26.0] - 2026-12-21 (@node-llm/core)
+
+Not published on its own; released as part of 1.27.0.
+
+### Features
+
+- **Google Vertex AI Provider**: `provider: "vertex"` signs in as a service account (a JSON key file or its text, or an access token) and bills a Google Cloud project, so Google Cloud credit applies. NodeLLM signs an RS256 JWT for the `cloud-platform` scope, exchanges it at `https://oauth2.googleapis.com/token` (never at a key file's own `token_uri`), and caches the token until five minutes before it expires. Keys and tokens are never logged. Settings: `vertexCredentials` (`GOOGLE_APPLICATION_CREDENTIALS`), `vertexAccessToken`, `vertexProject` (`GOOGLE_CLOUD_PROJECT`), `vertexLocation` (`global` by default) and `vertexRegion` (`us-central1` by default).
+- **Pictures on Vertex**: `paint()` with Gemini image models such as `gemini-nano-banana-3` (the default) sends reference pictures inline and `aspectRatio` and `imageSize` as `imageConfig`, and returns the first picture that is not a thought. `imagen-*` models use `predict`.
+- **Video Generation**: new `generateVideo(prompt, options)` starts a provider's video job, checks it until it is done and returns a `GeneratedVideo` (`data`, `toBuffer()`, `save()`, `id`, `usage`). Options: `image` (first frame), `lastFrame`, `durationSeconds`, `aspectRatio`, `resolution`, `generateAudio` (off unless set), `requestTimeout` (10 minutes by default), `pollIntervalMs` and `signal`. Supported on Vertex (Veo 3.1 through `predictLongRunning` and `fetchPredictOperation`, `veo-3.1-lite-generate-001` by default; Gemini Omni through the interactions API) and OpenRouter (`POST /videos`; `listVideoModels()` lists models with their frames, aspect ratios and prices). A failed, filtered, cancelled or expired job throws `MediaJobError`; one past its timeout throws `MediaTimeoutError`. Both carry `jobId`.
+- **Music Generation**: new `generateMusic(prompt, options)` returns a `GeneratedMusic`. Supported on Vertex: Lyria 2 (`lyria-002`, the default, about 30 s of instrumental WAV) and Lyria 3 (`lyria-3-*`, MP3, through the interactions API).
+- **Media Usage and Cost**: pictures, videos and tracks have `usage`, with the provider, model, pictures or seconds, tokens when reported, and `cost` in US dollars. The cost is the provider's own figure (OpenRouter video) or comes from a price registered with the new `media` pricing (`per_image`, `per_second`, `per_item`). `GeneratedImage` gains `usage`; providers without it leave it unset.
+- **Media Retries and Concurrency**: media requests on Vertex and OpenRouter video retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off, honouring `Retry-After` (`mediaRetry` to change it). `mediaConcurrency: 1` runs media jobs for a provider account one at a time, across every `createLLM()` in the process.
+- `Provider` gains optional `generateVideo` and `generateMusic`, and `ProviderCapabilities` optional `supportsVideoGeneration` and `supportsMusicGeneration`. `handleGeminiError` takes an optional provider name. `GeneratedImage`, `OpenRouterProvider` and `VertexProvider` are exported. Existing providers and code are unchanged.
+
 ## [1.25.1] - 2026-12-23 (@node-llm/core)
 
 ### Fixes

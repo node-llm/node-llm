@@ -53,7 +53,7 @@ GPT Image models take `quality` as `low`, `medium`, `high`, `xhigh`, `max` or `a
 
 A detailed picture can take longer than the default 30-second request timeout. Raise `requestTimeout` if you see timeouts.
 
-Supported sizes vary by model. Check your provider's documentation.
+Gemini image models take `aspectRatio` and `imageSize` instead of `size`. Supported sizes vary by model. Check your provider's documentation.
 
 ## Working with the Image Object
 

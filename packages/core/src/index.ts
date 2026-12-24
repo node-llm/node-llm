@@ -72,6 +72,12 @@ export {
   Usage,
   ImageRequest,
   ImageResponse,
+  MediaUsage,
+  MediaInput,
+  VideoRequest,
+  VideoResponse,
+  MusicRequest,
+  MusicResponse,
   TranscriptionRequest,
   TranscriptionResponse,
   TranscriptionSegment,
@@ -106,3 +112,15 @@ export { FileAccessError, isPrivateAddress } from "./utils/FileSecurity.js";
 export type { FileSecurity } from "./utils/FileSecurity.js";
 export type { ApiBaseSecurity } from "./utils/ApiBaseGuard.js";
 export { redactForLog } from "./utils/redact.js";
+export { GeneratedImage } from "./image/GeneratedImage.js";
+export { GeneratedVideo, GeneratedMusic, GeneratedMedia } from "./media/GeneratedMedia.js";
+export { MediaJobError, MediaTimeoutError } from "./media/MediaJob.js";
+export type { MediaRetryOptions } from "./media/MediaRetry.js";
+export { VertexProvider, VertexAuth, VertexCapabilities } from "./providers/vertex/index.js";
+export type {
+  VertexProviderOptions,
+  VertexCredentials,
+  ServiceAccountKey
+} from "./providers/vertex/index.js";
+export { OpenRouterProvider } from "./providers/openrouter/OpenRouterProvider.js";
+export type { OpenRouterVideoModel } from "./providers/openrouter/Video.js";

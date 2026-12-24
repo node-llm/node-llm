@@ -1,10 +1,20 @@
 import { OpenAIProvider } from "../openai/OpenAIProvider.js";
 import { DEFAULT_OPENROUTER_BASE_URL } from "../../constants.js";
+import { ConfigurationError } from "../../errors/index.js";
 import { OpenRouterCapabilities } from "./Capabilities.js";
+import { OpenRouterVideo, OpenRouterVideoModel } from "./Video.js";
+import { VideoRequest, VideoResponse } from "../Provider.js";
+import { MediaRetryOptions } from "../../media/MediaRetry.js";
+import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
+import { mediaAccount, sharedLimit } from "../../media/sharedLimit.js";
 
 export interface OpenRouterProviderOptions {
   apiKey: string;
   baseUrl?: string;
+  /** How many video jobs may run at once; 1 runs them one at a time */
+  maxConcurrency?: number;
+  /** Retries of rate limits (429) and server errors (5xx) in video requests */
+  retry?: MediaRetryOptions;
 }
 
 export class OpenRouterProvider extends OpenAIProvider {
@@ -23,14 +33,42 @@ export class OpenRouterProvider extends OpenAIProvider {
     supportsPrediction: (_model: string) => false,
     supportsPromptCaching: (model: string) => OpenRouterCapabilities.supportsPromptCaching(model),
     supportsTemperature: (model: string) => OpenRouterCapabilities.supportsTemperature(model),
+    // OpenRouter's video models change often; GET /videos/models lists them.
+    supportsVideoGeneration: (_model: string) => true,
     getContextWindow: (model: string) => OpenRouterCapabilities.getContextWindow(model) || null
   };
+
+  private readonly videoHandler: OpenRouterVideo;
+  private readonly videoLimit?: ConcurrencyLimit;
 
   constructor(options: OpenRouterProviderOptions) {
     super({
       apiKey: options.apiKey,
       baseUrl: options.baseUrl || DEFAULT_OPENROUTER_BASE_URL
     });
+    this.videoHandler = new OpenRouterVideo(this.baseUrl, options.apiKey, options.retry);
+    this.videoLimit = sharedLimit(mediaAccount("openrouter"), options.maxConcurrency);
+  }
+
+  public override defaultModel(feature?: string): string {
+    // No default video model: OpenRouter's list changes, and prices vary a lot between them.
+    if (feature === "video") return "";
+    return super.defaultModel(feature);
+  }
+
+  async generateVideo(request: VideoRequest): Promise<VideoResponse> {
+    if (!request.model) {
+      throw new ConfigurationError(
+        "OpenRouter video needs a model, such as google/veo-3.1-fast. listVideoModels() lists them."
+      );
+    }
+    const job = () => this.videoHandler.execute(request);
+    return this.videoLimit ? this.videoLimit.run(job, request.signal) : job();
+  }
+
+  /** Video models with their durations, aspect ratios, frame images and prices */
+  async listVideoModels(): Promise<OpenRouterVideoModel[]> {
+    return this.videoHandler.listModels();
   }
 
   protected providerName(): string {
