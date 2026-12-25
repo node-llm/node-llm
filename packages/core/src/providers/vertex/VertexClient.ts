@@ -5,8 +5,14 @@ import { handleGeminiError } from "../gemini/Errors.js";
 import { GoogleMediaClient, MediaSendOptions } from "../gemini/MediaClient.js";
 import { VertexAuth } from "./Auth.js";
 
-/** The global endpoint, or a regional one such as us-central1-aiplatform.googleapis.com. */
+/**
+ * The global endpoint, a multi-region one ("us" or "eu"), or a regional one such as
+ * us-central1-aiplatform.googleapis.com.
+ */
 export function vertexBaseUrl(location: string): string {
+  if (location === "us" || location === "eu") {
+    return `https://aiplatform.${location}.rep.googleapis.com`;
+  }
   return location === "global"
     ? "https://aiplatform.googleapis.com"
     : `https://${location}-aiplatform.googleapis.com`;

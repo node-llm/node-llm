@@ -3,7 +3,7 @@ layout: default
 title: fal.ai
 parent: Providers
 nav_order: 13
-description: Image generation and speech-to-text on fal.ai, through fal's queue API. FLUX, ElevenLabs Scribe, Whisper, and any fal image model.
+description: Image generation, speech-to-text and text to speech on fal.ai, through fal's queue API. FLUX, ElevenLabs Scribe, Whisper, and any fal image model.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.24.0+</span>
@@ -20,7 +20,7 @@ description: Image generation and speech-to-text on fal.ai, through fal's queue 
 
 ---
 
-[fal.ai](https://fal.ai) hosts image, audio and video models behind one queue API. The fal provider covers two NodeLLM features: `paint()` for image generation and `transcribe()` for speech-to-text. fal hosts no chat models, so `chat()` throws `UnsupportedFeatureError`; use another provider for chat in the same app.
+[fal.ai](https://fal.ai) hosts image, audio and video models behind one queue API. The fal provider covers three NodeLLM features: `paint()` for image generation, `transcribe()` for speech-to-text and `speak()` for text to speech. fal hosts no chat models, so `chat()` throws `UnsupportedFeatureError`; use another provider for chat in the same app.
 
 ---
 
@@ -147,20 +147,39 @@ console.log(transcript.metadata?.request_id);
 
 ---
 
+## 🔊 Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+The default model is `fal-ai/elevenlabs/tts/eleven-v3`.
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { voice: "Rachel", language: "ml" });
+await speech.save("voice.mp3");
+```
+
+- NodeLLM downloads the audio. If that fails, `speech.data` is empty and `speech.url` holds fal's link.
+- `requestTimeout` is 2 minutes by default here.
+- For ElevenLabs models, `format` and `timestamps` are sent too; fal's timings are in `metadata.timestamps` as fal returns them.
+- For other models, pass their own fields in `providerOptions`.
+
+See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Models and Capabilities
 
-fal hosts hundreds of models, so NodeLLM tells them apart by id: ids with `speech-to-text`, `whisper`, `wizper` or `scribe` are transcription models, and every other id is an image model. For a model these rules misread, pass `assumeModelExists: true`.
+fal hosts hundreds of models, so NodeLLM tells them apart by id: ids with `speech-to-text`, `whisper`, `wizper` or `scribe` are transcription models, ids with `tts` or `text-to-speech` are speech models, and every other id is an image model. For a model these rules misread, pass `assumeModelExists: true`.
 
 | Feature               | Supported |
 | :-------------------- | :-------: |
 | Image Generation      | ✅        |
 | Transcription         | ✅        |
+| Text to Speech        | ✅        |
 | Chat                  | ❌        |
 | Streaming             | ❌        |
 | Embeddings            | ❌        |
 | Moderation            | ❌        |
 
-Text-to-speech, video and music models on fal are not covered yet.
+Video and music models on fal are not covered yet.
 
 ---
 

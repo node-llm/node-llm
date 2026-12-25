@@ -10,6 +10,8 @@ import {
   VideoResponse,
   MusicRequest,
   MusicResponse,
+  SpeechRequest,
+  SpeechResponse,
   TranscriptionRequest,
   TranscriptionResponse,
   EmbeddingRequest,
@@ -28,6 +30,7 @@ import { GeminiMediaClient } from "./MediaClient.js";
 import { DEFAULT_GEMINI_MEDIA_MODELS, GeminiMediaCapabilities } from "./MediaCapabilities.js";
 import { GeminiOmni } from "./Omni.js";
 import { GeminiLyria } from "./Music.js";
+import { GeminiSpeech } from "./Speech.js";
 import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
 import { MediaRetryOptions } from "../../media/MediaRetry.js";
 import { mediaAccount, sharedLimit } from "../../media/sharedLimit.js";
@@ -51,6 +54,7 @@ export class GeminiProvider extends BaseProvider implements Provider {
   private readonly transcriptionHandler: GeminiTranscription;
   private readonly videoHandler: GeminiOmni;
   private readonly musicHandler: GeminiLyria;
+  private readonly speechHandler: GeminiSpeech;
   private readonly limit?: ConcurrencyLimit;
 
   public readonly singleCallImages = true;
@@ -65,6 +69,7 @@ export class GeminiProvider extends BaseProvider implements Provider {
       GeminiMediaCapabilities.supportsVideoGeneration(model),
     supportsMusicGeneration: (model: string) =>
       GeminiMediaCapabilities.supportsMusicGeneration(model),
+    supportsSpeech: (model: string) => GeminiMediaCapabilities.supportsSpeech(model),
     supportsTranscription: (model: string) => Capabilities.supportsTranscription(model),
     supportsModeration: (model: string) => Capabilities.supportsModeration(model),
     supportsReasoning: (_model: string) => false,
@@ -85,6 +90,7 @@ export class GeminiProvider extends BaseProvider implements Provider {
     const media = new GeminiMediaClient(this.baseUrl, options.apiKey, options.retry);
     this.videoHandler = new GeminiOmni(media, () => media.url("interactions"));
     this.musicHandler = new GeminiLyria(media);
+    this.speechHandler = new GeminiSpeech(media);
     this.limit = sharedLimit(mediaAccount("gemini"), options.maxConcurrency);
   }
 
@@ -103,7 +109,7 @@ export class GeminiProvider extends BaseProvider implements Provider {
   }
 
   public override defaultModel(feature?: string): string {
-    if (feature === "image" || feature === "video" || feature === "music") {
+    if (feature === "image" || feature === "video" || feature === "music" || feature === "speech") {
       return DEFAULT_GEMINI_MEDIA_MODELS[feature];
     }
     return "gemini-1.5-flash";
@@ -127,6 +133,12 @@ export class GeminiProvider extends BaseProvider implements Provider {
 
   async paint(request: ImageRequest): Promise<ImageResponse> {
     return this.imageHandler.execute(request);
+  }
+
+  async speak(request: SpeechRequest): Promise<SpeechResponse> {
+    const model = request.model ?? DEFAULT_GEMINI_MEDIA_MODELS.speech;
+    const job = () => this.speechHandler.execute({ ...request, model });
+    return this.limit ? this.limit.run(job, request.signal) : job();
   }
 
   async generateVideo(request: VideoRequest): Promise<VideoResponse> {

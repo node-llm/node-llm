@@ -22,7 +22,11 @@ export interface NodeLLMConfig {
   xaiApiBase?: string;
   mistralApiKey?: string;
   mistralApiBase?: string;
-  /** fal.ai key, for image generation and transcription */
+  /** ElevenLabs key, for text to speech */
+  elevenlabsApiKey?: string;
+  /** ElevenLabs endpoint, https://api.elevenlabs.io by default */
+  elevenlabsApiBase?: string;
+  /** fal.ai key, for image generation, transcription and speech */
   falApiKey?: string;
   /** fal queue endpoint, https://queue.fal.run by default */
   falApiBase?: string;
@@ -115,6 +119,7 @@ import {
   DEFAULT_XAI_BASE_URL,
   DEFAULT_MISTRAL_BASE_URL,
   DEFAULT_FAL_BASE_URL,
+  DEFAULT_ELEVENLABS_BASE_URL,
   DEFAULT_TYPESAFE_BASE_URL,
   DEFAULT_BEDROCK_REGION,
   ToolExecutionMode,
@@ -137,6 +142,8 @@ export class Configuration implements NodeLLMConfig {
   private _xaiApiBase?: string;
   private _mistralApiKey?: string;
   private _mistralApiBase?: string;
+  private _elevenlabsApiKey?: string;
+  private _elevenlabsApiBase?: string;
   private _falApiKey?: string;
   private _falApiBase?: string;
   private _vertexCredentials?: string;
@@ -269,6 +276,22 @@ export class Configuration implements NodeLLMConfig {
   }
   public set mistralApiBase(v: string | undefined) {
     this._mistralApiBase = v;
+  }
+
+  public get elevenlabsApiKey(): string | undefined {
+    return this._elevenlabsApiKey ?? this.fromEnv("ELEVENLABS_API_KEY");
+  }
+  public set elevenlabsApiKey(v: string | undefined) {
+    this._elevenlabsApiKey = v;
+  }
+
+  public get elevenlabsApiBase(): string | undefined {
+    return (
+      this._elevenlabsApiBase ?? this.fromEnv("ELEVENLABS_API_BASE") ?? DEFAULT_ELEVENLABS_BASE_URL
+    );
+  }
+  public set elevenlabsApiBase(v: string | undefined) {
+    this._elevenlabsApiBase = v;
   }
 
   public get falApiKey(): string | undefined {

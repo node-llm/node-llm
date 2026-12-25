@@ -3,6 +3,7 @@ import { DEFAULT_OPENROUTER_BASE_URL } from "../../constants.js";
 import { ConfigurationError } from "../../errors/index.js";
 import { OpenRouterCapabilities } from "./Capabilities.js";
 import { OpenRouterVideo, OpenRouterVideoModel } from "./Video.js";
+import type { OpenAISpeechDialect } from "../openai/Speech.js";
 import { VideoRequest, VideoResponse } from "../Provider.js";
 import { MediaRetryOptions } from "../../media/MediaRetry.js";
 import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
@@ -35,6 +36,8 @@ export class OpenRouterProvider extends OpenAIProvider {
     supportsTemperature: (model: string) => OpenRouterCapabilities.supportsTemperature(model),
     // OpenRouter's video models change often; GET /videos/models lists them.
     supportsVideoGeneration: (_model: string) => true,
+    // Its speech models change too; GET /audio/speech/models lists them.
+    supportsSpeech: (_model: string) => true,
     getContextWindow: (model: string) => OpenRouterCapabilities.getContextWindow(model) || null
   };
 
@@ -51,9 +54,14 @@ export class OpenRouterProvider extends OpenAIProvider {
   }
 
   public override defaultModel(feature?: string): string {
-    // No default video model: OpenRouter's list changes, and prices vary a lot between them.
-    if (feature === "video") return "";
+    // No default video or speech model: OpenRouter's lists change, and prices vary a lot.
+    if (feature === "video" || feature === "speech") return "";
     return super.defaultModel(feature);
+  }
+
+  protected override speechDialect(): OpenAISpeechDialect {
+    // OpenRouter's own default is headerless pcm, which players can't open.
+    return { provider: "openrouter", defaultFormat: "mp3", ignores: ["language"] };
   }
 
   async generateVideo(request: VideoRequest): Promise<VideoResponse> {

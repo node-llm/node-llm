@@ -7,6 +7,7 @@ export * from "./FalProvider.js";
 export * from "./Capabilities.js";
 export * from "./Image.js";
 export * from "./Transcription.js";
+export * from "./Speech.js";
 export { FalQueue, FalTimeoutError } from "./Queue.js";
 export type { FalQueueOptions, FalQueueResult, FalRunOptions } from "./Queue.js";
 

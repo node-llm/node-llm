@@ -39,6 +39,8 @@ export interface ModelPricing {
     per_second?: number;
     /** Per video or track returned */
     per_item?: number;
+    /** Per million characters of text read out */
+    per_million_characters?: number;
   };
 }
 

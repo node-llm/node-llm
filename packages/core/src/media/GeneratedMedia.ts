@@ -1,10 +1,16 @@
 import fs from "fs/promises";
 import { Readable } from "stream";
-import { MediaUsage, MusicResponse, VideoResponse } from "../providers/Provider.js";
+import {
+  MediaUsage,
+  MusicResponse,
+  SpeechResponse,
+  SpeechTimestamp,
+  VideoResponse
+} from "../providers/Provider.js";
 
-/** A generated video or music track. */
+/** A generated video, music track or speech recording. */
 export class GeneratedMedia {
-  constructor(protected readonly response: VideoResponse | MusicResponse) {}
+  constructor(protected readonly response: VideoResponse | MusicResponse | SpeechResponse) {}
 
   /** base64 bytes, when the provider returned them inline */
   get data(): string | undefined {
@@ -55,3 +61,15 @@ export class GeneratedVideo extends GeneratedMedia {
 }
 
 export class GeneratedMusic extends GeneratedMedia {}
+
+export class GeneratedSpeech extends GeneratedMedia {
+  /** The voice that was used, when known */
+  get voice(): string | undefined {
+    return (this.response as SpeechResponse).voice;
+  }
+
+  /** When each word or character is spoken, if `timestamps` was asked for and is supported */
+  get timestamps(): SpeechTimestamp[] | undefined {
+    return (this.response as SpeechResponse).timestamps;
+  }
+}

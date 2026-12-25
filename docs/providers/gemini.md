@@ -166,6 +166,20 @@ For WAV, pass `providerOptions: { responseFormat: { audio: { mimeType: "AUDIO_WA
 
 ---
 
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", {
+  voice: "Kore",
+  instructions: "Warm and clear"
+});
+await speech.save("voice.wav");
+```
+
+The default model is `gemini-3.8-flash-tts`; `gemini-3.8-flash-lite-tts` costs less. Gemini detects the language. It makes `wav`, `pcm`, `mulaw` and `alaw`, not `mp3`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Transcription
 
 Transcribe audio files using Gemini's native multimodal understanding.

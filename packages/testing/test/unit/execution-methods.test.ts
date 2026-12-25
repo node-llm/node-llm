@@ -12,11 +12,11 @@ import { MockProvider } from "../helpers/MockProvider.js";
 
 /**
  * A provider carrying an operation the built-in registry knows nothing about,
- * standing in for a future one (speak, ocr, animate, upload) or a custom
+ * standing in for a future one (ocr, diarize, animate, upload) or a custom
  * provider's own method.
  */
 class SpeakingProvider extends MockProvider {
-  speak = vi.fn(async (_request: unknown) => ({ audio: "real-network-bytes" })) as any;
+  diarize = vi.fn(async (_request: unknown) => ({ audio: "real-network-bytes" })) as any;
 }
 
 let providerSeq = 0;
@@ -44,6 +44,9 @@ describe("execution method registry", () => {
       "stream",
       "paint",
       "transcribe",
+      "speak",
+      "generateVideo",
+      "generateMusic",
       "moderate",
       "embed",
       "judge",
@@ -51,7 +54,7 @@ describe("execution method registry", () => {
     ]) {
       expect(isExecutionMethod(method)).toBe(true);
     }
-    expect(getExecutionMethods()).toHaveLength(8);
+    expect(getExecutionMethods()).toHaveLength(11);
   });
 
   it("treats only stream as streaming by default", () => {
@@ -60,15 +63,15 @@ describe("execution method registry", () => {
   });
 
   it("does not recognise an unregistered operation", () => {
-    expect(isExecutionMethod("speak")).toBe(false);
+    expect(isExecutionMethod("diarize")).toBe(false);
   });
 
   it("registers a new operation, including a streaming one", () => {
-    registerExecutionMethod("speak");
+    registerExecutionMethod("diarize");
     registerExecutionMethod("streamSpeech", { streaming: true });
 
-    expect(isExecutionMethod("speak")).toBe(true);
-    expect(isStreamingExecutionMethod("speak")).toBe(false);
+    expect(isExecutionMethod("diarize")).toBe(true);
+    expect(isStreamingExecutionMethod("diarize")).toBe(false);
     expect(isExecutionMethod("streamSpeech")).toBe(true);
     expect(isStreamingExecutionMethod("streamSpeech")).toBe(true);
   });
@@ -80,10 +83,10 @@ describe("execution method registry", () => {
   });
 
   it("resets back to the built-ins", () => {
-    registerExecutionMethod("speak");
+    registerExecutionMethod("diarize");
     resetExecutionMethods();
-    expect(isExecutionMethod("speak")).toBe(false);
-    expect(getExecutionMethods()).toHaveLength(8);
+    expect(isExecutionMethod("diarize")).toBe(false);
+    expect(getExecutionMethods()).toHaveLength(11);
   });
 });
 
@@ -97,22 +100,22 @@ describe("Mocker interception follows the registry", () => {
     const mocker = new Mocker({ strict: true });
     const provider = proxied();
 
-    const result = await provider.speak({ text: "hello" });
+    const result = await provider.diarize({ text: "hello" });
 
     expect(result).toEqual({ audio: "real-network-bytes" });
-    expect(provider.speak).toHaveBeenCalled();
-    expect(mocker.getCalls("speak")).toHaveLength(0);
+    expect(provider.diarize).toHaveBeenCalled();
+    expect(mocker.getCalls("diarize")).toHaveLength(0);
   });
 
   it("intercepts the operation once registered", async () => {
-    registerExecutionMethod("speak");
+    registerExecutionMethod("diarize");
     const mocker = new Mocker({ strict: true });
     const provider = proxied();
 
-    await expect(provider.speak({ text: "hello" })).rejects.toThrow(
-      "Mocker: Unexpected LLM call to 'speak'"
+    await expect(provider.diarize({ text: "hello" })).rejects.toThrow(
+      "Mocker: Unexpected LLM call to 'diarize'"
     );
-    expect(mocker.getCalls("speak")).toHaveLength(1);
+    expect(mocker.getCalls("diarize")).toHaveLength(1);
   });
 
   it("still intercepts the built-in operations", async () => {

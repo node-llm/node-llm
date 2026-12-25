@@ -4,6 +4,8 @@ import {
   ChatRequest,
   ImageRequest,
   ImageResponse,
+  SpeechRequest,
+  SpeechResponse,
   TranscriptionRequest,
   TranscriptionResponse,
   ModerationRequest,
@@ -77,6 +79,7 @@ export class AzureProvider extends OpenAIProvider {
     supportsEmbeddings: (model: string) =>
       AzureCapabilities.supportsEmbeddings(this.registryModel(model)),
     supportsImageGeneration: (_model: string) => false,
+    supportsSpeech: (_model: string) => false,
     supportsTranscription: (_model: string) => false,
     supportsModeration: (_model: string) => false,
     supportsReasoning: (model: string) =>
@@ -156,6 +159,10 @@ export class AzureProvider extends OpenAIProvider {
 
   override async paint(_request: ImageRequest): Promise<ImageResponse> {
     return this.throwUnsupportedError("paint");
+  }
+
+  override async speak(_request: SpeechRequest): Promise<SpeechResponse> {
+    return this.throwUnsupportedError("speak");
   }
 
   override async transcribe(_request: TranscriptionRequest): Promise<TranscriptionResponse> {

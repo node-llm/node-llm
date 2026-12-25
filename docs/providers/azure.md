@@ -108,7 +108,7 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.
 - **Listing models**: `llm.listModels()` lists the models the resource's region offers, which you can deploy.
 
-Not yet supported on Azure: image generation, transcription, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
+Not yet supported on Azure: image generation, transcription, text to speech, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
 
 ---
 

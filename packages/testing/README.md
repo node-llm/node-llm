@@ -26,7 +26,7 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 **When to use**: To test application logic, edge cases (errors, rate limits), and rare tool-calling paths.
 
 - **Declarative**: Fluent API to define expected prompts and responses.
-- **Multimodal**: Native support for `chat`, `embed`, `paint`, `transcribe`, and `moderate`.
+- **Multimodal**: Native support for `chat`, `embed`, `paint`, `transcribe`, `speak`, `generateVideo`, `generateMusic`, and `moderate`.
 - **Streaming**: Simulate token-by-token delivery to test real-time UI logic.
 
 ---

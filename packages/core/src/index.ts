@@ -78,6 +78,9 @@ export {
   VideoResponse,
   MusicRequest,
   MusicResponse,
+  SpeechRequest,
+  SpeechResponse,
+  SpeechTimestamp,
   TranscriptionRequest,
   TranscriptionResponse,
   TranscriptionSegment,
@@ -113,7 +116,12 @@ export type { FileSecurity } from "./utils/FileSecurity.js";
 export type { ApiBaseSecurity } from "./utils/ApiBaseGuard.js";
 export { redactForLog } from "./utils/redact.js";
 export { GeneratedImage } from "./image/GeneratedImage.js";
-export { GeneratedVideo, GeneratedMusic, GeneratedMedia } from "./media/GeneratedMedia.js";
+export {
+  GeneratedVideo,
+  GeneratedMusic,
+  GeneratedSpeech,
+  GeneratedMedia
+} from "./media/GeneratedMedia.js";
 export { MediaJobError, MediaTimeoutError } from "./media/MediaJob.js";
 export type { MediaRetryOptions } from "./media/MediaRetry.js";
 export { VertexProvider, VertexAuth, VertexCapabilities } from "./providers/vertex/index.js";
@@ -122,5 +130,7 @@ export type {
   VertexCredentials,
   ServiceAccountKey
 } from "./providers/vertex/index.js";
+export { ElevenLabsProvider } from "./providers/elevenlabs/index.js";
+export type { ElevenLabsProviderOptions } from "./providers/elevenlabs/index.js";
 export { OpenRouterProvider } from "./providers/openrouter/OpenRouterProvider.js";
 export type { OpenRouterVideoModel } from "./providers/openrouter/Video.js";

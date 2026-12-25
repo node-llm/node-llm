@@ -118,7 +118,7 @@ NodeLLM.pricing.register("vertex", "gemini-nano-banana-3", { media: { per_image:
 NodeLLM.pricing.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
 ```
 
-`media` takes `per_image`, `per_second` and `per_item` (per video or track).
+`media` takes `per_image`, `per_second`, `per_item` (per video or track) and, for [speech](text-to-speech.md), `per_million_characters`.
 
 ---
 

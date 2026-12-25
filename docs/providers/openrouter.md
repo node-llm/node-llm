@@ -58,6 +58,7 @@ const llm = createLLM({
 - **Streaming**: Native streaming support with the advanced `Stream` utility.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.
 - **Video Generation** (v1.26.0+): `generateVideo()` with OpenRouter's video models.
+- **Text to Speech** (v1.28.0+): `speak()` with OpenRouter's speech models.
 
 ---
 
@@ -108,6 +109,17 @@ const models = await new OpenRouterProvider({ apiKey: process.env.OPENROUTER_API
 ```
 
 Retries, `mediaConcurrency` and `usage` work as for every media request; see [Video and Music](../core-features/video-and-music.md).
+
+---
+
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { model: "x-ai/grok-voice-tts-1.0", timestamps: "word" });
+await speech.save("morning.mp3");
+```
+
+There is no default model, since OpenRouter's list changes; `GET https://openrouter.ai/api/v1/audio/speech/models` lists them. The format is `mp3` unless you pass another. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 

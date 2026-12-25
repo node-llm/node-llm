@@ -147,6 +147,7 @@ export interface ProviderCapabilities {
   supportsToolChoice?(modelId: string): boolean;
   supportsVideoGeneration?(modelId: string): boolean;
   supportsMusicGeneration?(modelId: string): boolean;
+  supportsSpeech?(modelId: string): boolean;
   getContextWindow(modelId: string): number | null;
 }
 
@@ -188,7 +189,7 @@ export interface ImageResponse {
 }
 
 /**
- * What a media request (image, video or music) used, so an app can record its spend.
+ * What a media request (image, video, music or speech) used, so an app can record its spend.
  * `cost` is set when the provider reports it or when the model has a price in the PricingRegistry.
  */
 export interface MediaUsage {
@@ -198,8 +199,10 @@ export interface MediaUsage {
   images?: number;
   /** Seconds of video or audio returned, all items together */
   seconds?: number;
-  /** Videos or tracks returned */
+  /** Videos, tracks or recordings returned */
   count?: number;
+  /** Characters of text read out */
+  characters?: number;
   input_tokens?: number;
   output_tokens?: number;
   /** Cost in US dollars */
@@ -271,6 +274,49 @@ export interface MusicResponse {
   data?: string;
   url?: string;
   mime_type?: string;
+  usage?: MediaUsage;
+  metadata?: Record<string, unknown>;
+}
+
+export interface SpeechRequest {
+  model?: string;
+  /** The text to read out */
+  input: string;
+  /** The provider's name or id for a voice */
+  voice?: string;
+  /** Such as "mp3", "wav" or "pcm"; what is available depends on the provider */
+  format?: string;
+  /** The text's language, such as "ml" or "en", where the provider takes one */
+  language?: string;
+  /** 1 is the voice's normal pace */
+  speed?: number;
+  /** How to say it, such as "cheerful and friendly", where the model takes directions */
+  instructions?: string;
+  /** Also return when each word or character is spoken, where the provider can */
+  timestamps?: "word" | "character";
+  requestTimeout?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** Provider-specific fields merged into the request body. */
+  providerOptions?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface SpeechTimestamp {
+  text: string;
+  /** In seconds from the start */
+  start: number;
+  end: number;
+}
+
+export interface SpeechResponse {
+  /** base64 bytes */
+  data?: string;
+  url?: string;
+  mime_type?: string;
+  /** The voice that was used, when known */
+  voice?: string;
+  timestamps?: SpeechTimestamp[];
   usage?: MediaUsage;
   metadata?: Record<string, unknown>;
 }
@@ -371,6 +417,13 @@ export interface Provider {
   generateVideo?(request: VideoRequest): Promise<VideoResponse>;
   /** Generates a music track. */
   generateMusic?(request: MusicRequest): Promise<MusicResponse>;
+  /**
+   * Whether speak() is one HTTP call, so `llm.speak` can apply `mediaRetry` and
+   * `mediaConcurrency` around it. Leave it unset when speak() applies them itself.
+   */
+  singleCallSpeech?: boolean;
+  /** Reads a text out. */
+  speak?(request: SpeechRequest): Promise<SpeechResponse>;
   transcribe?(request: TranscriptionRequest): Promise<TranscriptionResponse>;
   moderate?(request: ModerationRequest): Promise<ModerationResponse>;
   embed?(request: EmbeddingRequest): Promise<EmbeddingResponse>;
