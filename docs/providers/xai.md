@@ -175,6 +175,15 @@ await speech.save("morning.mp3");
 
 xAI has one speech model, so none is sent; `usage.model` says `grok-voice-tts-1.0`. The language is detected unless you pass `language`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
+### 🔎 Web Search <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.29.0+</span>
+
+```ts
+const answer = await llm.chat("grok-4.7").withWebSearch().ask("What is new in Node.js?");
+console.log(answer.webSources);
+```
+
+Works on Grok 4 and later, through xAI's Responses API. See [Web Search](../core-features/web-search.md).
+
 ### 🛠️ Tool Calling
 
 ```ts
@@ -203,6 +212,7 @@ const response = await chat.withTool(WeatherTool).ask("What's the weather in Lon
 | Streaming             | ✅        |
 | Tool Calling          | ✅        |
 | Structured Output     | ✅        |
+| Web Search            | ✅        |
 | Vision                | ✅        |
 | Image Generation      | ✅        |
 | Video Generation      | ✅        |

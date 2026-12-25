@@ -16,6 +16,7 @@ import {
   EmbeddingRequest,
   EmbeddingResponse
 } from "../Provider.js";
+import type { WebSearchOptions } from "../../chat/WebSearch.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_MODELS, DEFAULT_OPENAI_BASE_URL } from "../../constants.js";
 import { ConfigurationError } from "../../errors/index.js";
@@ -63,6 +64,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
     supportsDeveloperRole: (model: string) => Capabilities.supportsDeveloperRole(model),
     supportsPrediction: (model: string) => Capabilities.supportsPrediction(model),
     supportsTemperature: (model: string) => Capabilities.supportsTemperature(model),
+    supportsWebSearch: (model: string) => Capabilities.supportsWebSearch(model),
     getContextWindow: (model: string) => Capabilities.getContextWindow(model) || null
   };
 
@@ -110,7 +112,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
 
   /** Whether a request goes to the Responses API rather than Chat Completions. */
   protected usesResponsesApi(request: ChatRequest): boolean {
-    return needsResponsesApi(request, this.apiBase());
+    return !!request.webSearch || needsResponsesApi(request, this.apiBase());
   }
 
   /** How this server's /audio/speech differs from OpenAI's */
@@ -121,6 +123,11 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
       defaultFormat: "mp3",
       ignores: ["language", "timestamps"]
     };
+  }
+
+  /** The tool that searches the web over Chat Completions, for providers that have one there */
+  public webSearchTool(_options: WebSearchOptions): Record<string, unknown> | undefined {
+    return undefined;
   }
 
   protected providerName(): string {
@@ -150,16 +157,8 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
   }
 
   async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
-    // Requests only the Responses API serves arrive whole, as one chunk, for now.
     if (this.usesResponsesApi(request)) {
-      const response = await this.responsesHandler.execute(request);
-      yield {
-        content: response.content ?? "",
-        tool_calls: response.tool_calls,
-        usage: response.usage,
-        thinking: response.thinking,
-        done: true
-      };
+      yield* this.responsesHandler.stream(request);
       return;
     }
     yield* this.streamingHandler.execute(request);

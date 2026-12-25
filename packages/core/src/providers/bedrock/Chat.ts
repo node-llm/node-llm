@@ -9,6 +9,8 @@ import { ToolCall } from "../../chat/Tool.js";
 import { BedrockConfig, validateBedrockConfig, getBedrockEndpoint } from "./config.js";
 import { BedrockConverseResponse, BedrockContentBlock } from "./types.js";
 import { buildConverseRequest } from "./mapper.js";
+import { Citation, searchUsage, sourcesFromCitations } from "../../chat/WebSearch.js";
+import { blockCitations, isGroundingCall } from "./WebSearch.js";
 import { signRequest, AwsCredentials } from "../../utils/AwsSigV4.js";
 import { handleBedrockError } from "./Errors.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
@@ -54,7 +56,8 @@ export class BedrockChat {
       guardrail,
       toolChoice: request.tool_choice,
       additionalModelRequestFields: request.additionalModelRequestFields as Record<string, any>,
-      promptCache: request.promptCache
+      promptCache: request.promptCache,
+      webSearch: request.webSearch
     });
 
     const bodyJson = JSON.stringify(body);
@@ -148,11 +151,20 @@ export class BedrockChat {
     let content: string | null = null;
     let thinkingText: string | null = null;
     const toolCalls: ToolCall[] = [];
+    const citations: Citation[] = [];
+    let searches = 0;
 
     // Process content blocks
     for (const block of message.content) {
       if (block.text) {
         content = content ? content + block.text : block.text;
+      }
+
+      if (block.citationsContent) {
+        const text = (block.citationsContent.content ?? []).map((part) => part.text ?? "").join("");
+        const start = content?.length ?? 0;
+        if (text) content = (content ?? "") + text;
+        citations.push(...blockCitations(block.citationsContent.citations, text, start));
       }
 
       if (block.reasoningContent?.text) {
@@ -161,7 +173,9 @@ export class BedrockChat {
           : block.reasoningContent.text;
       }
 
-      if (block.toolUse) {
+      if (block.toolUse && isGroundingCall(block.toolUse)) {
+        searches++;
+      } else if (block.toolUse) {
         toolCalls.push({
           id: block.toolUse.toolUseId,
           type: "function",
@@ -183,8 +197,11 @@ export class BedrockChat {
       output_tokens: response.usage.outputTokens,
       total_tokens: response.usage.totalTokens,
       cached_tokens: response.usage.cacheReadInputTokens,
-      cache_creation_tokens: response.usage.cacheWriteInputTokens
+      cache_creation_tokens: response.usage.cacheWriteInputTokens,
+      ...searchUsage(searches)
     };
+
+    const webSources = sourcesFromCitations(citations);
 
     return {
       content,
@@ -193,7 +210,9 @@ export class BedrockChat {
       tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
       usage,
       finish_reason: response.stopReason,
-      metadata: response.trace ? { trace: response.trace } : undefined
+      metadata: response.trace ? { trace: response.trace } : undefined,
+      ...(citations.length && { citations }),
+      ...(webSources && { webSources })
     };
   }
 }

@@ -139,7 +139,7 @@ export async function* streamWithFallbacks(
 /**
  * The request as sent to a fallback model. It was built for the chat's own
  * model, so settings the fallback model doesn't take (temperature, thinking,
- * prompt caching, a forced tool choice, a predicted output) are left out
+ * prompt caching, web search, a forced tool choice, a predicted output) are left out
  * rather than failing the fallback with a bad request.
  */
 export function requestForFallback(
@@ -160,6 +160,7 @@ export function requestForFallback(
   drop("thinking", capabilities ? !capabilities.supportsReasoning(model) : false);
   drop("promptCache", !capabilities?.supportsPromptCaching?.(model));
   drop("tool_choice", capabilities?.supportsToolChoice?.(model) === false);
+  drop("webSearch", !capabilities?.supportsWebSearch?.(model));
   drop("prediction", !capabilities?.supportsPrediction?.(model));
 
   if (dropped.length) {

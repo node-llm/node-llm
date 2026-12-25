@@ -90,6 +90,7 @@ const llm = createLLM({
 - **Video Generation**: **Luma Ray2**, written to your S3 bucket.
 - **Prompt Caching**: Save up to 90% on costs with Claude and Nova models.
 - **Multimodal**: Send images to Claude and Nova models easily.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on Amazon Nova 2, with Nova Web Grounding. It needs the `bedrock:InvokeTool` permission and a US region. See [Web Search](../core-features/web-search.md).
 - **Extended Thinking (Reasoning)**: Native support for Claude 3.7 and DeepSeek R1 thinking budgets.
 - **Guardrail Visibility**: Access raw Guardrail trace assessments via response metadata.
 

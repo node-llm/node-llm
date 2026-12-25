@@ -68,6 +68,11 @@ export class Capabilities {
     );
   }
 
+  // Web grounding is a tool of Nova 2 models, served in US regions.
+  static supportsWebSearch(modelId: string): boolean {
+    return /(^|\.)amazon\.nova-2/.test(modelId.toLowerCase());
+  }
+
   static supportsEmbeddings(modelId: string): boolean {
     return (
       ModelRegistry.supports(modelId, "embeddings", "bedrock") || modelId.includes("titan-embed")

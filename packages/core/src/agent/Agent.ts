@@ -1,3 +1,4 @@
+import type { WebSearchOptions } from "../chat/WebSearch.js";
 import type { AroundToolCall } from "../chat/ToolCallOutcome.js";
 import type { RouteModel } from "../chat/ModelRoute.js";
 import { Chat, AskOptions } from "../chat/Chat.js";
@@ -92,6 +93,9 @@ export interface AgentConfig<I = Record<string, any>> {
   /** Cache the repeated start of each request on providers that need asking to */
   promptCache?: boolean;
 
+  /** Let the model search the web; see Chat.withWebSearch */
+  webSearch?: WebSearchOptions;
+
   /** Chooses the model for each request; see ChatOptions.routeModel */
   routeModel?: RouteModel;
 
@@ -146,6 +150,7 @@ export abstract class Agent<
   /** Stops a tool loop that is going nowhere; see ChatOptions.stallGuard */
   static stallGuard?: StallGuard | null;
   static promptCache?: boolean;
+  static webSearch?: WebSearchOptions;
   /** Chooses the model for each request; see ChatOptions.routeModel */
   static routeModel?: RouteModel;
   static assumeModelExists?: boolean;
@@ -329,6 +334,7 @@ export abstract class Agent<
       contextBudget:
         overrides.contextBudget !== undefined ? overrides.contextBudget : ctor.contextBudget,
       promptCache: overrides.promptCache ?? ctor.promptCache,
+      webSearch: overrides.webSearch ?? ctor.webSearch,
       routeModel: overrides.routeModel ?? ctor.routeModel,
       headers: { ...ctor.headers, ...overrides.headers },
       params: { ...ctor.params, ...overrides.params },
@@ -658,6 +664,7 @@ export function defineAgent<
     static override dropUnsupported = config.dropUnsupported;
     static override contextBudget = config.contextBudget;
     static override promptCache = config.promptCache;
+    static override webSearch = config.webSearch;
     static override routeModel = config.routeModel;
     static override assumeModelExists = config.assumeModelExists;
     static override middlewares = config.middlewares;

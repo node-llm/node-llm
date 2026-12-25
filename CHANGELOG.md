@@ -2,6 +2,33 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.29.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Web Search with Citations**: `chat.withWebSearch(options)` (or `webSearch` in the chat's options, or on an agent) lets the model search the web with the provider's own search. Answers carry `citations` (`url`, `title`, `citedText`, `text`, `startIndex`, `endIndex`) and `webSources`, in the same shape everywhere; stream chunks carry them too. Options: `allowedDomains`, `blockedDomains`, `maxUses`, `userLocation` and `providerOptions`. Supported on Anthropic, OpenAI, Azure, xAI, OpenRouter, Gemini, Mistral, DeepSeek and Bedrock (Nova 2). Other models throw `UnsupportedFeatureError`.
+- **Counting Searches**: `usage.web_search_requests` counts the searches a request ran, where the provider reports them. `usage.cost` does not include search fees.
+- **Streaming Through OpenAI's Responses API**: requests that need it, such as GPT-5.6 with tools, now stream their text as it is written instead of as one chunk.
+- `ProviderCapabilities` gains optional `supportsWebSearch`.
+
+### Fixes
+
+- **Anthropic Streaming with Tools**: tool calls in a stream that ends with `stop_reason: "tool_use"` now run. A tool call without arguments gets `{}`, and one cut off at `max_tokens` is left out.
+- **Anthropic Streaming Usage**: a streamed reply reports its usage once, with input and output tokens together.
+- **Gemini Thinking**: `thinkingConfig` is sent inside `generationConfig`, where Gemini reads it, and `thinking` is no longer sent as an unknown field.
+
+## [0.14.0] - 2026-12-25 (@node-llm/orm)
+
+### Features
+
+- **Web Search**: `chat.withWebSearch()` and the `webSearch` option. Citations and sources are saved in the message's `contentRaw`, for `ask()` and `askStream()`. Needs `@node-llm/core` 1.29.0.
+
+## [0.9.0] - 2026-12-25 (@node-llm/testing)
+
+### Features
+
+- **Citations in Mocks**: `mocker.chat().respond()` takes `citations`, `webSources` and `usage.web_search_requests`.
+
 ## [1.28.0] - 2026-12-25 (@node-llm/core)
 
 ### Features

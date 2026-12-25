@@ -9,8 +9,16 @@
 // Request Types
 // ─────────────────────────────────────────────────────────────────────────────
 
+export interface BedrockCitation {
+  title?: string;
+  sourceContent?: { text?: string }[];
+  location?: { web?: { url?: string; domain?: string } };
+}
+
 export interface BedrockContentBlock {
   text?: string;
+  /** Text with the sources that support it */
+  citationsContent?: { content?: { text?: string }[]; citations?: BedrockCitation[] };
   image?: {
     format: "png" | "jpeg" | "gif" | "webp";
     source: {
@@ -29,6 +37,8 @@ export interface BedrockContentBlock {
     redactedContent?: string;
   };
   toolUse?: {
+    /** "server_tool_use" for a tool Bedrock runs itself */
+    type?: string;
     toolUseId: string;
     name: string;
     input: Record<string, unknown>;
@@ -62,7 +72,7 @@ export interface BedrockToolSpec {
 }
 
 export interface BedrockToolConfig {
-  tools: Array<{ toolSpec: BedrockToolSpec }>;
+  tools: Array<{ toolSpec: BedrockToolSpec } | { systemTool: { name: string } }>;
   toolChoice?: {
     auto?: Record<string, never>;
     any?: Record<string, never>;

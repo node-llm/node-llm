@@ -1,3 +1,4 @@
+import type { UrlCitation } from "../../chat/WebSearch.js";
 import { Message } from "../../chat/Message.js";
 
 export interface OpenAIChatRequest {
@@ -11,6 +12,7 @@ export interface OpenAIChatResponse {
       role: string;
       content: string | null;
       reasoning_content?: string | null;
+      annotations?: UrlCitation[] | null;
       tool_calls?: Array<{
         id: string;
         type: "function";
@@ -29,6 +31,7 @@ export interface OpenAIChatResponse {
     prompt_tokens_details?: {
       cached_tokens?: number;
     };
+    server_tool_use_details?: { web_search_requests?: number | null } | null;
     completion_tokens_details?: {
       reasoning_tokens?: number;
     };

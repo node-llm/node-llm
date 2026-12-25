@@ -1,5 +1,6 @@
 import { Usage, ThinkingResult, Attachment } from "../providers/Provider.js";
 import { ToolCall } from "./Tool.js";
+import type { Citation, WebSource } from "./WebSearch.js";
 import { Schema } from "../schema/Schema.js";
 import { extractJson } from "../utils/json.js";
 import { isZodSchema } from "../schema/zod.js";
@@ -21,6 +22,12 @@ export class ChatResponseString extends String {
 
   /** On what ask() returns: what the ask used on each model, when it used more than one or not. */
   public usageByModel?: Record<string, Usage>;
+
+  /** Which sources support which parts of the answer, when the provider searched the web */
+  public citations?: Citation[];
+
+  /** Every page the web searches behind this answer returned, each address once */
+  public webSources?: WebSource[];
 
   constructor(
     content: string,
@@ -100,7 +107,9 @@ export class ChatResponseString extends String {
       tool_calls: this.tool_calls,
       finish_reason: this.finish_reason,
       metadata: this.metadata,
-      attachments: this.attachments
+      attachments: this.attachments,
+      ...(this.citations && { citations: this.citations }),
+      ...(this.webSources && { webSources: this.webSources })
     };
   }
 
@@ -134,6 +143,12 @@ export class ChatResponseString extends String {
     );
     changed.latency = this.latency;
     changed.usageByModel = this.usageByModel;
+    // The quoted parts of the answer may be what the new content leaves out, and no longer fit it.
+    changed.citations =
+      newContent === this.valueOf()
+        ? this.citations
+        : this.citations?.map(({ text: _text, startIndex: _start, endIndex: _end, ...c }) => c);
+    changed.webSources = this.webSources;
     return changed;
   }
 

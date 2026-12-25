@@ -55,6 +55,7 @@ import {
 } from "../errors/index.js";
 import { calledTool, EndWith, endWithTool } from "./EndWith.js";
 import { stallWatch } from "./StallGuard.js";
+import { uniqueSources, validateWebSearch, WebSearchOptions, WebSource } from "./WebSearch.js";
 import { ChatValidator } from "./Validation.js";
 import { ToolHandler } from "./ToolHandler.js";
 import {
@@ -208,7 +209,7 @@ export class Chat<S = unknown> {
    * Aggregate usage across the entire conversation
    */
   get totalUsage(): Usage {
-    const total = this.messages.reduce(
+    const total = this.messages.reduce<Usage>(
       (acc, msg) => {
         if (msg.usage) {
           acc.input_tokens += msg.usage.input_tokens;
@@ -218,6 +219,10 @@ export class Chat<S = unknown> {
           acc.cache_creation_tokens =
             (acc.cache_creation_tokens ?? 0) + (msg.usage.cache_creation_tokens ?? 0);
           acc.cost = (acc.cost ?? 0) + (msg.usage.cost ?? 0);
+          if (msg.usage.web_search_requests) {
+            acc.web_search_requests =
+              (acc.web_search_requests ?? 0) + msg.usage.web_search_requests;
+          }
         }
         return acc;
       },
@@ -662,6 +667,23 @@ export class Chat<S = unknown> {
   }
 
   /**
+   * Let the model search the web with the provider's own search, and cite what it finds. The
+   * answer's `citations` link its parts to their sources, and `webSources` lists every page found.
+   * `false` turns it off. Providers and models without a search of their own throw
+   * `UnsupportedFeatureError`. Providers charge for each search on top of tokens.
+   *
+   * @example
+   * ```typescript
+   * const answer = await chat.withWebSearch({ allowedDomains: ["nodejs.org"] }).ask("What is new?");
+   * for (const { title, url } of answer.citations ?? []) console.log(title, url);
+   * ```
+   */
+  withWebSearch(options: WebSearchOptions | boolean = true): this {
+    this.options.webSearch = options === true ? {} : options || undefined;
+    return this;
+  }
+
+  /**
    * Hook for confirming tool execution in "confirm" mode.
    * Return true to proceed, false to cancel the specific call. When multiple
    * handlers are registered, every one of them must approve.
@@ -822,6 +844,8 @@ export class Chat<S = unknown> {
       ChatValidator.validateTools(this.provider, this.model, true, this.options);
     }
 
+    validateWebSearch(this.provider, this.model, this.options);
+
     if (this.options.toolChoice || this.options.params?.tool_choice) {
       ChatValidator.validateToolChoice(
         this.provider,
@@ -968,6 +992,7 @@ export class Chat<S = unknown> {
           thinking: options?.thinking ?? this.options.thinking,
           prediction: options?.prediction ?? this.options.prediction,
           promptCache: requestPromptCache(this.provider, turnModel, this.options.promptCache),
+          ...(this.options.webSearch && { webSearch: this.options.webSearch }),
           signal: options?.signal,
           ...this.options.params
         };
@@ -998,6 +1023,10 @@ export class Chat<S = unknown> {
             totalUsage.total_tokens += u.total_tokens;
             if (u.cached_tokens) {
               totalUsage.cached_tokens = (totalUsage.cached_tokens ?? 0) + u.cached_tokens;
+            }
+            if (u.web_search_requests) {
+              totalUsage.web_search_requests =
+                (totalUsage.web_search_requests ?? 0) + u.web_search_requests;
             }
             if (u.cost !== undefined) {
               totalUsage.cost = (totalUsage.cost ?? 0) + u.cost;
@@ -1048,6 +1077,9 @@ export class Chat<S = unknown> {
           response.attachments
         );
         assistantMessage.latency = firstLatency;
+        assistantMessage.citations = response.citations;
+        assistantMessage.webSources = response.webSources;
+        const sources: WebSource[] = [...(response.webSources ?? [])];
 
         // --- Content Policy Hooks (Output - Turn 1) ---
         assistantMessage = await runChainHandlers(afterResponseHandlers, assistantMessage);
@@ -1297,6 +1329,7 @@ export class Chat<S = unknown> {
                 options?.requestTimeout ?? this.options.requestTimeout ?? config.requestTimeout,
               prediction: options?.prediction ?? this.options.prediction,
               promptCache: requestPromptCache(this.provider, turnModel, this.options.promptCache),
+              ...(this.options.webSearch && { webSearch: this.options.webSearch }),
               signal: options?.signal,
               ...this.options.params
             },
@@ -1321,6 +1354,9 @@ export class Chat<S = unknown> {
             response.attachments
           );
           assistantMessage.latency = latency;
+          assistantMessage.citations = response.citations;
+          assistantMessage.webSources = response.webSources;
+          sources.push(...(response.webSources ?? []));
 
           assistantMessage = await runChainHandlers(afterResponseHandlers, assistantMessage);
 
@@ -1365,6 +1401,8 @@ export class Chat<S = unknown> {
         ) as unknown as ChatResponseString & { data: S };
         // What ask() returns covers every request in it, so its latency is their total.
         finalResponse.latency = totalLatency;
+        finalResponse.citations = assistantMessage.citations;
+        finalResponse.webSources = uniqueSources(sources);
         finalResponse.usageByModel = usageByModel;
 
         // 5. onResponse Hook

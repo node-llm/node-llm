@@ -1,3 +1,9 @@
+import {
+  citationsFromAnnotations,
+  searchUsage,
+  sourcesFromCitations,
+  UrlCitation
+} from "../../chat/WebSearch.js";
 import { appendSseChunk } from "../../utils/sse.js";
 import { ChatRequest, ChatChunk } from "../Provider.js";
 import { Capabilities } from "./Capabilities.js";
@@ -106,6 +112,12 @@ export class OpenAIStreaming {
         return tool;
       });
     }
+    const searchTool =
+      request.webSearch && typeof this.providerOrUrl !== "string"
+        ? this.providerOrUrl.webSearchTool(request.webSearch)
+        : undefined;
+    if (searchTool) body.tools = [...((body.tools as unknown[]) ?? []), searchTool];
+
     if (request.tool_choice) {
       body.tool_choice = normalizeOpenAIToolChoice(request.tool_choice);
     }
@@ -133,6 +145,8 @@ export class OpenAIStreaming {
     body.stream_options = { include_usage: true };
 
     let done = false;
+    let answer = "";
+    const annotations: UrlCitation[] = [];
     // Track tool calls being built across chunks
     const toolCallsMap = new Map<
       number,
@@ -199,6 +213,12 @@ export class OpenAIStreaming {
           if (data === "[DONE]") {
             done = true;
 
+            // Their positions are in the whole answer, so they wait for its end.
+            const citations = citationsFromAnnotations(annotations, answer);
+            if (citations.length) {
+              yield { content: "", citations, webSources: sourcesFromCitations(citations) };
+            }
+
             // Yield final tool calls if any were accumulated
             if (toolCallsMap.size > 0) {
               const toolCalls = Array.from(toolCallsMap.values()).map((tc) => ({
@@ -239,6 +259,9 @@ export class OpenAIStreaming {
               yield { content: "", thinking: { text: delta.reasoning_content } };
             }
 
+            if (delta?.content) answer += delta.content;
+            if (delta?.annotations) annotations.push(...delta.annotations);
+
             // Handle tool calls delta
             if (delta?.tool_calls) {
               for (const toolCallDelta of delta.tool_calls) {
@@ -272,7 +295,8 @@ export class OpenAIStreaming {
                 input_tokens: json.usage.prompt_tokens,
                 output_tokens: json.usage.completion_tokens,
                 total_tokens: json.usage.total_tokens,
-                cached_tokens: json.usage.prompt_tokens_details?.cached_tokens
+                cached_tokens: json.usage.prompt_tokens_details?.cached_tokens,
+                ...searchUsage(json.usage.server_tool_use_details?.web_search_requests)
               };
               yield { content: "", usage };
             }

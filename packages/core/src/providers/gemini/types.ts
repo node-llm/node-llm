@@ -5,13 +5,18 @@ export interface GeminiPart {
     data: string;
   };
   functionCall?: {
+    id?: string;
     name: string;
     args: Record<string, unknown>;
   };
   functionResponse?: {
+    id?: string;
     name: string;
     response: Record<string, unknown>;
   };
+  /** A search Google ran, and what it returned, beside function calls */
+  toolCall?: Record<string, unknown>;
+  toolResponse?: Record<string, unknown>;
   thought?: boolean;
   thoughtSignature?: string;
 }
@@ -52,10 +57,21 @@ export interface GeminiGenerateContentRequest {
   };
 }
 
+export interface GeminiGroundingMetadata {
+  webSearchQueries?: string[];
+  groundingChunks?: Array<{ web?: { uri?: string; title?: string } }>;
+  groundingSupports?: Array<{
+    segment?: { startIndex?: number; endIndex?: number; partIndex?: number; text?: string };
+    groundingChunkIndices?: number[];
+  }>;
+  searchEntryPoint?: { renderedContent?: string };
+}
+
 export interface GeminiGenerateContentResponse {
   candidates?: Array<{
     content: GeminiContent;
     finishReason?: string;
+    groundingMetadata?: GeminiGroundingMetadata;
     index?: number;
     safetyRatings?: Array<{
       category: string;

@@ -15,6 +15,7 @@ export interface ResponseFormat {
 }
 
 import { ContentPart } from "../chat/Content.js";
+import type { Citation, WebSearchOptions, WebSource } from "../chat/WebSearch.js";
 
 export interface ThinkingConfig {
   /**
@@ -81,6 +82,8 @@ export interface ChatRequest {
   signal?: AbortSignal;
   /** Set only for providers that support prompt caching */
   promptCache?: boolean;
+  /** Set only for providers that support web search; `{}` turns it on with defaults */
+  webSearch?: WebSearchOptions;
   [key: string]: unknown;
 }
 
@@ -94,6 +97,10 @@ export interface ChatChunk {
   usage?: Usage;
   finish_reason?: string | null;
   metadata?: Record<string, unknown>;
+  /** What supports the answer, once its text has been sent */
+  citations?: Citation[];
+  /** The pages web searches returned */
+  webSources?: WebSource[];
 }
 
 export interface Usage {
@@ -107,6 +114,8 @@ export interface Usage {
   cached_tokens?: number;
   /** Input tokens written to a prompt cache */
   cache_creation_tokens?: number;
+  /** Web searches the provider ran. Their fee is not in `cost` unless the provider reports it. */
+  web_search_requests?: number;
   cost?: number;
   input_cost?: number;
   output_cost?: number;
@@ -129,6 +138,8 @@ export interface ChatResponse {
   finish_reason?: string | null;
   metadata?: Record<string, unknown>;
   attachments?: Attachment[];
+  citations?: Citation[];
+  webSources?: WebSource[];
 }
 
 export interface ProviderCapabilities {
@@ -145,6 +156,7 @@ export interface ProviderCapabilities {
   supportsTemperature?(modelId: string): boolean;
   supportsPromptCaching?(modelId: string): boolean;
   supportsToolChoice?(modelId: string): boolean;
+  supportsWebSearch?(modelId: string): boolean;
   supportsVideoGeneration?(modelId: string): boolean;
   supportsMusicGeneration?(modelId: string): boolean;
   supportsSpeech?(modelId: string): boolean;

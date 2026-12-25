@@ -82,6 +82,7 @@ export class BedrockProvider extends BaseProvider implements Provider {
     supportsPromptCaching: (model: string) => Capabilities.supportsPromptCaching(model),
     supportsDeveloperRole: (_model: string) => true,
     supportsTemperature: (model: string) => Capabilities.supportsTemperature(model),
+    supportsWebSearch: (model: string) => Capabilities.supportsWebSearch(model),
     getContextWindow: (model: string) => Capabilities.getContextWindow(model)
   };
 

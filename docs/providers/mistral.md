@@ -61,6 +61,7 @@ const chat = llm.chat("mistral-large-latest").withParams({
   - `pixtral-large-latest`: Vision-capable multimodal model.
   - `mistral-embed`: Text embedding model for semantic search.
 - **Tools**: Supported on all chat models.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Conversations API, with nothing stored. See [Web Search](../core-features/web-search.md).
 - **Vision**: Supported via `pixtral-large-latest` model.
 - **Streaming**: Full streaming support for all chat models.
 - **Structured Output**: Supported via JSON schema definitions.

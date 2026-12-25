@@ -48,6 +48,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 
 - **Tools**: `chat.withTool(tool)`; NodeLLM runs the tool loop automatically.
 - **Structured output**: `chat.withSchema(zodSchema)` returns validated, typed data.
+- **Web search**: `chat.withWebSearch()` uses the provider's own search; answers carry `citations` and `webSources`.
 - **Agents**: `class MyAgent extends Agent { static model = "gpt-5"; static instructions = "..."; }`, then `new MyAgent({ llm }).ask(...)`.
 - **Judgments**: `NodeLLM.judge(input, { questions: { urgent: probability("...") } })` returns typed probability, choice and score answers.
 - **Middlewares**: `PIIMaskMiddleware`, `CostGuardMiddleware`, `UsageLoggerMiddleware`, `SchemaSelfCorrection`, or your own. All are opt-in.
@@ -62,6 +63,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 - Configuration: https://nodellm.dev/getting-started/configuration
 - Chat: https://nodellm.dev/core-features/chat
 - Tools: https://nodellm.dev/core-features/tools
+- Web search: https://nodellm.dev/core-features/web-search
 - Structured output: https://nodellm.dev/core-features/structured_output.html
 - Agents: https://nodellm.dev/core-features/agents
 - Judgments: https://nodellm.dev/core-features/judgments.html
@@ -3050,6 +3052,153 @@ You will see logs like:
 <!-- END FILE: core-features/tools.md -->
 ----------------------------------------
 
+<!-- FILE: core-features/web-search.md -->
+
+# 📄 core-features/web-search.md
+
+# Web Search <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.29.0+</span>
+
+Let the model search the web with the provider's own search, and get citations and sources back in one shape.
+
+---
+
+## Basic Usage
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({ provider: "anthropic" });
+
+const answer = await llm
+  .chat("claude-sonnet-5")
+  .withWebSearch()
+  .ask("What changed in the latest Node.js release?");
+
+console.log(answer.content);
+
+for (const { title, url } of answer.webSources ?? []) {
+  console.log(title, url);
+}
+```
+
+The provider runs the searches; there is no tool to write and no search key to set up. The model decides whether to search, so an answer may have no sources.
+
+`withWebSearch()` applies to every later question on the chat. `withWebSearch(false)` turns it off. It can also be set as `webSearch: {}` in the chat's options, or as `static webSearch = {}` on an [agent](agents.md).
+
+---
+
+## Citations
+
+`answer.citations` links parts of the answer to the pages that support them:
+
+```ts
+for (const citation of answer.citations ?? []) {
+  citation.url;        // "https://nodejs.org/en/blog/..."
+  citation.title;      // "Node.js blog"
+  citation.text;       // the part of the answer it supports
+  citation.startIndex; // where that part starts in answer.content
+  citation.endIndex;   // where it ends
+  citation.citedText;  // the passage quoted from the page
+}
+```
+
+Positions are JavaScript string indexes, so `answer.content.slice(startIndex, endIndex)` is the cited text on every provider. A provider may leave any field out; only Anthropic and OpenRouter quote the page.
+
+`answer.webSources` lists each page once. Anthropic, OpenAI, Azure, Gemini and Mistral list the pages they found, cited or not. The others list only the pages the answer cites.
+
+> Providers ask you to show citations as visible, clickable links. Google also asks you to show its search suggestions, an HTML snippet in `answer.metadata.searchSuggestions`.
+
+---
+
+## Streaming
+
+Citations arrive in chunks beside the text:
+
+```ts
+for await (const chunk of chat.stream("What is new in Node.js?")) {
+  process.stdout.write(chunk.content ?? "");
+  for (const { url } of chunk.citations ?? []) console.log("\nCited:", url);
+}
+```
+
+A citation's positions count from the start of the reply, not of the chunk. A page can appear in the `webSources` of more than one chunk.
+
+---
+
+## Options
+
+```ts
+chat.withWebSearch({
+  allowedDomains: ["nodejs.org", "github.com"],
+  maxUses: 3,
+  userLocation: { country: "IN", timezone: "Asia/Kolkata" }
+});
+```
+
+| Option | Use |
+| :----- | :-- |
+| `allowedDomains` | Search only these sites |
+| `blockedDomains` | Never use these sites |
+| `maxUses` | The most searches one request may run |
+| `userLocation` | `city`, `region`, `country` and `timezone`, for local results |
+| `providerOptions` | Fields for the provider's own search tool, sent as they are |
+
+A site filter the provider can't apply throws `ConfigurationError`, because unfiltered results would look filtered. An unsupported `maxUses` or `userLocation` is left out, with a warning in the log.
+
+---
+
+## Providers
+
+| Provider | Models | Site filters | `maxUses` | `userLocation` |
+| :------- | :----- | :----------: | :-------: | :------------: |
+| [Anthropic](../providers/anthropic.md) | Claude 3.5 and later | ✅ | ✅ | ✅ |
+| [OpenAI](../providers/openai.md) | GPT-4o, GPT-4.1, GPT-5 and later, o3, o4 | ✅ | ✅ | ✅ |
+| [Azure](../providers/azure.md) | The same OpenAI models, by deployment | ✅ | ✅ | ✅ |
+| [xAI](../providers/xai.md) | Grok 4 and later | ✅ | ❌ | ✅ |
+| [OpenRouter](../providers/openrouter.md) | Every chat model | ✅ | ✅ | ✅ |
+| [Gemini](../providers/gemini.md) | Gemini 2.0 Flash, 2.5 and later | ❌ | ❌ | ❌ |
+| [Mistral](../providers/mistral.md) | Models that take tools | ❌ | ❌ | ❌ |
+| [DeepSeek](../providers/deepseek.md) | `deepseek-v4-pro` | ✅ | ✅ | ✅ |
+| [DeepSeek](../providers/deepseek.md) | `deepseek-flash` | ❌ | ❌ | ❌ |
+| [Bedrock](../providers/bedrock.md) | Amazon Nova 2 | ❌ | ❌ | ❌ |
+
+Ollama and other models throw `UnsupportedFeatureError` before any request is sent. For a model NodeLLM doesn't know yet, set `assumeModelExists: true`.
+
+With a [fallback](chat.md), a fallback model that can't search answers without searching.
+
+---
+
+## Web Search and Tools
+
+Web search works beside your own tools, and the model may use both in one answer. Gemini combines them from Gemini 3 on; older Gemini models throw `ConfigurationError`.
+
+NodeLLM sends Anthropic's and Gemini's search results back with the tool calls that followed them, as both ask. A conversation loaded from storage keeps its text and tool calls, not the raw search results.
+
+---
+
+## Usage and Cost
+
+`answer.usage.web_search_requests` counts the searches, where the provider reports them. Providers charge for searches on top of tokens. `usage.cost` covers tokens only, except on providers that report their own cost.
+
+---
+
+## Saving and Testing
+
+`@node-llm/orm` 0.14.0 chats have `withWebSearch()` too. Citations and sources are saved in the message's `contentRaw`, so no migration is needed.
+
+`@node-llm/testing` 0.9.0 mocks them:
+
+```ts
+mocker.chat(/node/i).respond({
+  content: "Node 26 is out.",
+  citations: [{ url: "https://nodejs.org/en", text: "Node 26", startIndex: 0, endIndex: 7 }],
+  webSources: [{ url: "https://nodejs.org/en" }]
+});
+```
+
+<!-- END FILE: core-features/web-search.md -->
+----------------------------------------
+
 <!-- FILE: core-features/agents.md -->
 
 # 📄 core-features/agents.md
@@ -3137,6 +3286,7 @@ const reply = await agent.ask("What is TypeScript?");
 | `headers` | `Record<string, string>` | Custom headers for requests |
 | `maxTokens` | `number` | Maximum tokens in the response |
 | `promptCache` | `boolean` | Cache the repeated start of each request (see [Prompt Caching](chat.html#prompt-caching)) |
+| `webSearch` | `WebSearchOptions` | Let the model search the web (see [Web Search](web-search.md)) |
 | `maxToolCalls` | `number` | Maximum rounds of tool calls per ask; more throws `ToolCallLimitError` |
 | `maxCost` | `number` | The most an ask may spend in US dollars; more throws `CostLimitError` |
 | `endWith` | `string \| { tool, reminder }` | A tool the model must call before its turn ends (see [Ending With a Tool](tools.html#ending-with-a-tool)) |
@@ -10380,6 +10530,7 @@ const chat = llm.chat("gpt-5").withParams({
 - **Models**: `gpt-5`, `gpt-5-mini`, `o3`, `o4-mini`, etc.
 - **Vision**: Specific models like `gpt-5` support image analysis.
 - **Tools**: Fully supported, including parallel tool execution.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Responses API. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Automatic tracking of reasoning tokens and costs for `o1` and `o3` models.
 - **Smart Developer Role**: Modern instructions are automatically mapped to the `developer` role for compatible models when using the official API.
 - **Strict Structured Output**: Supports OpenAI's "Strict Mode" for 100% schema adherence.
@@ -10419,7 +10570,7 @@ class MyTool extends Tool {
 
 ## Tools on GPT-5.6
 
-OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Streaming such a request returns the answer as one chunk.
+OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Since v1.29.0, streaming such a request streams its text; before, the answer came as one chunk.
 
 ## Predicted Outputs
 
@@ -10515,6 +10666,7 @@ const chat = llm.chat("gemini-pro-latest").withParams({
 - **Models**: `gemini-pro-latest`, `gemini-flash-latest`, `gemini-flash-lite-latest`.
 - **Multimodal**: Supports images, audio, and video files directly.
 - **Tools**: Supported.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Google Search. Google asks you to show the search suggestions in `answer.metadata.searchSuggestions`. See [Web Search](../core-features/web-search.md).
 - **System Instructions**: Supported.
 - **Structured Output**: Native JSON schema support.
 - **Embeddings**: Vector generation via `text-embedding-004`.
@@ -10702,6 +10854,7 @@ const chat = llm.chat("claude-sonnet-5").withParams({
 - **Vision**: Analyzes images.
 - **PDF Support**: Can read and analyze PDF documents natively.
 - **Tools**: Fully supported.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Claude's web search tool. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Support for Extended Thinking and token-based thinking budgets on supported Claude models.
 
 ---
@@ -10783,6 +10936,7 @@ const chat = llm.chat("deepseek-chat").withParams({
   - `deepseek-chat`: Optimized for speed and proficiency in broad tasks (DeepSeek-V3).
   - `deepseek-reasoner`: Optimized for complex reasoning and problem solving (DeepSeek-R1).
 - **Tools**: Supported on `deepseek-chat`.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on `deepseek-v4-pro` and `deepseek-flash`. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Access inner thought process text from `deepseek-reasoner`.
 - **Streaming**: Full streaming support for all models.
 - **Structured Output**: Supported via automated prompt engineering and `json_object` mode transitions.
@@ -10964,6 +11118,7 @@ const llm = createLLM({
 - **Unified API**: Switch between models from OpenAI, Anthropic, Google, and Meta using a single configuration.
 - **Vision**: Supported for multimodal models.
 - **Tools**: Supported for models with function calling capabilities.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with OpenRouter's search tool, on every model. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Access chain-of-thought for reasoning-capable models (e.g., DeepSeek R1).
 - **Streaming**: Native streaming support with the advanced `Stream` utility.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.
@@ -11120,6 +11275,7 @@ const llm = createLLM({
 - **Video Generation**: **Luma Ray2**, written to your S3 bucket.
 - **Prompt Caching**: Save up to 90% on costs with Claude and Nova models.
 - **Multimodal**: Send images to Claude and Nova models easily.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on Amazon Nova 2, with Nova Web Grounding. It needs the `bedrock:InvokeTool` permission and a US region. See [Web Search](../core-features/web-search.md).
 - **Extended Thinking (Reasoning)**: Native support for Claude 3.7 and DeepSeek R1 thinking budgets.
 - **Guardrail Visibility**: Access raw Guardrail trace assessments via response metadata.
 
@@ -11452,6 +11608,15 @@ await speech.save("morning.mp3");
 
 xAI has one speech model, so none is sent; `usage.model` says `grok-voice-tts-1.0`. The language is detected unless you pass `language`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
+### 🔎 Web Search <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.29.0+</span>
+
+```ts
+const answer = await llm.chat("grok-4.7").withWebSearch().ask("What is new in Node.js?");
+console.log(answer.webSources);
+```
+
+Works on Grok 4 and later, through xAI's Responses API. See [Web Search](../core-features/web-search.md).
+
 ### 🛠️ Tool Calling
 
 ```ts
@@ -11480,6 +11645,7 @@ const response = await chat.withTool(WeatherTool).ask("What's the weather in Lon
 | Streaming             | ✅        |
 | Tool Calling          | ✅        |
 | Structured Output     | ✅        |
+| Web Search            | ✅        |
 | Vision                | ✅        |
 | Image Generation      | ✅        |
 | Video Generation      | ✅        |
@@ -11549,6 +11715,7 @@ const chat = llm.chat("mistral-large-latest").withParams({
   - `pixtral-large-latest`: Vision-capable multimodal model.
   - `mistral-embed`: Text embedding model for semantic search.
 - **Tools**: Supported on all chat models.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Conversations API, with nothing stored. See [Web Search](../core-features/web-search.md).
 - **Vision**: Supported via `pixtral-large-latest` model.
 - **Streaming**: Full streaming support for all chat models.
 - **Structured Output**: Supported via JSON schema definitions.
@@ -11803,6 +11970,7 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Models**: every model a resource deploys, OpenAI's (GPT, o-series) and others' (Llama, DeepSeek, Mistral, Grok, Phi, Kimi).
 - **Chat and streaming**: on every chat model.
 - **Tools**: on models that call tools. GPT-5.6 and GPT-6 take function tools only through the Responses API; as on [OpenAI](openai.md), NodeLLM sends those requests, and only those, to the resource's `/openai/v1/responses`, naming your deployment.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on OpenAI deployments, through the resource's `/openai/v1/responses`. Name the model behind each deployment in `deployments` so NodeLLM can tell whether it searches. See [Web Search](../core-features/web-search.md).
 - **Structured output**: JSON schema and JSON mode, where the model supports them.
 - **Vision**: images on vision models such as `gpt-4.1` and `gpt-5`.
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.

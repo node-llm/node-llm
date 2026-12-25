@@ -37,3 +37,38 @@ export function appendSseChunk(
   }
   return next;
 }
+
+/**
+ * Reads a server-sent event stream: each event's data, with its name when it has one. Reading
+ * stops at a `[DONE]` event or the end of the stream.
+ */
+export async function* readSse(
+  body: ReadableStream<Uint8Array>
+): AsyncGenerator<{ event?: string; data: string }> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (value) buffer = appendSseChunk(buffer, decoder.decode(value, { stream: true }));
+    // The last event may end with the stream, not a blank line.
+    if (done) buffer = normalizeSseBuffer(buffer + "\n") + "\n\n";
+
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const text of events) {
+      let event: string | undefined;
+      const data: string[] = [];
+      for (const line of text.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+      }
+      if (data.length === 0) continue;
+      const joined = data.join("\n").trim();
+      if (joined === "[DONE]") return;
+      yield { event, data: joined };
+    }
+    if (done) return;
+  }
+}

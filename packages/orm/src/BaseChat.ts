@@ -11,6 +11,15 @@ export interface ChatRecord {
   updatedAt: Date;
 }
 
+/** Core's `WebSearchOptions`, repeated so that older versions of core still type-check. */
+export interface WebSearchSettings {
+  allowedDomains?: string[];
+  blockedDomains?: string[];
+  maxUses?: number;
+  userLocation?: { city?: string; region?: string; country?: string; timezone?: string };
+  providerOptions?: Record<string, unknown>;
+}
+
 export interface ChatOptions {
   model?: string;
   provider?: string;
@@ -25,6 +34,8 @@ export interface ChatOptions {
     effort?: "low" | "medium" | "high" | "none";
     budget?: number;
   };
+  /** The provider's own web search; needs @node-llm/core 1.29.0 */
+  webSearch?: WebSearchSettings;
   temperature?: number;
   maxTokens?: number;
   headers?: Record<string, string>;
@@ -83,6 +94,7 @@ export abstract class BaseChat<
     this.localOptions.model = options.model || record.model;
     this.localOptions.provider = options.provider || record.provider;
     this.localOptions.thinking = options.thinking;
+    this.localOptions.webSearch = options.webSearch;
     this.localOptions.temperature = options.temperature;
     this.localOptions.maxTokens = options.maxTokens;
     this.localOptions.headers = options.headers;
@@ -168,6 +180,15 @@ export abstract class BaseChat<
 
   withEffort(effort: "low" | "medium" | "high" | "none"): this {
     return this.withThinking({ effort });
+  }
+
+  /**
+   * Lets the model search the web with the provider's own search. Answers carry `citations` and
+   * `webSources`, which are saved with the message. `false` turns it off.
+   */
+  withWebSearch(options: WebSearchSettings | boolean = true): this {
+    this.localOptions.webSearch = options === true ? {} : options || undefined;
+    return this;
   }
 
   /**

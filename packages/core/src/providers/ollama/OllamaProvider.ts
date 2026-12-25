@@ -38,6 +38,7 @@ export class OllamaProvider extends OpenAIProvider {
       supportsDeveloperRole: (_modelId: string) => false,
       supportsPrediction: (_modelId: string) => false,
       supportsTemperature: (_modelId: string) => true,
+      supportsWebSearch: (_modelId: string) => false,
       getContextWindow: (modelId: string) => OllamaCapabilities.getContextWindow(modelId)
     };
   }

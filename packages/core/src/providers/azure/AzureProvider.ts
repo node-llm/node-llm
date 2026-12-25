@@ -88,6 +88,7 @@ export class AzureProvider extends OpenAIProvider {
     supportsPrediction: (_model: string) => false,
     supportsTemperature: (model: string) =>
       AzureCapabilities.supportsTemperature(this.registryModel(model)),
+    supportsWebSearch: (model: string) => Capabilities.supportsWebSearch(this.registryModel(model)),
     getContextWindow: (model: string) =>
       AzureCapabilities.getContextWindow(this.registryModel(model))
   };
@@ -148,8 +149,9 @@ export class AzureProvider extends OpenAIProvider {
   // Unlike OpenAI's own API, the address says nothing about the model, so only the model decides.
   protected override usesResponsesApi(request: ChatRequest): boolean {
     return (
-      !!request.tools?.length &&
-      Capabilities.needsResponsesForTools(this.registryModel(request.model))
+      !!request.webSearch ||
+      (!!request.tools?.length &&
+        Capabilities.needsResponsesForTools(this.registryModel(request.model)))
     );
   }
 

@@ -2,6 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLLM, type LLMConfig } from "../../../src/llm.js";
 import { RateLimitError } from "../../../src/errors/index.js";
 
+// Keeps the base-URL check from looking names up on the network.
+vi.mock("dns/promises", () => ({
+  lookup: vi.fn(async () => [{ address: "93.184.215.14", family: 4 }])
+}));
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,

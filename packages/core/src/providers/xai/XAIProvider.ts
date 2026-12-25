@@ -13,6 +13,8 @@ import {
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_XAI_BASE_URL } from "../../constants.js";
+import { OpenAIResponses, ResponsesTarget, searchDialect } from "../openai/Responses.js";
+import { handleXAIError } from "./Errors.js";
 import { XAIChat } from "./Chat.js";
 import { XAIModels } from "./Models.js";
 import { XAIStreaming } from "./Streaming.js";
@@ -33,7 +35,10 @@ export interface XAIProviderOptions {
   retry?: MediaRetryOptions;
 }
 
-export class XAIProvider extends BaseProvider implements Provider {
+/** xAI chats leave the thinking settings out, with or without a search. */
+const withoutThinking = (request: ChatRequest) => ({ ...request, thinking: undefined });
+
+export class XAIProvider extends BaseProvider implements Provider, ResponsesTarget {
   private readonly baseUrl: string;
   private readonly chatHandler: XAIChat;
   private readonly streamingHandler: XAIStreaming;
@@ -41,7 +46,11 @@ export class XAIProvider extends BaseProvider implements Provider {
   private readonly imageHandler: XAIImage;
   private readonly videoHandler: XAIVideo;
   private readonly speechHandler: XAISpeech;
+  private readonly responsesHandler: OpenAIResponses;
   private readonly limit?: ConcurrencyLimit;
+
+  /** Web search runs on xAI's Responses API, not Chat Completions. */
+  public readonly responsesDialect = searchDialect("xAI", handleXAIError, "excluded_domains");
 
   public readonly singleCallImages = true;
   public readonly singleCallSpeech = true;
@@ -59,6 +68,7 @@ export class XAIProvider extends BaseProvider implements Provider {
     supportsReasoning: (model: string) => Capabilities.supportsReasoning(model),
     supportsDeveloperRole: (_model: string) => false,
     supportsTemperature: (model: string) => Capabilities.supportsTemperature(model),
+    supportsWebSearch: (model: string) => /^grok-([4-9]|\d\d)/.test(model),
     getContextWindow: (model: string) => Capabilities.getContextWindow(model)
   };
 
@@ -71,6 +81,7 @@ export class XAIProvider extends BaseProvider implements Provider {
     this.imageHandler = new XAIImage(this.baseUrl, options.apiKey);
     this.videoHandler = new XAIVideo(this.baseUrl, options.apiKey, options.retry);
     this.speechHandler = new XAISpeech(this.baseUrl, options.apiKey);
+    this.responsesHandler = new OpenAIResponses(this);
     this.limit = sharedLimit(mediaAccount("xai"), options.maxConcurrency);
   }
 
@@ -80,6 +91,18 @@ export class XAIProvider extends BaseProvider implements Provider {
 
   public apiBase(): string {
     return this.baseUrl;
+  }
+
+  public responsesBase(): string {
+    return this.baseUrl;
+  }
+
+  public responsesModel(model: string): string {
+    return model;
+  }
+
+  public registryModel(model: string): string {
+    return model;
   }
 
   public headers(): Record<string, string> {
@@ -101,11 +124,14 @@ export class XAIProvider extends BaseProvider implements Provider {
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
+    if (request.webSearch) return this.responsesHandler.execute(withoutThinking(request));
     return this.chatHandler.execute(request);
   }
 
   async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
-    yield* this.streamingHandler.execute(request);
+    yield* request.webSearch
+      ? this.responsesHandler.stream(withoutThinking(request))
+      : this.streamingHandler.execute(request);
   }
 
   async listModels(): Promise<ModelInfo[]> {

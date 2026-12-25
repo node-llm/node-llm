@@ -331,6 +331,10 @@ export class Chat extends BaseChat {
             metadata.thinking.text = (metadata.thinking.text || "") + chunk.thinking.text;
           }
         }
+        for (const key of ["citations", "webSources"]) {
+          const found = (chunk as any)[key];
+          if (found) metadata[key] = [...(metadata[key] || []), ...found];
+        }
       }
 
       return (await this.store.updateMessage(assistantMessage.id, {

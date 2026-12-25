@@ -2,6 +2,7 @@ import type { RouteModel } from "./ModelRoute.js";
 import type { SubagentResponse } from "./AskFrame.js";
 import type { ContextBudget } from "./ContextBudget.js";
 import type { EndWith } from "./EndWith.js";
+import type { WebSearchOptions } from "./WebSearch.js";
 import type { StallGuard } from "./StallGuard.js";
 import type { AroundToolCall } from "./ToolCallOutcome.js";
 import type { FileSecurity } from "../utils/FileSecurity.js";
@@ -107,6 +108,8 @@ export interface ChatOptions {
    * `usageByModel` on what ask() returns.
    */
   routeModel?: RouteModel;
+  /** Let the model search the web with the provider's own search. See `Chat.withWebSearch`. */
+  webSearch?: WebSearchOptions;
   toolChoice?: ToolChoice;
   toolCalls?: "one" | "many" | number;
   onConfirmToolCall?: (toolCall: ToolCall) => Promise<boolean> | boolean;

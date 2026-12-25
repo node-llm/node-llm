@@ -27,6 +27,7 @@ import { logger } from "../utils/logger.js";
 import { CostLimitError, EndToolNotCalledError, ToolCallLimitError } from "../errors/index.js";
 import { calledTool, endWithTool } from "./EndWith.js";
 import { stallWatch } from "./StallGuard.js";
+import { Citation, uniqueSources, validateWebSearch, WebSource } from "./WebSearch.js";
 import { ResponseFormat } from "../providers/Provider.js";
 import { ModelRegistry } from "../models/ModelRegistry.js";
 import { Middleware, MiddlewareContext, ToolErrorDirective } from "../types/Middleware.js";
@@ -210,6 +211,8 @@ export class ChatStream {
         ChatValidator.validateTools(provider, model, true, options);
       }
 
+      validateWebSearch(provider, model, options);
+
       messages.push({ role: "user", content: messageContent });
       const askStart = messages.length;
       const endWith = endWithTool(options.endWith);
@@ -280,6 +283,10 @@ export class ChatStream {
             if (u.cached_tokens) {
               totalUsage.cached_tokens = (totalUsage.cached_tokens ?? 0) + u.cached_tokens;
             }
+            if (u.web_search_requests) {
+              totalUsage.web_search_requests =
+                (totalUsage.web_search_requests ?? 0) + u.web_search_requests;
+            }
             if (u.cost !== undefined) {
               totalUsage.cost = (totalUsage.cost ?? 0) + u.cost;
             }
@@ -296,6 +303,9 @@ export class ChatStream {
           let toolCalls: ToolCall[] | undefined;
           let finishReason: string | null | undefined;
           let currentTurnUsage: Usage | undefined;
+          const citations: Citation[] = [];
+          const webSources: WebSource[] = [];
+          let metadata: Record<string, unknown> | undefined;
 
           context.messages = [...systemMessages, ...messages];
           let requestMessages = applyRequestBudget(
@@ -325,6 +335,7 @@ export class ChatStream {
             thinking: options.thinking,
             prediction: options.prediction,
             promptCache: requestPromptCache(provider, turnModel, options.promptCache),
+            ...(options.webSearch && { webSearch: options.webSearch }),
             signal: abortController.signal,
             ...options.params
           };
@@ -372,6 +383,14 @@ export class ChatStream {
               yield chunk;
             }
 
+            if (chunk.metadata) metadata = { ...metadata, ...chunk.metadata };
+
+            if (chunk.citations || chunk.webSources) {
+              citations.push(...(chunk.citations ?? []));
+              webSources.push(...(chunk.webSources ?? []));
+              if (!chunk.content && !chunk.thinking) yield chunk;
+            }
+
             if (chunk.tool_calls) {
               toolCalls = chunk.tool_calls;
             }
@@ -395,8 +414,11 @@ export class ChatStream {
             fullReasoning || undefined,
             toolCalls,
             finishReason,
-            options.schema
+            options.schema,
+            metadata
           );
+          if (citations.length) assistantResponse.citations = citations;
+          assistantResponse.webSources = uniqueSources(webSources);
 
           assistantResponse = await runChainHandlers(afterResponseHandlers, assistantResponse);
 
