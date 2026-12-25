@@ -10,13 +10,34 @@ import { withMediaCost } from "../../media/MediaCost.js";
 /** DALL-E quality names, for callers whose code was written for the old default model */
 const GPT_IMAGE_QUALITY: Record<string, string> = { standard: "medium", hd: "high" };
 
+/** A service with OpenAI's image API at another address, such as Azure */
+export interface ImageTarget {
+  url(path: "/images/generations" | "/images/edits", model: string): string;
+  headers(): Record<string, string>;
+  /** The model a name such as a deployment's stands for */
+  registryModel(model: string): string;
+}
+
 export class OpenAIImage {
   constructor(
     private readonly baseUrl: string,
     private readonly apiKey: string,
     /** The provider named in usage; OpenAI-compatible providers share this handler */
-    private readonly provider: () => string = () => "openai"
+    private readonly provider: () => string = () => "openai",
+    private readonly target?: ImageTarget
   ) {}
+
+  private url(path: "/images/generations" | "/images/edits" | "/images/variations", model: string) {
+    if (this.target && path !== "/images/variations") return this.target.url(path, model);
+    return buildUrl(this.baseUrl, path);
+  }
+
+  private headers(): Record<string, string> {
+    if (!this.target) return { Authorization: `Bearer ${this.apiKey}` };
+    // Each request sets its own content type: JSON, or multipart with its boundary.
+    const { "Content-Type": _type, ...headers } = this.target.headers();
+    return headers;
+  }
 
   async execute(request: ImageRequest): Promise<ImageResponse> {
     const isEdit = !!(request.images && request.images.length > 0);
@@ -34,7 +55,7 @@ export class OpenAIImage {
       n: request.n || 1
     };
 
-    const url = buildUrl(this.baseUrl, "/images/generations");
+    const url = this.url("/images/generations", model);
     logger.logRequest("OpenAI", "POST", url, body);
 
     const response = await fetchWithTimeout(
@@ -42,7 +63,7 @@ export class OpenAIImage {
       {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${this.apiKey}`,
+          ...this.headers(),
           "Content-Type": "application/json"
         },
         body: JSON.stringify(body)
@@ -74,7 +95,10 @@ export class OpenAIImage {
 
   /** GPT Image models choose their own quality unless told; the others keep "standard" */
   private quality(model: string, quality?: string): string | undefined {
-    if (!isGptImageModel(model)) return quality || "standard";
+    const known = this.target ? this.target.registryModel(model) : model;
+    // A deployment's name may not say its model. Only DALL-E takes "standard".
+    const gptImage = isGptImageModel(known) || (!!this.target && !known.includes("dall-e"));
+    if (!gptImage) return quality || "standard";
     return quality ? (GPT_IMAGE_QUALITY[quality] ?? quality) : undefined;
   }
 
@@ -106,7 +130,7 @@ export class OpenAIImage {
     }
 
     const endpoint = request.prompt ? "/images/edits" : "/images/variations";
-    const url = buildUrl(this.baseUrl, endpoint);
+    const url = this.url(endpoint, model);
 
     logger.logRequest("OpenAI", "POST", url, { model, prompt: request.prompt });
 
@@ -114,9 +138,7 @@ export class OpenAIImage {
       url,
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${this.apiKey}`
-        },
+        headers: this.headers(),
         body: formData
       },
       request.requestTimeout
@@ -148,12 +170,13 @@ export class OpenAIImage {
     model: string,
     json: { data?: unknown[]; usage?: { input_tokens?: number; output_tokens?: number } }
   ): MediaUsage {
-    return withMediaCost({
+    const priced = withMediaCost({
       provider: this.provider().toLowerCase(),
-      model,
+      model: this.target ? this.target.registryModel(model) : model,
       images: json.data?.length,
       input_tokens: json.usage?.input_tokens,
       output_tokens: json.usage?.output_tokens
     });
+    return { ...priced, model };
   }
 }

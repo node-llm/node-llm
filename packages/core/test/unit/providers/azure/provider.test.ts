@@ -275,8 +275,8 @@ describe("Azure AI Foundry", () => {
     });
 
     it("leave out what this provider doesn't support yet", async () => {
-      expect(provider.capabilities.supportsImageGeneration("gpt-image-1")).toBe(false);
-      await expect(provider.paint({ prompt: "A cat", model: "gpt-image-1" })).rejects.toThrow(
+      expect(provider.capabilities.supportsSpeech("gpt-4o-mini-tts")).toBe(false);
+      await expect(provider.speak({ input: "Hi", model: "gpt-4o-mini-tts" })).rejects.toThrow(
         UnsupportedFeatureError
       );
     });

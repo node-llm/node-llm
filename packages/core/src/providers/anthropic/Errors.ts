@@ -12,7 +12,11 @@ import {
 } from "../../errors/index.js";
 import { isBillingProblem } from "../../errors/billing.js";
 
-export async function handleAnthropicError(response: Response, modelId: string): Promise<never> {
+export async function handleAnthropicError(
+  response: Response,
+  modelId: string,
+  provider = "anthropic"
+): Promise<never> {
   const status = response.status;
   let body: any;
   let message = `Anthropic error (${status})`;
@@ -31,8 +35,6 @@ export async function handleAnthropicError(response: Response, modelId: string):
     body = await response.text().catch(() => "Unknown error");
     message = `Anthropic error (${status}): ${body}`;
   }
-
-  const provider = "anthropic";
 
   if (isBillingProblem(status, message)) {
     throw new InsufficientQuotaError(message, body, provider, modelId);

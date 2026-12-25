@@ -357,7 +357,7 @@ export function buildMessageRequest(
 }
 
 /** Whether the request sends a PDF, which needs the PDF beta header. */
-export function hasPdf(body: AnthropicMessageRequest): boolean {
+export function hasPdf(body: Pick<AnthropicMessageRequest, "messages">): boolean {
   return body.messages.some(
     (msg) => Array.isArray(msg.content) && msg.content.some((block) => block.type === "document")
   );

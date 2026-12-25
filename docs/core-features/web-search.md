@@ -116,6 +116,8 @@ A site filter the provider can't apply throws `ConfigurationError`, because unfi
 | [xAI](../providers/xai.md) | Grok 4 and later | ✅ | ❌ | ✅ |
 | [OpenRouter](../providers/openrouter.md) | Every chat model | ✅ | ✅ | ✅ |
 | [Gemini](../providers/gemini.md) | Gemini 2.0 Flash, 2.5 and later | ❌ | ❌ | ❌ |
+| [Google Vertex AI](../providers/vertex.md) (v1.30.0+) | Gemini | `blockedDomains` only | ❌ | ❌ |
+| [Google Vertex AI](../providers/vertex.md) (v1.30.0+) | Claude | ✅ | ✅ | ✅ |
 | [Mistral](../providers/mistral.md) | Models that take tools | ❌ | ❌ | ❌ |
 | [DeepSeek](../providers/deepseek.md) | `deepseek-v4-pro` | ✅ | ✅ | ✅ |
 | [DeepSeek](../providers/deepseek.md) | `deepseek-flash` | ❌ | ❌ | ❌ |

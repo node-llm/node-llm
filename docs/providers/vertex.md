@@ -3,7 +3,7 @@ layout: default
 title: Google Vertex AI
 parent: Providers
 nav_order: 14
-description: Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni), music (Lyria) and speech (Gemini TTS) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
+description: Chat (Gemini, Claude, Mistral, Llama and more), pictures (Nano Banana, Imagen), video (Veo, Gemini Omni), music (Lyria) and speech (Gemini TTS) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
@@ -20,17 +20,19 @@ description: Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni), music (Ly
 
 ---
 
-The `vertex` provider calls Google's models through Vertex AI rather than an AI Studio key. Requests are billed to a Google Cloud project, so Google Cloud credit applies to them.
+The `vertex` provider calls Gemini, Claude and other models through Vertex AI, which Google now calls Agent Platform, rather than with each maker's own key. Requests are billed to a Google Cloud project, so Google Cloud credit applies to them.
 
-It covers three features:
+It covers five features:
 
 | Feature | Models | Method |
 | :------ | :----- | :----- |
+| Chat | `gemini-3.8-flash` (default), Claude, Mistral, Llama and other partner models | `chat()` |
 | Pictures | `gemini-nano-banana-3` (default) and other Gemini image models, `imagen-*` | `paint()` |
 | Video | `veo-3.1-lite-generate-001` (default), `veo-3.1-fast-generate-001`, `veo-3.1-generate-001`, `gemini-omni-1.2-flash` | `generateVideo()` |
 | Music | `lyria-002` (default), `lyria-3-clip-preview`, `lyria-3-pro-preview` | `generateMusic()` |
+| Speech | `gemini-3.8-flash-tts` (default) | `speak()` |
 
-The provider has no chat: `chat()` throws `UnsupportedFeatureError`. For chat, use the `gemini` provider or another one in the same app.
+Embeddings and transcription are not supported on Vertex AI yet; use the `gemini` provider or another one in the same app.
 
 ---
 
@@ -68,8 +70,8 @@ const picture = await vertex.paint("A shop mascot holding a rice packet");
 | `vertexCredentials` | `GOOGLE_APPLICATION_CREDENTIALS` | none | Service-account key: a file path or the JSON text |
 | `vertexAccessToken` | none | none | An OAuth access token, instead of a key |
 | `vertexProject` | `GOOGLE_CLOUD_PROJECT` | the key's `project_id` | Project to bill |
-| `vertexLocation` | `GOOGLE_CLOUD_LOCATION` | `global` | Location for Gemini models (Nano Banana, Omni, Lyria 3) |
-| `vertexRegion` | none | `us-central1` | Region for models served only in regions (Veo, Lyria 2, Imagen) |
+| `vertexLocation` | `GOOGLE_CLOUD_LOCATION` | `global` | Location for chat and Gemini models (Nano Banana, Omni, Lyria 3) |
+| `vertexRegion` | none | `us-central1` | Region for models served only in regions (Mistral, Veo, Lyria 2, Imagen) |
 
 `global` uses `https://aiplatform.googleapis.com`. A region such as `us-central1` uses `https://us-central1-aiplatform.googleapis.com`. A request can name its own with the `location` option.
 
@@ -91,6 +93,34 @@ const provider = new VertexProvider({
   project: "my-project"
 });
 ```
+
+---
+
+## 💬 Chat <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.30.0+</span>
+
+```ts
+const chat = vertex.chat("claude-sonnet-5");
+
+const reply = await chat.ask("Summarize this contract");
+
+for await (const chunk of chat.stream("Shorter, please")) {
+  process.stdout.write(chunk.content ?? "");
+}
+```
+
+Everything a chat does elsewhere works the same: streaming, tools, structured output, pictures, fallbacks. NodeLLM picks the format from the model's name:
+
+| Models | Name | Web search | `countTokens` | Prompt caching |
+| :----- | :--- | :--------: | :-----------: | :------------: |
+| Gemini | `gemini-3.8-flash` | ✅ | ✅ | automatic |
+| Claude | `claude-sonnet-5`, `claude-haiku-4-5@20251001` | ✅ | ✅ | ✅ |
+| Mistral | `mistral-medium-3` | ❌ | ❌ | ❌ |
+| Partner and open models (Llama, DeepSeek, Qwen, Kimi, GLM, gpt-oss) | `meta/llama-4-maverick-17b-128e-instruct-maas` | ❌ | ❌ | ❌ |
+
+- **Enable the model first.** Claude, Mistral and partner models must be enabled for the project in Model Garden. Some Claude models also need data sharing turned on.
+- **Dated Claude names** take either spelling: `claude-haiku-4-5@20251001` or Anthropic's own `claude-haiku-4-5-20251001`.
+- **Location:** requests go to `vertexLocation` (`global` by default), and Mistral's to `vertexRegion`. Choose another one for a chat with `chat.withParams({ location: "us-east5" })`; some partner models are served in one region only.
+- **Cost:** `usage.cost` uses the Gemini, Anthropic and Mistral prices in the model registry. Google charges 10% more for recent Claude models outside `global`, which is not included. Partner models have no cost until you register a price for the `vertex` provider.
 
 ---
 
@@ -191,7 +221,7 @@ The default model is `gemini-3.8-flash-tts`. Google serves it from the `global`,
 
 ## Retries, One Job at a Time, and Costs
 
-These apply to every Vertex call, and to [OpenRouter video](openrouter.md#video-generation):
+These apply to every Vertex call except chat, and to [OpenRouter video](openrouter.md#video-generation):
 
 - **Retries:** rate limits (429), server errors (5xx) and dropped connections are retried with exponential back-off: 4 tries, starting at 2 s, at most 30 s apart, longer if the provider sends `Retry-After`. Set `mediaRetry: { attempts, delayMs, maxDelayMs }` to change this. A retried start can, in rare cases, start a second job on the provider when the first one was accepted but its answer was lost.
 - **One job at a time:** Vertex quotas for video are low. `mediaConcurrency: 1` makes jobs for a project wait for each other, across every `createLLM()` in the process.
@@ -207,3 +237,5 @@ const vertex = createLLM({
 ```
 
 Errors map to NodeLLM's types: `AuthenticationError` (401, 403, or a refused key), `BadRequestError` (400), `RateLimitError` (429, after retries), `ServerError` (5xx, after retries). A job Google reports as failed or filtered throws `MediaJobError`, and one that runs past `requestTimeout` throws `MediaTimeoutError`. Both carry `jobId`.
+
+Chats use the chat retries (`maxRetries`) and fallbacks, as on every provider.
