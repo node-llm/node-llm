@@ -147,6 +147,30 @@ export class Chat extends BaseChat {
       if (recorded && recorded.stop !== undefined) this.stopReason = recorded.stop;
     });
 
+    coreChat.onCompaction?.(async (event: any) => {
+      // Tool calls are not part of the next ask's history, so only a summary of what was stored
+      // before this ask can be used again.
+      const stored = history.filter((m) => m.role !== "system" && m.role !== "developer").length;
+      if (event.covered <= stored && this.localOptions.compaction) {
+        const resume = { summary: event.summary, covered: event.covered };
+        this.localOptions.compaction = { ...this.localOptions.compaction, resume };
+      }
+      if (!this.persistenceConfig.requests) return;
+      const recorded = await this.store.createRequest({
+        chatId: this.id,
+        messageId: assistantMessageId,
+        provider: event.provider,
+        model: event.model,
+        statusCode: 200,
+        duration: event.latency || 0,
+        inputTokens: event.usage?.input_tokens || 0,
+        outputTokens: event.usage?.output_tokens || 0,
+        cachedTokens: event.usage?.cached_tokens,
+        cost: event.usage?.cost || 0
+      });
+      if (recorded && recorded.stop !== undefined) this.stopReason = recorded.stop;
+    });
+
     coreChat.afterResponse(async (finalResp: any) => {
       this.log(
         `Internal afterResponse triggered. Calling ${this.userHooks.afterResponse.length} user hooks.`

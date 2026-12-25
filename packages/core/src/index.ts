@@ -3,6 +3,8 @@ export * from "./chat/Content.js";
 export * from "./chat/Tool.js";
 export * from "./chat/ChatOptions.js";
 export type { ContextBudget } from "./chat/ContextBudget.js";
+export type { CompactionOptions, CompactionState, CompactionEvent } from "./chat/Compaction.js";
+export type { QueuedMessage, QueueOptions } from "./chat/MessageQueue.js";
 export type { Citation, WebSearchOptions, WebSource } from "./chat/WebSearch.js";
 export * from "./chat/ChatResponse.js";
 export * from "./chat/Chat.js";

@@ -20,6 +20,16 @@ export interface WebSearchSettings {
   providerOptions?: Record<string, unknown>;
 }
 
+/** Core's `CompactionOptions`, repeated so that older versions of core still type-check. */
+export interface CompactionSettings {
+  atTokens?: number;
+  keepTokens?: number;
+  model?: string;
+  instructions?: string;
+  /** A summary saved from `chat.compaction` */
+  resume?: { summary: string; covered: number };
+}
+
 export interface ChatOptions {
   model?: string;
   provider?: string;
@@ -36,6 +46,8 @@ export interface ChatOptions {
   };
   /** The provider's own web search; needs @node-llm/core 1.29.0 */
   webSearch?: WebSearchSettings;
+  /** Summarize older messages before they outgrow the model; needs @node-llm/core 1.31.0 */
+  compaction?: CompactionSettings;
   temperature?: number;
   maxTokens?: number;
   headers?: Record<string, string>;
@@ -106,6 +118,7 @@ export abstract class BaseChat<
     this.localOptions.schema = options.schema;
     this.localOptions.requestTimeout = options.requestTimeout;
     this.localOptions.params = options.params;
+    this.localOptions.compaction = options.compaction;
 
     // Initialize middlewares
     if (options.middlewares) {
@@ -189,6 +202,23 @@ export abstract class BaseChat<
   withWebSearch(options: WebSearchSettings | boolean = true): this {
     this.localOptions.webSearch = options === true ? {} : options || undefined;
     return this;
+  }
+
+  /**
+   * Summarizes older messages before the chat outgrows its model, and sends the summary in their
+   * place. The database keeps every message. `false` turns it off.
+   */
+  withCompaction(options: CompactionSettings | boolean = true): this {
+    this.localOptions.compaction = options === true ? {} : options || undefined;
+    return this;
+  }
+
+  /**
+   * The summary in use. It lives in memory: save it, such as in the chat's metadata, and pass it
+   * back as `compaction.resume` when the chat is loaded again.
+   */
+  get compaction(): { summary: string; covered: number } | undefined {
+    return this.localOptions.compaction?.resume;
   }
 
   /**

@@ -243,6 +243,20 @@ const res = await chat.withSchema(Product).ask("Generate a gadget");
 console.log(res.parsed.name); // Full type-safety
 ```
 
+### 🧵 Long Conversations
+
+Summarize older messages before a chat outgrows its model, and steer it while it works.
+
+```ts
+const chat = NodeLLM.chat().withCompaction({ atTokens: 100_000 });
+
+const working = chat.ask("Research our three competitors");
+chat.queue("Leave out Acme"); // joins after the next round of tools
+await working;
+```
+
+[Long conversations guide](https://nodellm.dev/core-features/long-conversations)
+
 ### 🔎 Web Search with Citations
 
 ```ts

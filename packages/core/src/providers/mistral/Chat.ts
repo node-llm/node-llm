@@ -2,6 +2,7 @@ import { ChatRequest, ChatResponse, Usage } from "../Provider.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
 import { handleMistralError } from "./Errors.js";
+import { answerToolResults } from "./utils.js";
 import { mapSystemMessages } from "../utils.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 
@@ -71,7 +72,7 @@ export class MistralChat {
       ...rest
     } = request;
 
-    const mappedMessages = mapSystemMessages(messages, false);
+    const mappedMessages = answerToolResults(mapSystemMessages(messages, false));
 
     // Sanitize messages - remove internal properties that Mistral API doesn't accept
     const sanitizedMessages = mappedMessages.map((msg) => {

@@ -1,3 +1,6 @@
+import type { ContentPart } from "../chat/Content.js";
+import type { CompactionEvent, CompactionOptions, CompactionState } from "../chat/Compaction.js";
+import type { QueuedMessage, QueueOptions } from "../chat/MessageQueue.js";
 import type { WebSearchOptions } from "../chat/WebSearch.js";
 import type { AroundToolCall } from "../chat/ToolCallOutcome.js";
 import type { RouteModel } from "../chat/ModelRoute.js";
@@ -96,6 +99,9 @@ export interface AgentConfig<I = Record<string, any>> {
   /** Let the model search the web; see Chat.withWebSearch */
   webSearch?: WebSearchOptions;
 
+  /** Summarize older messages before they outgrow the model; see Chat.withCompaction */
+  compaction?: CompactionOptions;
+
   /** Chooses the model for each request; see ChatOptions.routeModel */
   routeModel?: RouteModel;
 
@@ -151,6 +157,7 @@ export abstract class Agent<
   static stallGuard?: StallGuard | null;
   static promptCache?: boolean;
   static webSearch?: WebSearchOptions;
+  static compaction?: CompactionOptions;
   /** Chooses the model for each request; see ChatOptions.routeModel */
   static routeModel?: RouteModel;
   static assumeModelExists?: boolean;
@@ -335,6 +342,7 @@ export abstract class Agent<
         overrides.contextBudget !== undefined ? overrides.contextBudget : ctor.contextBudget,
       promptCache: overrides.promptCache ?? ctor.promptCache,
       webSearch: overrides.webSearch ?? ctor.webSearch,
+      compaction: overrides.compaction ?? ctor.compaction,
       routeModel: overrides.routeModel ?? ctor.routeModel,
       headers: { ...ctor.headers, ...overrides.headers },
       params: { ...ctor.params, ...overrides.params },
@@ -605,6 +613,32 @@ export abstract class Agent<
     return this;
   }
 
+  /** Adds a user message while the agent is working; see Chat.queue. */
+  queue(content: string | ContentPart[], options?: QueueOptions): QueuedMessage {
+    return this.chat.queue(content, options);
+  }
+
+  /** The messages still waiting, oldest first; see Chat.queuedMessages. */
+  get queuedMessages(): readonly QueuedMessage[] {
+    return this.chat.queuedMessages;
+  }
+
+  /** Takes the oldest waiting message out of the queue, to ask it on its own. */
+  takeQueued(): QueuedMessage | undefined {
+    return this.chat.takeQueued();
+  }
+
+  /** Called after each summary; see Chat.onCompaction. */
+  onCompaction(handler: (event: CompactionEvent) => void | Promise<void>): this {
+    this.chat.onCompaction?.(handler);
+    return this;
+  }
+
+  /** The summary in use when `compaction` is set; see Chat.compaction. */
+  get compaction(): CompactionState | undefined {
+    return this.chat.compaction;
+  }
+
   /**
    * Access the underlying Chat instance for advanced operations.
    */
@@ -665,6 +699,7 @@ export function defineAgent<
     static override contextBudget = config.contextBudget;
     static override promptCache = config.promptCache;
     static override webSearch = config.webSearch;
+    static override compaction = config.compaction;
     static override routeModel = config.routeModel;
     static override assumeModelExists = config.assumeModelExists;
     static override middlewares = config.middlewares;

@@ -2,6 +2,7 @@ import { ChatRequest, ChatChunk } from "../Provider.js";
 import { APIError } from "../../errors/index.js";
 import { logger } from "../../utils/logger.js";
 import { handleMistralError } from "./Errors.js";
+import { answerToolResults } from "./utils.js";
 import { mapSystemMessages } from "../utils.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { streamSignal } from "../../utils/abort.js";
@@ -30,7 +31,7 @@ export class MistralStreaming {
       ...rest
     } = request;
 
-    const mappedMessages = mapSystemMessages(messages, false);
+    const mappedMessages = answerToolResults(mapSystemMessages(messages, false));
 
     // Sanitize messages - remove internal properties that Mistral API doesn't accept
     const sanitizedMessages = mappedMessages.map((msg) => {

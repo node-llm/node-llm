@@ -1,3 +1,4 @@
+import type { Message } from "../chat/Message.js";
 import {
   Middleware,
   MiddlewareContext,
@@ -48,16 +49,22 @@ export class PIIMaskMiddleware implements Middleware {
   async onRequest(ctx: MiddlewareContext): Promise<void> {
     if (!ctx.messages) return;
 
-    const mask = this.options.mask || "[REDACTED]";
+    for (const message of ctx.messages) this.maskMessage(message);
+  }
 
-    for (const message of ctx.messages) {
-      if (typeof message.content === "string") {
-        message.content = this.maskText(message.content, mask);
-      } else if (Array.isArray(message.content)) {
-        for (const part of message.content) {
-          if (part.type === "text") {
-            part.text = this.maskText(part.text, mask);
-          }
+  /** Masks a message that joins while an ask is running; see Chat.queue. */
+  async onQueuedMessage(_ctx: MiddlewareContext, message: Message): Promise<void> {
+    this.maskMessage(message);
+  }
+
+  private maskMessage(message: Message): void {
+    const mask = this.options.mask || "[REDACTED]";
+    if (typeof message.content === "string") {
+      message.content = this.maskText(message.content, mask);
+    } else if (Array.isArray(message.content)) {
+      for (const part of message.content) {
+        if (part.type === "text") {
+          part.text = this.maskText(part.text, mask);
         }
       }
     }

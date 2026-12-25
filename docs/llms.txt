@@ -54,6 +54,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 - Chat: https://nodellm.dev/core-features/chat
 - Tools: https://nodellm.dev/core-features/tools
 - Web search: https://nodellm.dev/core-features/web-search
+- Long conversations (compaction, queued messages): https://nodellm.dev/core-features/long-conversations
 - Structured output: https://nodellm.dev/core-features/structured_output.html
 - Agents: https://nodellm.dev/core-features/agents
 - Judgments: https://nodellm.dev/core-features/judgments.html
