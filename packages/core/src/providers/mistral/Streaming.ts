@@ -9,7 +9,9 @@ import { streamSignal } from "../../utils/abort.js";
 export class MistralStreaming {
   constructor(
     private readonly baseUrl: string,
-    private readonly apiKey: string
+    private readonly apiKey: string,
+    /** The whole address, where a service hosting Mistral's models has another one */
+    private readonly url: string = `${baseUrl}/chat/completions`
   ) {}
 
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
@@ -73,7 +75,7 @@ export class MistralStreaming {
     >();
 
     try {
-      const url = `${this.baseUrl}/chat/completions`;
+      const url = this.url;
       logger.logRequest("Mistral", "POST", url, body);
 
       const response = await fetchWithTimeout(

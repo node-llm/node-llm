@@ -54,7 +54,7 @@ export class AnthropicStreaming {
         let blockStart = 0;
         let paused = false;
 
-        for await (const { event, data: text } of readSse(response.body)) {
+        for await (const { event: named, data: text } of readSse(response.body)) {
           let data: any;
           try {
             data = JSON.parse(text);
@@ -62,6 +62,8 @@ export class AnthropicStreaming {
             continue;
           }
 
+          // Every event also names its type in its data, should the event line be missing.
+          const event = named ?? data.type;
           if (event === "error") {
             throw new Error(`Stream error: ${data.error?.message}`);
           } else if (event === "message_start") {

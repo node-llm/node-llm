@@ -1,18 +1,16 @@
 import { ChatRequest, ChatResponse, Usage } from "../Provider.js";
 import { AnthropicContentBlock, AnthropicMessageResponse } from "./types.js";
-import { AnthropicApi, DirectAnthropicApi } from "./Api.js";
+import { AnthropicApi, CountTokensBody, DirectAnthropicApi } from "./Api.js";
 import { MAX_CONTINUATIONS, readBlocks, rememberSearch } from "./WebSearch.js";
 import { addUsage } from "../../chat/SideUsage.js";
-import { handleAnthropicError } from "./Errors.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
-import { fetchWithTimeout } from "../../utils/fetch.js";
-import { buildMessageRequest, hasPdf, toUsage } from "./Utils.js";
+import { buildMessageRequest, toUsage } from "./Utils.js";
 
 export class AnthropicChat {
   constructor(
-    private readonly baseUrl: string,
-    private readonly apiKey: string,
+    baseUrl: string,
+    apiKey: string,
     private readonly api: AnthropicApi = new DirectAnthropicApi(baseUrl, apiKey)
   ) {}
 
@@ -22,27 +20,10 @@ export class AnthropicChat {
    */
   async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
     const built = buildMessageRequest(request, false);
-    const body: Record<string, unknown> = { model: built.model, messages: built.messages };
-    for (const key of ["system", "tools", "tool_choice", "thinking"] as const) {
-      if (built[key] !== undefined) body[key] = built[key];
-    }
+    const { model, messages, system, tools, tool_choice, thinking } = built;
+    const body: CountTokensBody = { model, messages, system, tools, tool_choice, thinking };
 
-    const headers: Record<string, string> = {
-      "x-api-key": this.apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-      ...request.headers
-    };
-    if (hasPdf(built)) headers["anthropic-beta"] = "pdfs-2024-09-25";
-
-    const url = `${this.baseUrl}/messages/count_tokens`;
-    logger.logRequest("Anthropic", "POST", url, body);
-    const response = await fetchWithTimeout(
-      url,
-      { method: "POST", headers, body: JSON.stringify(body), signal: request.signal },
-      request.requestTimeout
-    );
-    if (!response.ok) await handleAnthropicError(response, request.model);
+    const response = await this.api.countTokens(body, request);
     const json = (await response.json()) as { input_tokens: number };
     logger.logResponse("Anthropic", response.status, response.statusText, json);
     return { input_tokens: json.input_tokens };

@@ -30,6 +30,10 @@ export class AzureCapabilities {
     return this.supports(modelId, "embeddings");
   }
 
+  static supportsImageGeneration(modelId: string): boolean {
+    return /image|dall-e|flux/i.test(modelId) || this.supports(modelId, "image_generation");
+  }
+
   static supportsReasoning(modelId: string): boolean {
     return !!this.findModel(modelId) && ModelRegistry.supports(modelId, "reasoning", "azure");
   }

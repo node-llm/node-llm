@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.30.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Chat on Google Vertex AI**: `provider: "vertex"` now chats, with streaming, tools, structured output and pictures. It serves Gemini, Claude, Mistral and partner models such as `meta/llama-4-maverick-17b-128e-instruct-maas`, signed in with the same service account as its media calls. Gemini and Claude also search the web and count tokens. The default model is `gemini-3.8-flash`. `chat.withParams({ location })` chooses where a chat runs.
+- **Images on Azure**: `paint()` draws and edits pictures on GPT Image and FLUX deployments. `azureDeployments` tells NodeLLM which model a deployment runs.
+
+### Changes
+
+- `vertex` chats threw `UnsupportedFeatureError` before, and so did `paint()` on Azure.
+
 ## [1.29.0] - 2026-12-25 (@node-llm/core)
 
 ### Features

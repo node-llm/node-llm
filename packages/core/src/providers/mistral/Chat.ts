@@ -50,7 +50,9 @@ interface MistralToolCall {
 export class MistralChat {
   constructor(
     private readonly baseUrl: string,
-    private readonly apiKey: string
+    private readonly apiKey: string,
+    /** The whole address, where a service hosting Mistral's models has another one */
+    private readonly url: string = `${baseUrl}/chat/completions`
   ) {}
 
   async execute(request: ChatRequest): Promise<ChatResponse> {
@@ -130,7 +132,7 @@ export class MistralChat {
       }
     }
 
-    const url = `${this.baseUrl}/chat/completions`;
+    const url = this.url;
     logger.logRequest("Mistral", "POST", url, body);
 
     const response = await fetchWithTimeout(

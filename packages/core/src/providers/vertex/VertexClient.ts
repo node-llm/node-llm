@@ -32,17 +32,53 @@ export class VertexClient implements GoogleMediaClient {
     private readonly baseUrlFor: (location: string) => string = vertexBaseUrl
   ) {}
 
-  /** The URL of a Google model's method, such as `veo-3.1-lite-generate-001:predictLongRunning`. */
-  modelUrl(location: string, model: string, method: string, version = "v1"): string {
+  /** The URL of a model's method, such as `veo-3.1-lite-generate-001:predictLongRunning`. */
+  modelUrl(
+    location: string,
+    model: string,
+    method: string,
+    options: string | { version?: string; publisher?: string } = {}
+  ): string {
+    const { version = "v1", publisher = "google" } =
+      typeof options === "string" ? { version: options } : options;
     if (!LOCATION.test(location)) throw new Error(`Invalid Vertex AI location: ${location}`);
     if (!MODEL.test(model)) throw new Error(`Invalid Vertex AI model id: ${model}`);
-    return `${this.baseUrlFor(location)}/${version}/projects/${encodeURIComponent(this.projectId)}/locations/${location}/publishers/google/models/${model}:${method}`;
+    return `${this.baseUrlFor(location)}/${version}/projects/${encodeURIComponent(this.projectId)}/locations/${location}/publishers/${publisher}/models/${model}:${method}`;
   }
 
   /** A project-level URL, such as `.../locations/global/interactions`. */
   projectUrl(location: string, path: string, version = "v1"): string {
     if (!LOCATION.test(location)) throw new Error(`Invalid Vertex AI location: ${location}`);
     return `${this.baseUrlFor(location)}/${version}/projects/${encodeURIComponent(this.projectId)}/locations/${location}/${path}`;
+  }
+
+  /** A token to sign one request with, for handlers that send their own. */
+  accessToken(): Promise<string> {
+    return this.auth.accessToken();
+  }
+
+  /**
+   * Sends a chat request and returns its successful response, to read whole or as a stream. Unlike
+   * `send`, it doesn't retry rate limits: the chat's own retries and fallbacks do that.
+   */
+  async open(
+    url: string,
+    body: unknown,
+    options: MediaSendOptions & {
+      stream?: boolean;
+      onError?: (response: Response) => Promise<never>;
+    }
+  ): Promise<Response> {
+    let response = await this.fetch("POST", url, body, options);
+    if (response.status === 401) {
+      this.auth.reset();
+      response = await this.fetch("POST", url, body, options);
+    }
+    if (!response.ok) {
+      if (options.onError) await options.onError(response);
+      await handleGeminiError(response, options.model, "vertex");
+    }
+    return response;
   }
 
   async send<T>(
@@ -73,7 +109,12 @@ export class VertexClient implements GoogleMediaClient {
     method: string,
     url: string,
     body: unknown,
-    options: { timeoutMs?: number; signal?: AbortSignal; headers?: Record<string, string> }
+    options: {
+      timeoutMs?: number;
+      signal?: AbortSignal;
+      headers?: Record<string, string>;
+      stream?: boolean;
+    }
   ): Promise<Response> {
     const token = await this.auth.accessToken();
     if (method === "POST") logger.logRequest("Vertex AI", method, url, body);
@@ -89,7 +130,8 @@ export class VertexClient implements GoogleMediaClient {
         body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
         signal: options.signal
       },
-      options.timeoutMs
+      options.timeoutMs,
+      { coverBody: !options.stream }
     );
   }
 }

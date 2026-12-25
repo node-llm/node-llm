@@ -106,10 +106,30 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, on OpenAI deployments, through the resource's `/openai/v1/responses`. Name the model behind each deployment in `deployments` so NodeLLM can tell whether it searches. See [Web Search](../core-features/web-search.md).
 - **Structured output**: JSON schema and JSON mode, where the model supports them.
 - **Vision**: images on vision models such as `gpt-4.1` and `gpt-5`.
+- **Image generation** (v1.30.0+): `paint()` on a GPT Image or FLUX deployment, and edits with `images` and `mask`.
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.
 - **Listing models**: `llm.listModels()` lists the models the resource's region offers, which you can deploy.
 
-Not yet supported on Azure: image generation, transcription, text to speech, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
+Not yet supported on Azure: transcription, text to speech, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
+
+---
+
+## Image Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.30.0+</span>
+
+Name the picture deployment as the model:
+
+```ts
+const llm = createLLM({
+  provider: "azure",
+  azureApiBase: "https://my-resource.services.ai.azure.com",
+  azureDeployments: { posters: "gpt-image-2" }
+});
+
+const image = await llm.paint("A poster for a rice shop", { model: "posters", quality: "high" });
+await image.save("poster.png");
+```
+
+The address can be any of those above: NodeLLM calls the named deployment on the same resource, not the chat deployment in the address. With `mediaRetry` or `mediaConcurrency` set, `paint()` follows them.
 
 ---
 

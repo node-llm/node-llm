@@ -1,5 +1,6 @@
 import {
   Provider,
+  ChatChunk,
   ChatRequest,
   ChatResponse,
   ImageRequest,
@@ -18,21 +19,26 @@ import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
 import { sharedLimit } from "../../media/sharedLimit.js";
 import { VertexAuth, VertexCredentials } from "./Auth.js";
 import { VertexClient, vertexBaseUrl } from "./VertexClient.js";
+import { VertexChat } from "./Chat.js";
 import { VertexImage } from "./Image.js";
 import { VertexVeo } from "./Video.js";
 import { GeminiOmni } from "../gemini/Omni.js";
 import { speakWithVertex } from "../gemini/Speech.js";
 import { VertexLyria } from "./Music.js";
-import { VertexCapabilities, DEFAULT_VERTEX_MODELS } from "./Capabilities.js";
+import {
+  VertexCapabilities,
+  DEFAULT_VERTEX_MODELS,
+  vertexChatCapabilities
+} from "./Capabilities.js";
 
 export interface VertexProviderOptions {
   /** A service-account key (JSON text, object or file path), or `{ accessToken }` */
   credentials: VertexCredentials;
   /** Google Cloud project; the key's project_id by default */
   project?: string;
-  /** Location for Gemini models (Nano Banana, Omni), "global" by default */
+  /** Location for chat and Gemini models (Nano Banana, Omni), "global" by default */
   location?: string;
-  /** Region for models served only in regions (Veo, Lyria, Imagen), "us-central1" by default */
+  /** Region for models served only in regions (Mistral, Veo, Lyria, Imagen), "us-central1" by default */
   region?: string;
   /** How many media jobs may run at once for this project; 1 runs them one at a time */
   maxConcurrency?: number;
@@ -43,14 +49,15 @@ export interface VertexProviderOptions {
 }
 
 /**
- * Google Vertex AI, signed in as a service account: Gemini image models (Nano Banana) and Imagen
- * with paint(), Veo and Gemini Omni with generateVideo(), Lyria with generateMusic(), and
- * Gemini TTS with speak(). Use it to
- * bill Google Cloud rather than an AI Studio key.
+ * Google Vertex AI, signed in as a service account: chat with Gemini, Claude, Mistral and partner
+ * models, Gemini image models (Nano Banana) and Imagen with paint(), Veo and Gemini Omni with
+ * generateVideo(), Lyria with generateMusic(), and Gemini TTS with speak(). Use it to bill Google
+ * Cloud rather than an AI Studio key.
  */
 export class VertexProvider extends BaseProvider implements Provider {
   private readonly client: VertexClient;
   private readonly limit?: ConcurrencyLimit;
+  private readonly chatHandler: VertexChat;
   private readonly imageHandler: VertexImage;
   private readonly veoHandler: VertexVeo;
   private readonly omniHandler: GeminiOmni;
@@ -60,6 +67,7 @@ export class VertexProvider extends BaseProvider implements Provider {
 
   public capabilities = {
     ...this.defaultCapabilities(),
+    ...vertexChatCapabilities,
     supportsImageGeneration: (model: string) => VertexCapabilities.supportsImageGeneration(model),
     supportsVideoGeneration: (model: string) => VertexCapabilities.supportsVideoGeneration(model),
     supportsMusicGeneration: (model: string) => VertexCapabilities.supportsMusicGeneration(model),
@@ -84,6 +92,7 @@ export class VertexProvider extends BaseProvider implements Provider {
       options.baseUrlFor ?? vertexBaseUrl
     );
     this.limit = sharedLimit(`vertex:${project}`, options.maxConcurrency);
+    this.chatHandler = new VertexChat(this.client, this.location, this.region);
     this.imageHandler = new VertexImage(
       this.client,
       () => this.location,
@@ -124,13 +133,20 @@ export class VertexProvider extends BaseProvider implements Provider {
     if (feature === "video") return DEFAULT_VERTEX_MODELS.video;
     if (feature === "music") return DEFAULT_VERTEX_MODELS.music;
     if (feature === "speech") return DEFAULT_VERTEX_MODELS.speech;
+    if (feature === "chat") return DEFAULT_VERTEX_MODELS.chat;
     return DEFAULT_VERTEX_MODELS.image;
   }
 
-  async chat(_request: ChatRequest): Promise<ChatResponse> {
-    this.throwUnsupportedError(
-      "chat (vertex supports paint, generateVideo, generateMusic and speak)"
-    );
+  async chat(request: ChatRequest): Promise<ChatResponse> {
+    return this.chatHandler.execute(request);
+  }
+
+  async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
+    yield* this.chatHandler.stream(request);
+  }
+
+  async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
+    return this.chatHandler.countTokens(request);
   }
 
   async paint(request: ImageRequest): Promise<ImageResponse> {

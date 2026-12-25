@@ -12,7 +12,15 @@ import { logger } from "../../utils/logger.js";
 export interface AnthropicApi {
   /** Sends a request and returns its successful response; an error response throws. */
   send(body: AnthropicMessageRequest, request: ChatRequest): Promise<Response>;
+  /** Asks how many input tokens a request has; an error response throws. */
+  countTokens(body: CountTokensBody, request: ChatRequest): Promise<Response>;
 }
+
+/** The fields that shape a request's input, which is all `count_tokens` takes */
+export type CountTokensBody = Pick<
+  AnthropicMessageRequest,
+  "model" | "messages" | "system" | "tools" | "tool_choice" | "thinking"
+>;
 
 export class DirectAnthropicApi implements AnthropicApi {
   constructor(
@@ -21,6 +29,19 @@ export class DirectAnthropicApi implements AnthropicApi {
   ) {}
 
   async send(body: AnthropicMessageRequest, request: ChatRequest): Promise<Response> {
+    return this.post("/messages", body, request, !!body.stream);
+  }
+
+  async countTokens(body: CountTokensBody, request: ChatRequest): Promise<Response> {
+    return this.post("/messages/count_tokens", body, request);
+  }
+
+  private async post(
+    path: string,
+    body: CountTokensBody,
+    request: ChatRequest,
+    stream = false
+  ): Promise<Response> {
     const headers: Record<string, string> = {
       "x-api-key": this.apiKey,
       "anthropic-version": "2023-06-01",
@@ -29,13 +50,13 @@ export class DirectAnthropicApi implements AnthropicApi {
     };
     if (hasPdf(body)) headers["anthropic-beta"] = "pdfs-2024-09-25";
 
-    const url = `${this.baseUrl}/messages`;
+    const url = `${this.baseUrl}${path}`;
     logger.logRequest("Anthropic", "POST", url, body);
     const response = await fetchWithTimeout(
       url,
       { method: "POST", headers, body: JSON.stringify(body), signal: request.signal },
       request.requestTimeout,
-      { coverBody: !body.stream }
+      { coverBody: !stream }
     );
     if (!response.ok) await handleAnthropicError(response, request.model);
     return response;

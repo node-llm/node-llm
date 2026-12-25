@@ -11,6 +11,7 @@ import {
   ModerationRequest,
   ModerationResponse
 } from "../Provider.js";
+import { OpenAIImage } from "../openai/Image.js";
 import { AzureCapabilities } from "./Capabilities.js";
 import { AzureEmbedding } from "./Embedding.js";
 import { AzureModels } from "./Models.js";
@@ -35,6 +36,8 @@ export interface AzureProviderOptions {
 // The versions Azure documents, for addresses that don't name one.
 const CHAT_API_VERSION = "2024-05-01-preview";
 const MODELS_API_VERSION = "preview";
+// The first version that serves the GPT Image models.
+const IMAGES_API_VERSION = "2025-04-01-preview";
 
 type Address = {
   /** The address without its query or trailing slash */
@@ -70,6 +73,7 @@ const withVersion = (url: string, version?: string) =>
 export class AzureProvider extends OpenAIProvider {
   private readonly address: Address;
   private readonly deployments: Record<string, string>;
+  private readonly azureImages: OpenAIImage;
 
   public capabilities = {
     supportsVision: (model: string) => AzureCapabilities.supportsVision(this.registryModel(model)),
@@ -78,7 +82,8 @@ export class AzureProvider extends OpenAIProvider {
       AzureCapabilities.supportsStructuredOutput(this.registryModel(model)),
     supportsEmbeddings: (model: string) =>
       AzureCapabilities.supportsEmbeddings(this.registryModel(model)),
-    supportsImageGeneration: (_model: string) => false,
+    supportsImageGeneration: (model: string) =>
+      AzureCapabilities.supportsImageGeneration(this.registryModel(model)),
     supportsSpeech: (_model: string) => false,
     supportsTranscription: (_model: string) => false,
     supportsModeration: (_model: string) => false,
@@ -99,6 +104,29 @@ export class AzureProvider extends OpenAIProvider {
     this.deployments = azure.deployments ?? {};
     this.embeddingHandler = new AzureEmbedding(this);
     this.modelsHandler = new AzureModels(this);
+    this.azureImages = new OpenAIImage(this.address.root, "", () => this.id, {
+      url: (path, model) => this.imageUrl(path, model),
+      headers: () => this.headers(),
+      registryModel: (model) => this.registryModel(model)
+    });
+  }
+
+  // An address for a chat deployment says nothing about the picture one, so the model names it.
+  private imageUrl(path: string, model: string): string {
+    const { shape, path: base, root, version } = this.address;
+    if (shape === "v1") return withVersion(`${base}${path}`, version ?? "preview");
+    const recent = version && version >= IMAGES_API_VERSION ? version : IMAGES_API_VERSION;
+    return withVersion(`${root}/openai/deployments/${encodeURIComponent(model)}${path}`, recent);
+  }
+
+  public override defaultModel(feature?: string): string {
+    if (feature === "image") {
+      const deployment = this.address.path.match(/\/openai\/deployments\/([^/]+)/)?.[1];
+      if (deployment && /image|dall-e|flux/i.test(this.registryModel(deployment))) {
+        return deployment;
+      }
+    }
+    return super.defaultModel(feature);
   }
 
   // Serverless endpoints take the key as a bearer token; resources take it as api-key.
@@ -131,7 +159,7 @@ export class AzureProvider extends OpenAIProvider {
   public override registryModel(model: string): string {
     if (this.deployments[model]) return this.deployments[model];
     const match = model.match(
-      /(gpt-4o-mini|gpt-4o|gpt-4\.1-mini|gpt-4\.1-nano|gpt-4\.1|gpt-5\.[0-9]+-mini|gpt-5\.[0-9]+|gpt-5-mini|gpt-5-nano|gpt-5|gpt-6-[a-z0-9]+|gpt-6|gpt-4-turbo|gpt-4|o[1-4]-mini|o[1-4])/i
+      /(gpt-image-[0-9.]+(?:-mini|-flare|-sunburst)?|gpt-4o-mini|gpt-4o|gpt-4\.1-mini|gpt-4\.1-nano|gpt-4\.1|gpt-5\.[0-9]+-mini|gpt-5\.[0-9]+|gpt-5-mini|gpt-5-nano|gpt-5|gpt-6-[a-z0-9]+|gpt-6|gpt-4-turbo|gpt-4|o[1-4]-mini|o[1-4])/i
     );
     return match?.[1] ? match[1].toLowerCase() : model;
   }
@@ -159,8 +187,9 @@ export class AzureProvider extends OpenAIProvider {
     return "Azure";
   }
 
-  override async paint(_request: ImageRequest): Promise<ImageResponse> {
-    return this.throwUnsupportedError("paint");
+  override async paint(request: ImageRequest): Promise<ImageResponse> {
+    const model = request.model ?? this.defaultModel("image");
+    return this.azureImages.execute({ ...request, model });
   }
 
   override async speak(_request: SpeechRequest): Promise<SpeechResponse> {
