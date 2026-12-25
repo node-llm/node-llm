@@ -2,6 +2,25 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.31.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Compaction**: `chat.withCompaction(options)` (or `compaction` in the chat's options, or on an agent) summarizes older messages before a chat outgrows its model, and requests send the summary in their place. `history` keeps every message. Options: `atTokens`, `keepTokens`, `model`, `instructions` and `resume`. `chat.compact()` does it at once, `chat.compaction` is the summary to save, and `chat.onCompaction()` runs after each one. Off by default.
+- **Queued Messages**: `chat.queue(message)` adds a user message while an ask or stream is running. It joins after the next round of tool results or after the answer, or waits for the next ask with `{ steer: false }`. `withdraw()` takes it back; `chat.queuedMessages` and `chat.takeQueued()` read the queue. Agents have them too.
+- Middlewares gain an optional `onQueuedMessage(ctx, message)`, which `PIIMaskMiddleware` uses.
+
+### Fixes
+
+- **Bedrock**: consecutive user messages go out as one, since Converse wants roles to alternate.
+- **Mistral**: a user message right after tool results no longer fails; a short assistant message goes between them.
+
+## [0.15.0] - 2026-12-25 (@node-llm/orm)
+
+### Features
+
+- **Compaction**: `chat.withCompaction()` and the `compaction` option, and agent sessions follow their agent's setting. Each summary is recorded as a request. Needs `@node-llm/core` 1.31.0.
+
 ## [1.30.0] - 2026-12-25 (@node-llm/core)
 
 ### Features

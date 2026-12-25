@@ -247,6 +247,25 @@ export class AgentSession<
       if (recorded && recorded.stop !== undefined) this.stopReason = recorded.stop;
     });
 
+    // `onCompaction` came with core 1.31.0; older versions don't have it.
+    (
+      this.agent as { onCompaction?: (handler: (event: any) => Promise<void>) => void }
+    ).onCompaction?.(async (event) => {
+      const recorded = await this.store.createRequest({
+        chatId: this.chatId,
+        messageId: this.currentMessageId,
+        provider: event.provider,
+        model: event.model,
+        statusCode: 200,
+        duration: event.latency || 0,
+        inputTokens: event.usage?.input_tokens || 0,
+        outputTokens: event.usage?.output_tokens || 0,
+        cachedTokens: event.usage?.cached_tokens,
+        cost: event.usage?.cost || 0
+      });
+      if (recorded && recorded.stop !== undefined) this.stopReason = recorded.stop;
+    });
+
     this.agent.afterResponse(async (response) => {
       const recorded = await this.store.createRequest({
         chatId: this.chatId,

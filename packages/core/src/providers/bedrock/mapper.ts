@@ -101,10 +101,11 @@ export function convertMessages(messages: Message[]): {
 
     // User messages
     if (msg.role === "user") {
-      bedrockMessages.push({
-        role: "user",
-        content: messageContentToBlocks(msg.content)
-      });
+      const content = messageContentToBlocks(msg.content);
+      const previous = bedrockMessages[bedrockMessages.length - 1];
+      // Converse wants roles to alternate, so a message after tool results or another one joins it.
+      if (previous?.role === "user") previous.content.push(...content);
+      else bedrockMessages.push({ role: "user", content });
       continue;
     }
 

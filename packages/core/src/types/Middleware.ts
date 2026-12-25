@@ -157,6 +157,13 @@ export interface Middleware {
   onRequest?(ctx: MiddlewareContext): Promise<void>;
 
   /**
+   * Called with a message added by `chat.queue()` before it joins an ask that is running. Change
+   * `message` in place, such as to mask personal data. `onRequest` ran before it came, so it only
+   * sees the ones that waited for the next ask.
+   */
+  onQueuedMessage?(ctx: MiddlewareContext, message: Message): Promise<void>;
+
+  /**
    * Called after a successful response from the provider.
    * Can return a directive to tell the engine to retry or stop.
    */

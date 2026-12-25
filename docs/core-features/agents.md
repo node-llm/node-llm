@@ -99,6 +99,7 @@ const reply = await agent.ask("What is TypeScript?");
 | `maxTokens` | `number` | Maximum tokens in the response |
 | `promptCache` | `boolean` | Cache the repeated start of each request (see [Prompt Caching](chat.html#prompt-caching)) |
 | `webSearch` | `WebSearchOptions` | Let the model search the web (see [Web Search](web-search.md)) |
+| `compaction` | `CompactionOptions` | Summarize older messages before they outgrow the model (see [Long Conversations](long-conversations.md)) |
 | `maxToolCalls` | `number` | Maximum rounds of tool calls per ask; more throws `ToolCallLimitError` |
 | `maxCost` | `number` | The most an ask may spend in US dollars; more throws `CostLimitError` |
 | `endWith` | `string \| { tool, reminder }` | A tool the model must call before its turn ends (see [Ending With a Tool](tools.html#ending-with-a-tool)) |
