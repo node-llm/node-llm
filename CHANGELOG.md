@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.0] - 2026-12-25 (@node-llm/orm)
+
+### Features
+
+- **Queued Messages**: stored chats and agent sessions have `queue()`, `queuedMessages` and `takeQueued()`, as core's chats do. A queued message is saved when it joins, and an answer it follows gets a row of its own, so the store keeps the conversation in the order the model saw it. No migration is needed. Needs `@node-llm/core` 1.31.0; everything else still works with 1.22.0.
+
 ## [1.31.1] - 2026-12-25 (@node-llm/core)
 
 ### Fixes

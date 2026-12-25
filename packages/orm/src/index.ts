@@ -63,6 +63,7 @@ export * from "./adapters/prisma/index.js";
 export { isChatStore } from "./Store.js";
 export { StoppedByStoreError } from "./errors.js";
 export { maskSecrets, redactingStore, type StoreRedactor } from "./redact.js";
+export type { QueueSettings, StoredQueuedMessage } from "./StoredTurn.js";
 export type {
   ChatStore,
   StoredChat,
