@@ -53,7 +53,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 - **Middlewares**: `PIIMaskMiddleware`, `CostGuardMiddleware`, `UsageLoggerMiddleware`, `SchemaSelfCorrection`, or your own. All are opt-in.
 - **Reasoning**: `chat.withThinking(...)` for reasoning models on OpenAI, Anthropic, Gemini, Bedrock, DeepSeek, xAI and Mistral.
 - **Model registry**: offline metadata for 1,000+ models (context window, pricing, capabilities).
-- **Other**: `NodeLLM.embed`, `NodeLLM.paint` (images), `NodeLLM.transcribe`, `NodeLLM.moderate`.
+- **Other**: `NodeLLM.embed`, `NodeLLM.paint` (images), `NodeLLM.transcribe`, `NodeLLM.speak` (text to speech), `NodeLLM.generateVideo`, `NodeLLM.generateMusic`, `NodeLLM.moderate`.
 
 ## Documentation
 
@@ -656,6 +656,7 @@ const llm = createLLM({
   xaiApiKey: process.env.XAI_API_KEY,
   mistralApiKey: process.env.MISTRAL_API_KEY,
   falApiKey: process.env.FAL_KEY,
+  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY,
   azureApiKey: process.env.AZURE_API_KEY
 });
 ```
@@ -761,6 +762,8 @@ const chat = llm.chat("gpt-5", {
 | `mistralApiBase`            | Mistral API base URL                | `process.env.MISTRAL_API_BASE`    |
 | `falApiKey`                 | fal.ai API key                      | `process.env.FAL_KEY`             |
 | `falApiBase`                | fal.ai queue URL                    | `process.env.FAL_API_BASE`        |
+| `elevenlabsApiKey`          | ElevenLabs API key                  | `process.env.ELEVENLABS_API_KEY`  |
+| `elevenlabsApiBase`         | ElevenLabs API base URL             | `process.env.ELEVENLABS_API_BASE` |
 | `azureApiKey`               | Azure resource key                  | `process.env.AZURE_API_KEY`       |
 | `azureApiBase`              | Azure deployment or resource address | `process.env.AZURE_API_BASE`     |
 | `azureAuthToken`            | Microsoft Entra ID token, instead of a key | `process.env.AZURE_AUTH_TOKEN` |
@@ -4070,6 +4073,134 @@ const chat = llm.chat("gpt-4", { provider: "openai" });
 <!-- END FILE: core-features/models.md -->
 ----------------------------------------
 
+<!-- FILE: core-features/text-to-speech.md -->
+
+# 📄 core-features/text-to-speech.md
+
+# Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+Read a text out in a natural voice with speak(), with word timestamps, usage and cost, on nine providers.
+
+---
+
+## Basic Usage
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({ provider: "elevenlabs" });
+
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { language: "ml" });
+
+await speech.save("gold-rate.mp3");
+```
+
+The result is a `GeneratedSpeech`:
+
+```ts
+speech.mimeType;   // "audio/mpeg"
+speech.data;       // base64 bytes
+speech.voice;      // the voice that was used
+speech.timestamps; // when you asked for them
+speech.usage;      // { provider, model, count: 1, characters: 20, ... }
+await speech.toBuffer();
+await speech.save("gold-rate.mp3");
+```
+
+---
+
+## Options
+
+| Option | Use |
+| :----- | :-- |
+| `model` | The model; each provider has a default except OpenRouter and Ollama |
+| `voice` | The provider's name or id for a voice |
+| `format` | Such as `"mp3"`, `"wav"`, `"pcm"`, `"opus"`, `"mulaw"` or `"alaw"`, where the provider makes it |
+| `language` | The text's language, such as `"ml"`, where the provider takes one |
+| `speed` | 1 is the voice's normal pace |
+| `instructions` | How to say it, such as `"Warm and slow"`, on models that take directions |
+| `timestamps` | `"word"` or `"character"`, to get times back |
+| `requestTimeout` | 2 minutes by default |
+| `signal` | An `AbortSignal` |
+| `providerOptions` | Provider fields, sent as they are |
+
+Voices and formats are not shared between providers, so set them for the provider you use. An option the provider has no field for is left out, with a warning in the log. A format that Gemini or Vertex AI can't make throws `UnsupportedFeatureError`.
+
+---
+
+## Providers
+
+| Provider | Default model | Default voice | Default format | Timestamps | Speed | Instructions |
+| :------- | :------------ | :------------ | :------------- | :--------: | :---: | :----------: |
+| [ElevenLabs](../providers/elevenlabs.md) | `eleven_v4` | George | mp3 | ✅ | ✅ | ❌ |
+| [Gemini](../providers/gemini.md) | `gemini-3.8-flash-tts` | `Kore` | wav | ❌ | ❌ | ✅ |
+| [Google Vertex AI](../providers/vertex.md) | `gemini-3.8-flash-tts` | `Kore` | wav | ❌ | ❌ | ✅ |
+| [xAI](../providers/xai.md) | (one model) | `eve` | mp3 | ✅ | ✅ | ❌ |
+| [Mistral](../providers/mistral.md) | `voxtral-mini-tts-3-0` | none: pass one | mp3 | ❌ | ❌ | ❌ |
+| [OpenRouter](../providers/openrouter.md) | none: pass one | the model's | mp3 | ✅ | ✅ | ✅ |
+| [fal.ai](../providers/fal.md) | `fal-ai/elevenlabs/tts/eleven-v3` | the model's | the model's | in `metadata` | ✅ | ❌ |
+| [OpenAI](../providers/openai.md) | `gpt-4o-mini-tts` | `alloy` | mp3 | ❌ | ✅ | ✅ |
+| [Ollama](../providers/ollama.md) | none: pass one | the model's | wav | ❌ | ❌ | ❌ |
+
+On OpenRouter, support for each option depends on the model. Anthropic, DeepSeek, Bedrock and Azure throw `UnsupportedFeatureError`.
+
+> OpenAI shuts down its speech endpoint and all its speech models on **2027-01-06**. Choose another provider for new work. The `openai` provider keeps `speak()` for servers that offer the same endpoint, through `openaiApiBase`.
+
+---
+
+## Timestamps
+
+Ask for word times to show captions or cut video to the voice:
+
+```ts
+const speech = await llm.speak("Gold is up today", { timestamps: "word" });
+
+for (const { text, start, end } of speech.timestamps ?? []) {
+  console.log(text, start, end); // seconds
+}
+```
+
+`"character"` gives one entry per character. ElevenLabs and xAI time characters, and NodeLLM joins them into words at the spaces.
+
+---
+
+## Usage and Cost
+
+`usage.characters` counts the characters read. `usage.seconds` is set when the length is known: for WAV audio, and with timestamps. Register the price you pay, per character or per second, and `usage.cost` is filled in:
+
+```ts
+import { PricingRegistry } from "@node-llm/core";
+
+PricingRegistry.register("elevenlabs", "eleven_v4", { media: { per_million_characters: 80 } });
+```
+
+See [Media Pricing](../advanced/pricing.md#media-pricing).
+
+---
+
+## Retries and Concurrency
+
+`speak()` retries rate limits (429), server errors (5xx) and dropped connections. Set `mediaRetry` to change the tries and waits, and `mediaConcurrency` to limit how many requests run at once. fal uses neither setting.
+
+---
+
+## Middleware
+
+Middleware runs around `speak()` as it does around the other calls. `context.input` is the text, which `onRequest` may change, and `context.speechOptions` holds the options.
+
+---
+
+## Testing
+
+`@node-llm/testing` 0.8.0 mocks speech:
+
+```ts
+mocker.speak(/gold/i).respond({ data: base64Audio });
+```
+
+<!-- END FILE: core-features/text-to-speech.md -->
+----------------------------------------
+
 <!-- FILE: core-features/image-generation.md -->
 
 # 📄 core-features/image-generation.md
@@ -4287,7 +4418,7 @@ NodeLLM.pricing.register("vertex", "gemini-nano-banana-3", { media: { per_image:
 NodeLLM.pricing.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
 ```
 
-`media` takes `per_image`, `per_second` and `per_item` (per video or track).
+`media` takes `per_image`, `per_second`, `per_item` (per video or track) and, for [speech](text-to-speech.md), `per_million_characters`.
 
 ---
 
@@ -4639,6 +4770,11 @@ mocker.chat("Tell a story").stream(["Once ", "upon ", "a ", "time."]);
 ```typescript
 mocker.paint(/a cat/i).respond({ url: "https://mock.com/cat.png" });
 mocker.embed("text").respond({ vectors: [[0.1, 0.2, 0.3]] });
+
+// @node-llm/testing 0.8.0+
+mocker.speak(/hello/i).respond({ data: base64Audio });
+mocker.generateVideo(/sunrise/).respond({ url: "https://mock.com/sunrise.mp4" });
+mocker.generateMusic(/piano/).respond({ data: base64Audio });
 ```
 
 ### Call Verification & History 🕵️‍♀️ <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v0.3.0+</span>
@@ -6985,6 +7121,12 @@ Pictures, videos and music tracks are priced per item or per second, with `media
 PricingRegistry.register("vertex", "veo-3.1-lite-generate-001", { media: { per_second: 0.03 } });
 PricingRegistry.register("vertex", "gemini-nano-banana-3", { media: { per_image: 0.034 } });
 PricingRegistry.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
+```
+
+Speech from `speak()` (v1.28.0+) can be priced per million characters, or per second when the length is known:
+
+```ts
+PricingRegistry.register("elevenlabs", "eleven_v4", { media: { per_million_characters: 80 } });
 ```
 
 A cost the provider reports itself, such as OpenRouter's for video or xAI's, is used as it is. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
@@ -10245,6 +10387,7 @@ const chat = llm.chat("gpt-5").withParams({
 - **Embeddings**: Vector generation via `text-embedding-3-small`/`text-embedding-3-large`.
 - **Image Generation & Editing**: GPT Image generation, plus in-painting and edits, via `paint()`. The default is `gpt-image-2.6-flare`; the result is image data, not a link.
 - **Transcription**: Audio transcription via Whisper, including word-level timestamps.
+- **Text to Speech** (v1.28.0+): `speak()` with `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. OpenAI shuts these down on 2027-01-06; see [Text to Speech](../core-features/text-to-speech.md#providers) for other providers.
 - **Moderation**: Content moderation via the `omni-moderation`/`text-moderation` model family.
 
 ---
@@ -10460,6 +10603,20 @@ console.log(track.metadata.text); // lyrics or the song plan, when Lyria returns
 ```
 
 For WAV, pass `providerOptions: { responseFormat: { audio: { mimeType: "AUDIO_WAV" } } }`. See [Video and Music](../core-features/video-and-music.md) for all options, usage and errors.
+
+---
+
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", {
+  voice: "Kore",
+  instructions: "Warm and clear"
+});
+await speech.save("voice.wav");
+```
+
+The default model is `gemini-3.8-flash-tts`; `gemini-3.8-flash-lite-tts` costs less. Gemini detects the language. It makes `wav`, `pcm`, `mulaw` and `alaw`, not `mp3`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 
@@ -10724,6 +10881,19 @@ console.table(models);
 
 ---
 
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+With Ollama 0.40.8 or later and a speech model you have pulled:
+
+```ts
+const speech = await llm.speak("Good morning", { model: "your-tts-model" });
+await speech.save("morning.wav");
+```
+
+Pass the model, since there is no default. Ollama makes `wav` and `pcm` only. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Limitations
 
 The following features are **not** supported natively by Ollama's OpenAI-compatible API:
@@ -10798,6 +10968,7 @@ const llm = createLLM({
 - **Streaming**: Native streaming support with the advanced `Stream` utility.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.
 - **Video Generation** (v1.26.0+): `generateVideo()` with OpenRouter's video models.
+- **Text to Speech** (v1.28.0+): `speak()` with OpenRouter's speech models.
 
 ---
 
@@ -10848,6 +11019,17 @@ const models = await new OpenRouterProvider({ apiKey: process.env.OPENROUTER_API
 ```
 
 Retries, `mediaConcurrency` and `usage` work as for every media request; see [Video and Music](../core-features/video-and-music.md).
+
+---
+
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { model: "x-ai/grok-voice-tts-1.0", timestamps: "word" });
+await speech.save("morning.mp3");
+```
+
+There is no default model, since OpenRouter's list changes; `GET https://openrouter.ai/api/v1/audio/speech/models` lists them. The format is `mp3` unless you pass another. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 
@@ -11261,6 +11443,15 @@ console.log(video.usage.cost); // US dollars, from xAI
 
 `grok-imagine-video-1.5` is the default model. xAI's link to a video is temporary, so NodeLLM downloads the video at once. If that download fails, `video.data` is empty and `video.url` holds the link. Sound is off unless you set `generateAudio: true`. See [Video and Music](../core-features/video-and-music.md) for all options.
 
+### 🔊 Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { voice: "eve", timestamps: "word" });
+await speech.save("morning.mp3");
+```
+
+xAI has one speech model, so none is sent; `usage.model` says `grok-voice-tts-1.0`. The language is detected unless you pass `language`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
 ### 🛠️ Tool Calling
 
 ```ts
@@ -11292,6 +11483,7 @@ const response = await chat.withTool(WeatherTool).ask("What's the weather in Lon
 | Vision                | ✅        |
 | Image Generation      | ✅        |
 | Video Generation      | ✅        |
+| Text to Speech        | ✅        |
 | Reasoning             | ✅        |
 | Embeddings            | ❌        |
 | Transcription         | ❌        |
@@ -11362,6 +11554,7 @@ const chat = llm.chat("mistral-large-latest").withParams({
 - **Structured Output**: Supported via JSON schema definitions.
 - **Embeddings**: Supported via `mistral-embed` model.
 - **Transcription**: Audio transcription via `voxtral-mini-latest`.
+- **Text to Speech** (v1.28.0+): `speak()` with Voxtral TTS.
 - **Moderation**: Content moderation via `mistral-moderation-latest`.
 
 ---
@@ -11404,6 +11597,17 @@ const transcription = await llm.transcribe("./meeting.mp3", {
 
 console.log(transcription.text);
 ```
+
+---
+
+## Text to Speech Example <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { voice: "gb_jane_neutral", language: "en" });
+await speech.save("morning.mp3");
+```
+
+The default model is `voxtral-mini-tts-3-0`. Mistral needs a voice: pass `voice`, or a recording to imitate as base64 in `providerOptions.ref_audio`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 
@@ -11604,7 +11808,7 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.
 - **Listing models**: `llm.listModels()` lists the models the resource's region offers, which you can deploy.
 
-Not yet supported on Azure: image generation, transcription, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
+Not yet supported on Azure: image generation, transcription, text to speech, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
 
 ---
 
@@ -11636,11 +11840,11 @@ Create a resource and deploy a model in the [Azure AI Foundry portal](https://ai
 
 # fal.ai <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.24.0+</span>
 
-Image generation and speech-to-text on fal.ai, through fal's queue API. FLUX, ElevenLabs Scribe, Whisper, and any fal image model.
+Image generation, speech-to-text and text to speech on fal.ai, through fal's queue API. FLUX, ElevenLabs Scribe, Whisper, and any fal image model.
 
 ---
 
-[fal.ai](https://fal.ai) hosts image, audio and video models behind one queue API. The fal provider covers two NodeLLM features: `paint()` for image generation and `transcribe()` for speech-to-text. fal hosts no chat models, so `chat()` throws `UnsupportedFeatureError`; use another provider for chat in the same app.
+[fal.ai](https://fal.ai) hosts image, audio and video models behind one queue API. The fal provider covers three NodeLLM features: `paint()` for image generation, `transcribe()` for speech-to-text and `speak()` for text to speech. fal hosts no chat models, so `chat()` throws `UnsupportedFeatureError`; use another provider for chat in the same app.
 
 ---
 
@@ -11767,20 +11971,39 @@ console.log(transcript.metadata?.request_id);
 
 ---
 
+## 🔊 Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+The default model is `fal-ai/elevenlabs/tts/eleven-v3`.
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { voice: "Rachel", language: "ml" });
+await speech.save("voice.mp3");
+```
+
+- NodeLLM downloads the audio. If that fails, `speech.data` is empty and `speech.url` holds fal's link.
+- `requestTimeout` is 2 minutes by default here.
+- For ElevenLabs models, `format` and `timestamps` are sent too; fal's timings are in `metadata.timestamps` as fal returns them.
+- For other models, pass their own fields in `providerOptions`.
+
+See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Models and Capabilities
 
-fal hosts hundreds of models, so NodeLLM tells them apart by id: ids with `speech-to-text`, `whisper`, `wizper` or `scribe` are transcription models, and every other id is an image model. For a model these rules misread, pass `assumeModelExists: true`.
+fal hosts hundreds of models, so NodeLLM tells them apart by id: ids with `speech-to-text`, `whisper`, `wizper` or `scribe` are transcription models, ids with `tts` or `text-to-speech` are speech models, and every other id is an image model. For a model these rules misread, pass `assumeModelExists: true`.
 
 | Feature               | Supported |
 | :-------------------- | :-------: |
 | Image Generation      | ✅        |
 | Transcription         | ✅        |
+| Text to Speech        | ✅        |
 | Chat                  | ❌        |
 | Streaming             | ❌        |
 | Embeddings            | ❌        |
 | Moderation            | ❌        |
 
-Text-to-speech, video and music models on fal are not covered yet.
+Video and music models on fal are not covered yet.
 
 ---
 
@@ -11797,7 +12020,7 @@ Create a key at [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys).
 
 # Google Vertex AI <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
 
-Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni) and music (Lyria) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
+Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni), music (Lyria) and speech (Gemini TTS) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
 
 ---
 
@@ -11959,6 +12182,17 @@ Lyria 2 refuses `seed` together with more than one track, so `n` is ignored when
 
 ---
 
+## 🔊 Speech: Gemini TTS <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await vertex.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { voice: "Kore", instructions: "Warm and clear" });
+await speech.save("voice.wav");
+```
+
+The default model is `gemini-3.8-flash-tts`. Google serves it from the `global`, `us` and `eu` locations only; pass `location` if `vertexLocation` is another one. It makes `wav`, `pcm`, `mulaw` and `alaw`, not `mp3`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Retries, One Job at a Time, and Costs
 
 These apply to every Vertex call, and to [OpenRouter video](openrouter.md#video-generation):
@@ -11979,6 +12213,80 @@ const vertex = createLLM({
 Errors map to NodeLLM's types: `AuthenticationError` (401, 403, or a refused key), `BadRequestError` (400), `RateLimitError` (429, after retries), `ServerError` (5xx, after retries). A job Google reports as failed or filtered throws `MediaJobError`, and one that runs past `requestTimeout` throws `MediaTimeoutError`. Both carry `jobId`.
 
 <!-- END FILE: providers/vertex.md -->
+----------------------------------------
+
+<!-- FILE: providers/elevenlabs.md -->
+
+# 📄 providers/elevenlabs.md
+
+# ElevenLabs <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+Text to speech on ElevenLabs, with its voices, voice settings and character-level timestamps.
+
+---
+
+The ElevenLabs provider covers `speak()`. It has no chat: `chat()` throws `UnsupportedFeatureError`. For ElevenLabs' speech-to-text, use Scribe through [fal.ai](fal.md).
+
+---
+
+## Configuration
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({
+  provider: "elevenlabs",
+  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY
+});
+```
+
+Or via environment variables:
+
+```env
+NODELLM_PROVIDER=elevenlabs
+ELEVENLABS_API_KEY=your-key
+```
+
+Set `elevenlabsApiBase` (or `ELEVENLABS_API_BASE`) for a proxy or a regional host. Leave `/v1` out of it.
+
+---
+
+## Text to Speech
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", {
+  model: "eleven_v3",
+  voice: "JBFqnCBsd6RMkjVDRZzb",
+  language: "ml",
+  timestamps: "word",
+  providerOptions: { voice_settings: { stability: 0.5 } }
+});
+
+await speech.save("voice.mp3");
+console.log(speech.timestamps);
+console.log(speech.metadata?.characterCost); // credits taken from your plan
+```
+
+- **Voice:** an ElevenLabs voice id. Without one, NodeLLM uses "George" (`JBFqnCBsd6RMkjVDRZzb`), the voice in ElevenLabs' own examples.
+- **Model:** `eleven_v4` by default. Languages differ by model: Malayalam, for example, needs `eleven_v4`, `eleven_v4_turbo` or `eleven_v3`.
+- **Format:** `mp3` (44.1 kHz, 128 kbps) by default. `wav` and `pcm` are 24 kHz, `opus` is 48 kHz, and `mulaw` and `alaw` are 8 kHz. Pass ElevenLabs' own name, such as `"wav_44100"`, for another rate; some need a higher plan.
+- **Other fields:** `providerOptions` takes `voice_settings`, `seed`, `previous_text`, `next_text` and the rest of ElevenLabs' request fields.
+
+See [Text to Speech](../core-features/text-to-speech.md) for all options, usage and cost.
+
+---
+
+## Errors
+
+Errors map to NodeLLM's types: `AuthenticationError` (401, 403), `BadRequestError` (400, 422, with ElevenLabs' validation messages), `NotFoundError` (404, such as an unknown voice), `InsufficientQuotaError` when the plan has no credits left, `RateLimitError` (429) and `ServerError` (5xx).
+
+---
+
+## Getting an API Key
+
+Create a key at [elevenlabs.io/app/settings/api-keys](https://elevenlabs.io/app/settings/api-keys).
+
+<!-- END FILE: providers/elevenlabs.md -->
 ----------------------------------------
 
 <!-- FILE: mcp.md -->

@@ -205,6 +205,11 @@ mocker.chat("Tell a story").stream(["Once ", "upon ", "a ", "time."]);
 ```typescript
 mocker.paint(/a cat/i).respond({ url: "https://mock.com/cat.png" });
 mocker.embed("text").respond({ vectors: [[0.1, 0.2, 0.3]] });
+
+// @node-llm/testing 0.8.0+
+mocker.speak(/hello/i).respond({ data: base64Audio });
+mocker.generateVideo(/sunrise/).respond({ url: "https://mock.com/sunrise.mp4" });
+mocker.generateMusic(/piano/).respond({ data: base64Audio });
 ```
 
 ### Call Verification & History 🕵️‍♀️ <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v0.3.0+</span>

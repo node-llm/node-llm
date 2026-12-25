@@ -43,7 +43,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 - **Middlewares**: `PIIMaskMiddleware`, `CostGuardMiddleware`, `UsageLoggerMiddleware`, `SchemaSelfCorrection`, or your own. All are opt-in.
 - **Reasoning**: `chat.withThinking(...)` for reasoning models on OpenAI, Anthropic, Gemini, Bedrock, DeepSeek, xAI and Mistral.
 - **Model registry**: offline metadata for 1,000+ models (context window, pricing, capabilities).
-- **Other**: `NodeLLM.embed`, `NodeLLM.paint` (images), `NodeLLM.transcribe`, `NodeLLM.moderate`.
+- **Other**: `NodeLLM.embed`, `NodeLLM.paint` (images), `NodeLLM.transcribe`, `NodeLLM.speak` (text to speech), `NodeLLM.generateVideo`, `NodeLLM.generateMusic`, `NodeLLM.moderate`.
 
 ## Documentation
 

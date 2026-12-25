@@ -19,6 +19,9 @@ export function withMediaCost(usage: MediaUsage): MediaUsage {
   }
   if (usage.count && pricing.media?.per_item !== undefined)
     add(usage.count * pricing.media.per_item);
+  if (usage.characters && pricing.media?.per_million_characters !== undefined) {
+    add((usage.characters * pricing.media.per_million_characters) / 1_000_000);
+  }
   return cost === undefined ? usage : { ...usage, cost: round(cost) };
 }
 

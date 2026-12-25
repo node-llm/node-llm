@@ -7,7 +7,9 @@ import {
   ImageRequest,
   ImageResponse,
   VideoRequest,
-  VideoResponse
+  VideoResponse,
+  SpeechRequest,
+  SpeechResponse
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_XAI_BASE_URL } from "../../constants.js";
@@ -17,6 +19,7 @@ import { XAIStreaming } from "./Streaming.js";
 import { Capabilities } from "./Capabilities.js";
 import { XAIImage } from "./Image.js";
 import { DEFAULT_XAI_VIDEO_MODEL, XAIVideo } from "./Video.js";
+import { DEFAULT_XAI_SPEECH_MODEL, XAISpeech } from "./Speech.js";
 import { ConcurrencyLimit } from "../../media/ConcurrencyLimit.js";
 import { MediaRetryOptions } from "../../media/MediaRetry.js";
 import { mediaAccount, sharedLimit } from "../../media/sharedLimit.js";
@@ -37,9 +40,11 @@ export class XAIProvider extends BaseProvider implements Provider {
   private readonly modelsHandler: XAIModels;
   private readonly imageHandler: XAIImage;
   private readonly videoHandler: XAIVideo;
+  private readonly speechHandler: XAISpeech;
   private readonly limit?: ConcurrencyLimit;
 
   public readonly singleCallImages = true;
+  public readonly singleCallSpeech = true;
 
   public capabilities = {
     supportsVision: (model: string) => Capabilities.supportsVision(model),
@@ -48,6 +53,7 @@ export class XAIProvider extends BaseProvider implements Provider {
     supportsEmbeddings: (model: string) => Capabilities.supportsEmbeddings(model),
     supportsImageGeneration: (model: string) => Capabilities.supportsImageGeneration(model),
     supportsVideoGeneration: (model: string) => Capabilities.supportsVideoGeneration(model),
+    supportsSpeech: (model: string) => /tts/.test(model),
     supportsTranscription: (model: string) => Capabilities.supportsTranscription(model),
     supportsModeration: (model: string) => Capabilities.supportsModeration(model),
     supportsReasoning: (model: string) => Capabilities.supportsReasoning(model),
@@ -64,6 +70,7 @@ export class XAIProvider extends BaseProvider implements Provider {
     this.modelsHandler = new XAIModels(this.baseUrl, options.apiKey);
     this.imageHandler = new XAIImage(this.baseUrl, options.apiKey);
     this.videoHandler = new XAIVideo(this.baseUrl, options.apiKey, options.retry);
+    this.speechHandler = new XAISpeech(this.baseUrl, options.apiKey);
     this.limit = sharedLimit(mediaAccount("xai"), options.maxConcurrency);
   }
 
@@ -89,6 +96,7 @@ export class XAIProvider extends BaseProvider implements Provider {
   public override defaultModel(feature?: string): string {
     if (feature === "image") return "grok-imagine-image";
     if (feature === "video") return DEFAULT_XAI_VIDEO_MODEL;
+    if (feature === "speech") return DEFAULT_XAI_SPEECH_MODEL;
     return "grok-2";
   }
 
@@ -106,6 +114,11 @@ export class XAIProvider extends BaseProvider implements Provider {
 
   async paint(request: ImageRequest): Promise<ImageResponse> {
     return this.imageHandler.execute(request);
+  }
+
+  async speak(request: SpeechRequest): Promise<SpeechResponse> {
+    const model = request.model ?? DEFAULT_XAI_SPEECH_MODEL;
+    return this.speechHandler.execute({ ...request, model });
   }
 
   async generateVideo(request: VideoRequest): Promise<VideoResponse> {

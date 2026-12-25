@@ -51,6 +51,10 @@ export class Capabilities {
     );
   }
 
+  static supportsSpeech(modelId: string): boolean {
+    return /(^|-)tts(-|$)/.test(modelId);
+  }
+
   static supportsTranscription(modelId: string): boolean {
     const model = this.findModel(modelId);
     return model?.modalities?.input?.includes("audio") ?? modelId.includes("whisper");

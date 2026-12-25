@@ -16,10 +16,11 @@ import {
   registerTypeSafeProvider,
   registerAzureProvider,
   registerFalProvider,
+  registerElevenLabsProvider,
   registerVertexProvider
 } from "./providers/registry.js";
 import { GeneratedImage } from "./image/GeneratedImage.js";
-import { GeneratedVideo, GeneratedMusic } from "./media/GeneratedMedia.js";
+import { GeneratedVideo, GeneratedMusic, GeneratedSpeech } from "./media/GeneratedMedia.js";
 import { withMediaRetry } from "./media/MediaRetry.js";
 import { mediaAccount, sharedLimit } from "./media/sharedLimit.js";
 import { ModelRegistry } from "./models/ModelRegistry.js";
@@ -28,7 +29,12 @@ import { Model } from "./models/types.js";
 import { Transcription } from "./transcription/Transcription.js";
 import { Moderation } from "./moderation/Moderation.js";
 import { Embedding } from "./embedding/Embedding.js";
-import { EmbeddingRequest, VideoRequest, MusicRequest } from "./providers/Provider.js";
+import {
+  EmbeddingRequest,
+  VideoRequest,
+  MusicRequest,
+  SpeechRequest
+} from "./providers/Provider.js";
 import {
   ProviderNotConfiguredError,
   UnsupportedFeatureError,
@@ -78,6 +84,7 @@ const PROVIDER_REGISTRARS: Record<string, () => void> = {
   typesafe: registerTypeSafeProvider,
   azure: registerAzureProvider,
   fal: registerFalProvider,
+  elevenlabs: registerElevenLabsProvider,
   vertex: registerVertexProvider
 };
 
@@ -291,9 +298,17 @@ export class NodeLLMCore {
     signal?: AbortSignal
   ): Promise<T> {
     if (!provider.singleCallImages) return call();
-    const { mediaRetry, mediaConcurrency } = this.config;
+    const { mediaRetry } = this.config;
     const job = mediaRetry ? () => withMediaRetry(call, mediaRetry, signal) : call;
-    const limit = sharedLimit(mediaAccount(provider.id), mediaConcurrency);
+    return this.runLimited(provider, job, signal);
+  }
+
+  private runLimited<T>(
+    provider: Provider,
+    job: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    const limit = sharedLimit(mediaAccount(provider.id), this.config.mediaConcurrency);
     return limit ? limit.run(job, signal) : job();
   }
 
@@ -382,6 +397,60 @@ export class NodeLLMCore {
         model
       });
       const result = new GeneratedMusic(response);
+      await runMiddleware(middlewares, "onResponse", context, result);
+      return result;
+    } catch (error) {
+      await runMiddleware(middlewares, "onError", context, error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Reads a text out. The result has the audio bytes, the voice and `usage`.
+   */
+  async speak(
+    input: string,
+    options?: Partial<SpeechRequest> & {
+      assumeModelExists?: boolean;
+      middlewares?: Middleware[];
+    }
+  ): Promise<GeneratedSpeech> {
+    const provider = this.ensureProviderSupport("speak");
+    const model = resolveModelAlias(options?.model || provider.defaultModel("speech"), provider.id);
+    const { assumeModelExists, middlewares: extra, ...request } = options ?? {};
+
+    const context: MiddlewareContext = {
+      requestId: randomUUID(),
+      provider: provider.id,
+      model,
+      input,
+      speechOptions: options,
+      state: {}
+    };
+    const middlewares = [...this.middlewares, ...(extra || [])];
+
+    try {
+      await runMiddleware(middlewares, "onRequest", context);
+      if (assumeModelExists) {
+        logger.warn(`Skipping validation for model ${model}`);
+      } else if (provider.capabilities?.supportsSpeech?.(model) === false) {
+        throw new ModelCapabilityError(model, "text to speech");
+      }
+
+      const call = () =>
+        provider.speak({
+          ...request,
+          input: (context.input as string) || input,
+          model
+        });
+      const response = provider.singleCallSpeech
+        ? await this.runLimited(
+            provider,
+            () => withMediaRetry(call, this.config.mediaRetry, request.signal),
+            request.signal
+          )
+        : await call();
+      const result = new GeneratedSpeech(response);
       await runMiddleware(middlewares, "onResponse", context, result);
       return result;
     } catch (error) {

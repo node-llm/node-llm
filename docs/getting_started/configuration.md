@@ -80,6 +80,7 @@ const llm = createLLM({
   xaiApiKey: process.env.XAI_API_KEY,
   mistralApiKey: process.env.MISTRAL_API_KEY,
   falApiKey: process.env.FAL_KEY,
+  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY,
   azureApiKey: process.env.AZURE_API_KEY
 });
 ```
@@ -185,6 +186,8 @@ const chat = llm.chat("gpt-5", {
 | `mistralApiBase`            | Mistral API base URL                | `process.env.MISTRAL_API_BASE`    |
 | `falApiKey`                 | fal.ai API key                      | `process.env.FAL_KEY`             |
 | `falApiBase`                | fal.ai queue URL                    | `process.env.FAL_API_BASE`        |
+| `elevenlabsApiKey`          | ElevenLabs API key                  | `process.env.ELEVENLABS_API_KEY`  |
+| `elevenlabsApiBase`         | ElevenLabs API base URL             | `process.env.ELEVENLABS_API_BASE` |
 | `azureApiKey`               | Azure resource key                  | `process.env.AZURE_API_KEY`       |
 | `azureApiBase`              | Azure deployment or resource address | `process.env.AZURE_API_BASE`     |
 | `azureAuthToken`            | Microsoft Entra ID token, instead of a key | `process.env.AZURE_AUTH_TOKEN` |

@@ -15,6 +15,9 @@ const DEFAULT_EXECUTION_METHODS = [
   "stream",
   "paint",
   "transcribe",
+  "speak",
+  "generateVideo",
+  "generateMusic",
   "moderate",
   "embed",
   "judge",
@@ -46,7 +49,7 @@ export function isStreamingExecutionMethod(name: string): boolean {
  * recorder and the mocker.
  *
  * @example
- * registerExecutionMethod("speak");
+ * registerExecutionMethod("ocr");
  * registerExecutionMethod("streamSpeech", { streaming: true });
  */
 export function registerExecutionMethod(

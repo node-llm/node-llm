@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.28.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Text to Speech**: new `speak(text, options)` returns a `GeneratedSpeech` (`data`, `toBuffer()`, `save()`, `voice`, `timestamps`, `usage`). Options: `voice`, `format`, `language`, `speed`, `instructions`, `timestamps` (`"word"` or `"character"`), `requestTimeout` (2 minutes by default), `signal` and `providerOptions`. Supported on ElevenLabs, Gemini, Vertex, xAI, Mistral, OpenRouter, fal, OpenAI and Ollama. Other providers throw `UnsupportedFeatureError`.
+- **ElevenLabs Provider**: `provider: "elevenlabs"`, with `elevenlabsApiKey` (`ELEVENLABS_API_KEY`) and `elevenlabsApiBase` (`ELEVENLABS_API_BASE`). It speaks with `eleven_v4` by default.
+- **Pricing Speech**: `media.per_million_characters` prices a model by the characters it reads, and `usage.characters` counts them.
+- `Provider` gains optional `speak`, and `ProviderCapabilities` optional `supportsSpeech`. Middleware contexts gain `speechOptions`.
+
+OpenAI shuts down its speech endpoint and models on 2027-01-06. `speak()` on the `openai` provider then works only with compatible servers set through `openaiApiBase`.
+
+### Changes
+
+- `paint()` on fal refuses text-to-speech models, which fal would reject. `assumeModelExists: true` skips the check.
+- Vertex locations `us` and `eu` use Google's multi-region hosts (`aiplatform.us.rep.googleapis.com`).
+
+## [0.8.0] - 2026-12-25 (@node-llm/testing)
+
+### Features
+
+- **Speech, Video and Music Mocks**: `mocker.speak()`, `mocker.generateVideo()` and `mocker.generateMusic()`. The mocker and the VCR now intercept these calls. Before, they reached the real provider during tests, even in strict mode.
+
 ## [1.27.0] - 2026-12-24 (@node-llm/core)
 
 ### Features

@@ -3,7 +3,7 @@ layout: default
 title: Google Vertex AI
 parent: Providers
 nav_order: 14
-description: Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni) and music (Lyria) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
+description: Pictures (Nano Banana, Imagen), video (Veo, Gemini Omni), music (Lyria) and speech (Gemini TTS) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
@@ -175,6 +175,17 @@ await track.save("music.wav");
 ```
 
 Lyria 2 refuses `seed` together with more than one track, so `n` is ignored when `seed` is set. Lyria 3 models (`lyria-3-clip-preview`, `lyria-3-pro-preview`) run through the interactions API and return MP3; their text replies are in `metadata.text`.
+
+---
+
+## 🔊 Speech: Gemini TTS <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await vertex.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { voice: "Kore", instructions: "Warm and clear" });
+await speech.save("voice.wav");
+```
+
+The default model is `gemini-3.8-flash-tts`. Google serves it from the `global`, `us` and `eu` locations only; pass `location` if `vertexLocation` is another one. It makes `wav`, `pcm`, `mulaw` and `alaw`, not `mp3`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 

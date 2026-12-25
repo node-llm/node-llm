@@ -7,6 +7,8 @@ import {
   ChatChunk,
   ImageRequest,
   ImageResponse,
+  SpeechRequest,
+  SpeechResponse,
   TranscriptionRequest,
   TranscriptionResponse,
   ModerationRequest,
@@ -16,11 +18,13 @@ import {
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_MODELS, DEFAULT_OPENAI_BASE_URL } from "../../constants.js";
+import { ConfigurationError } from "../../errors/index.js";
 import { Capabilities } from "./Capabilities.js";
 import { OpenAIChat } from "./Chat.js";
 import { OpenAIStreaming } from "./Streaming.js";
 import { OpenAIModels } from "./Models.js";
 import { OpenAIImage } from "./Image.js";
+import { OpenAISpeech, OpenAISpeechDialect } from "./Speech.js";
 import { OpenAITranscription } from "./Transcription.js";
 import { OpenAIModeration } from "./Moderation.js";
 import { OpenAIEmbedding } from "./Embedding.js";
@@ -39,10 +43,12 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
   protected modelsHandler: OpenAIModels;
   protected imageHandler: OpenAIImage;
   protected transcriptionHandler: OpenAITranscription;
+  protected speechHandler: OpenAISpeech;
   protected moderationHandler: OpenAIModeration;
   protected embeddingHandler: OpenAIEmbedding;
 
   public readonly singleCallImages = true;
+  public readonly singleCallSpeech = true;
 
   public capabilities = {
     supportsVision: (model: string) => Capabilities.supportsVision(model),
@@ -50,6 +56,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
     supportsStructuredOutput: (model: string) => Capabilities.supportsStructuredOutput(model),
     supportsEmbeddings: (model: string) => Capabilities.supportsEmbeddings(model),
     supportsImageGeneration: (model: string) => Capabilities.supportsImageGeneration(model),
+    supportsSpeech: (model: string) => Capabilities.supportsSpeech(model),
     supportsTranscription: (model: string) => Capabilities.supportsTranscription(model),
     supportsModeration: (model: string) => Capabilities.supportsModeration(model),
     supportsReasoning: (model: string) => Capabilities.supportsReasoning(model),
@@ -68,6 +75,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
     this.modelsHandler = new OpenAIModels(this.baseUrl, options.apiKey);
     this.imageHandler = new OpenAIImage(this.baseUrl, options.apiKey, () => this.id);
     this.transcriptionHandler = new OpenAITranscription(this.baseUrl, options.apiKey);
+    this.speechHandler = new OpenAISpeech(this.baseUrl, options.apiKey, this.speechDialect());
     this.moderationHandler = new OpenAIModeration(this.baseUrl, options.apiKey);
     this.embeddingHandler = new OpenAIEmbedding(this.baseUrl, options.apiKey);
   }
@@ -105,6 +113,16 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
     return needsResponsesApi(request, this.apiBase());
   }
 
+  /** How this server's /audio/speech differs from OpenAI's */
+  protected speechDialect(): OpenAISpeechDialect {
+    return {
+      provider: "openai",
+      defaultVoice: "alloy",
+      defaultFormat: "mp3",
+      ignores: ["language", "timestamps"]
+    };
+  }
+
   protected providerName(): string {
     return "OpenAI";
   }
@@ -117,6 +135,8 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
         return "whisper-1";
       case "moderation":
         return "omni-moderation-latest";
+      case "speech":
+        return "gpt-4o-mini-tts";
       case "image":
         return DEFAULT_MODELS.IMAGE;
       default:
@@ -151,6 +171,16 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
 
   async paint(request: ImageRequest): Promise<ImageResponse> {
     return this.imageHandler.execute(request);
+  }
+
+  async speak(request: SpeechRequest): Promise<SpeechResponse> {
+    const model = request.model || this.defaultModel("speech");
+    if (!model) {
+      throw new ConfigurationError(
+        `${this.providerName()} speech has no default model: pass one in { model }.`
+      );
+    }
+    return this.speechHandler.execute({ ...request, model });
   }
 
   async transcribe(request: TranscriptionRequest): Promise<TranscriptionResponse> {

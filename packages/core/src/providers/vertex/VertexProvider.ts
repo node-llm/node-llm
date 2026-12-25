@@ -7,7 +7,9 @@ import {
   VideoRequest,
   VideoResponse,
   MusicRequest,
-  MusicResponse
+  MusicResponse,
+  SpeechRequest,
+  SpeechResponse
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { ConfigurationError } from "../../errors/index.js";
@@ -19,6 +21,7 @@ import { VertexClient, vertexBaseUrl } from "./VertexClient.js";
 import { VertexImage } from "./Image.js";
 import { VertexVeo } from "./Video.js";
 import { GeminiOmni } from "../gemini/Omni.js";
+import { speakWithVertex } from "../gemini/Speech.js";
 import { VertexLyria } from "./Music.js";
 import { VertexCapabilities, DEFAULT_VERTEX_MODELS } from "./Capabilities.js";
 
@@ -41,7 +44,8 @@ export interface VertexProviderOptions {
 
 /**
  * Google Vertex AI, signed in as a service account: Gemini image models (Nano Banana) and Imagen
- * with paint(), Veo and Gemini Omni with generateVideo(), Lyria with generateMusic(). Use it to
+ * with paint(), Veo and Gemini Omni with generateVideo(), Lyria with generateMusic(), and
+ * Gemini TTS with speak(). Use it to
  * bill Google Cloud rather than an AI Studio key.
  */
 export class VertexProvider extends BaseProvider implements Provider {
@@ -58,7 +62,8 @@ export class VertexProvider extends BaseProvider implements Provider {
     ...this.defaultCapabilities(),
     supportsImageGeneration: (model: string) => VertexCapabilities.supportsImageGeneration(model),
     supportsVideoGeneration: (model: string) => VertexCapabilities.supportsVideoGeneration(model),
-    supportsMusicGeneration: (model: string) => VertexCapabilities.supportsMusicGeneration(model)
+    supportsMusicGeneration: (model: string) => VertexCapabilities.supportsMusicGeneration(model),
+    supportsSpeech: (model: string) => VertexCapabilities.supportsSpeech(model)
   };
 
   constructor(options: VertexProviderOptions) {
@@ -118,11 +123,14 @@ export class VertexProvider extends BaseProvider implements Provider {
   public override defaultModel(feature?: string): string {
     if (feature === "video") return DEFAULT_VERTEX_MODELS.video;
     if (feature === "music") return DEFAULT_VERTEX_MODELS.music;
+    if (feature === "speech") return DEFAULT_VERTEX_MODELS.speech;
     return DEFAULT_VERTEX_MODELS.image;
   }
 
   async chat(_request: ChatRequest): Promise<ChatResponse> {
-    this.throwUnsupportedError("chat (vertex supports paint, generateVideo and generateMusic)");
+    this.throwUnsupportedError(
+      "chat (vertex supports paint, generateVideo, generateMusic and speak)"
+    );
   }
 
   async paint(request: ImageRequest): Promise<ImageResponse> {
@@ -138,6 +146,26 @@ export class VertexProvider extends BaseProvider implements Provider {
   async generateMusic(request: MusicRequest): Promise<MusicResponse> {
     const model = request.model ?? DEFAULT_VERTEX_MODELS.music;
     return this.limited(() => this.musicHandler.execute({ ...request, model }), request.signal);
+  }
+
+  async speak(request: SpeechRequest): Promise<SpeechResponse> {
+    const model = request.model ?? DEFAULT_VERTEX_MODELS.speech;
+    const location = (request.location as string | undefined) ?? this.location;
+    const { signal, headers } = request;
+    return this.limited(
+      () =>
+        speakWithVertex(
+          (body, timeoutMs) =>
+            this.client.send(
+              "POST",
+              this.client.modelUrl(location, model, "generateContent"),
+              body,
+              { model, timeoutMs, signal, headers }
+            ),
+          { ...request, model }
+        ),
+      signal
+    );
   }
 
   private limited<T>(job: () => Promise<T>, signal: unknown): Promise<T> {

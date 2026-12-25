@@ -89,6 +89,19 @@ console.table(models);
 
 ---
 
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+With Ollama 0.40.8 or later and a speech model you have pulled:
+
+```ts
+const speech = await llm.speak("Good morning", { model: "your-tts-model" });
+await speech.save("morning.wav");
+```
+
+Pass the model, since there is no default. Ollama makes `wav` and `pcm` only. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Limitations
 
 The following features are **not** supported natively by Ollama's OpenAI-compatible API:

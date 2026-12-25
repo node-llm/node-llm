@@ -9,7 +9,9 @@ import {
   TranscriptionRequest,
   TranscriptionResponse,
   ModerationRequest,
-  ModerationResponse
+  ModerationResponse,
+  SpeechRequest,
+  SpeechResponse
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_MISTRAL_BASE_URL } from "../../constants.js";
@@ -19,6 +21,7 @@ import { MistralStreaming } from "./Streaming.js";
 import { MistralEmbedding } from "./Embedding.js";
 import { MistralCapabilities } from "./Capabilities.js";
 import { MistralTranscription } from "./Transcription.js";
+import { DEFAULT_MISTRAL_SPEECH_MODEL, MistralSpeech } from "./Speech.js";
 import { MistralModeration } from "./Moderation.js";
 
 export interface MistralProviderOptions {
@@ -34,6 +37,9 @@ export class MistralProvider extends BaseProvider implements Provider {
   private readonly embeddingHandler: MistralEmbedding;
   private readonly transcriptionHandler: MistralTranscription;
   private readonly moderationHandler: MistralModeration;
+  private readonly speechHandler: MistralSpeech;
+
+  public readonly singleCallSpeech = true;
 
   public capabilities = {
     supportsVision: (model: string) => MistralCapabilities.supportsVision(model),
@@ -42,6 +48,7 @@ export class MistralProvider extends BaseProvider implements Provider {
       MistralCapabilities.supportsStructuredOutput(model),
     supportsEmbeddings: (model: string) => MistralCapabilities.supportsEmbeddings(model),
     supportsImageGeneration: (model: string) => MistralCapabilities.supportsImageGeneration(model),
+    supportsSpeech: (model: string) => /tts/.test(model),
     supportsTranscription: (model: string) => MistralCapabilities.supportsTranscription(model),
     supportsModeration: (model: string) => MistralCapabilities.supportsModeration(model),
     supportsReasoning: (model: string) => MistralCapabilities.supportsReasoning(model),
@@ -58,6 +65,7 @@ export class MistralProvider extends BaseProvider implements Provider {
     this.modelsHandler = new MistralModels(this.baseUrl, options.apiKey);
     this.embeddingHandler = new MistralEmbedding(this.baseUrl, options.apiKey);
     this.transcriptionHandler = new MistralTranscription(this.baseUrl, options.apiKey);
+    this.speechHandler = new MistralSpeech(this.baseUrl, options.apiKey);
     this.moderationHandler = new MistralModeration(this.baseUrl, options.apiKey);
   }
 
@@ -81,6 +89,7 @@ export class MistralProvider extends BaseProvider implements Provider {
     if (feature === "embedding" || feature === "embeddings") return "mistral-embed";
     if (feature === "transcription") return "voxtral-mini-latest";
     if (feature === "moderation") return "mistral-moderation-latest";
+    if (feature === "speech") return DEFAULT_MISTRAL_SPEECH_MODEL;
     return "mistral-large-latest";
   }
 
@@ -98,6 +107,11 @@ export class MistralProvider extends BaseProvider implements Provider {
 
   async embed(request: EmbeddingRequest): Promise<EmbeddingResponse> {
     return this.embeddingHandler.execute(request);
+  }
+
+  async speak(request: SpeechRequest): Promise<SpeechResponse> {
+    const model = request.model ?? DEFAULT_MISTRAL_SPEECH_MODEL;
+    return this.speechHandler.execute({ ...request, model });
   }
 
   async transcribe(request: TranscriptionRequest): Promise<TranscriptionResponse> {

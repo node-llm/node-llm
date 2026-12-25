@@ -10,6 +10,11 @@ import {
   ModerationRequest,
   ImageResponse,
   TranscriptionResponse,
+  SpeechRequest,
+  SpeechResponse,
+  SpeechTimestamp,
+  VideoRequest,
+  MusicRequest,
   ModerationResponse,
   ChatChunk,
   ToolCall,
@@ -44,6 +49,10 @@ export interface MockResponse {
   model?: string;
   reasoning?: string | null;
   metadata?: Record<string, unknown>;
+  /** Media type of `data` (speak, generateVideo and generateMusic mocks only). */
+  mime_type?: string;
+  /** When each word is spoken (speak mocks only). */
+  timestamps?: SpeechTimestamp[];
 }
 
 export type MockMatcher = (request: unknown) => boolean;
@@ -78,10 +87,18 @@ export interface MockCall {
    * Convenience accessor for the primary input "prompt" of the call.
    * - chat/stream: `messages`
    * - embed/moderate: `input`
-   * - paint: `prompt`
+   * - speak: `input`
+   * - paint/generateVideo/generateMusic: `prompt`
    * - transcribe: `file`
    */
   prompt?: unknown;
+}
+
+const MOCK_MEDIA = Buffer.from("mock media").toString("base64");
+
+function matchesText(text: string, expected?: string | RegExp): boolean {
+  if (!expected) return true;
+  return typeof expected === "string" ? text === expected : expected.test(text);
 }
 
 export class Mocker {
@@ -281,6 +298,31 @@ export class Mocker {
   }
 
   /**
+   * Mocks text to speech, matched on the text. Without `data` in the response, the audio is a few
+   * placeholder bytes.
+   *
+   * @example
+   * mocker.speak(/hello/i).respond({ data: base64Audio });
+   */
+  public speak(input?: string | RegExp): this {
+    return this.addMock("speak", (req: unknown) =>
+      matchesText((req as SpeechRequest).input, input)
+    );
+  }
+
+  public generateVideo(prompt?: string | RegExp): this {
+    return this.addMock("generateVideo", (req: unknown) =>
+      matchesText((req as VideoRequest).prompt, prompt)
+    );
+  }
+
+  public generateMusic(prompt?: string | RegExp): this {
+    return this.addMock("generateMusic", (req: unknown) =>
+      matchesText((req as MusicRequest).prompt, prompt)
+    );
+  }
+
+  /**
    * Mocks a judgment. Matches on the judged input: an exact string, a pattern
    * tested against the input (structured input is matched as JSON), or any
    * input when omitted. Follow with `.respond({ answers })`.
@@ -419,7 +461,9 @@ export class Mocker {
               let promptAttr: unknown;
               if (methodName === "chat") promptAttr = req.messages;
               else if (methodName === "embed" || methodName === "moderate") promptAttr = req.input;
-              else if (methodName === "paint") promptAttr = req.prompt;
+              else if (["paint", "generateVideo", "generateMusic"].includes(methodName))
+                promptAttr = req.prompt;
+              else if (methodName === "speak") promptAttr = req.input;
               else if (methodName === "transcribe") promptAttr = req.file;
               else if (methodName === "judge") promptAttr = req.input;
 
@@ -478,6 +522,25 @@ export class Mocker {
                       text: res.text || "Mock transcript",
                       model: transReq.model || "mock-whisper"
                     } as TranscriptionResponse;
+                  }
+                  case "speak":
+                  case "generateVideo":
+                  case "generateMusic": {
+                    return {
+                      data: res.data ?? (res.url ? undefined : MOCK_MEDIA),
+                      url: res.url,
+                      mime_type:
+                        res.mime_type ??
+                        (methodName === "generateVideo" ? "video/mp4" : "audio/mpeg"),
+                      id: res.id,
+                      metadata: res.metadata,
+                      ...(methodName === "speak"
+                        ? {
+                            voice: (request as SpeechRequest).voice,
+                            timestamps: res.timestamps
+                          }
+                        : {})
+                    } as SpeechResponse;
                   }
                   case "moderate": {
                     const modReq = request as ModerationRequest;
