@@ -1,15 +1,8 @@
 import { toolErrorText } from "./ToolErrorText.js";
-import { mergeFileSecurity } from "../utils/FileSecurity.js";
 import { windowToolResults } from "./ToolResultWindow.js";
 import { applyRequestBudget, budgetLimits, ContextBudget, cutToolResult } from "./ContextBudget.js";
-import { FileLoader } from "../utils/FileLoader.js";
 import { Message } from "./Message.js";
-import {
-  ContentPart,
-  isBinaryContent,
-  formatMultimodalContent,
-  MessageContent
-} from "./Content.js";
+import { ContentPart, MessageContent } from "./Content.js";
 import { ChatOptions } from "./ChatOptions.js";
 import {
   Provider,
@@ -55,6 +48,7 @@ import {
 } from "../errors/index.js";
 import { calledTool, EndWith, endWithTool } from "./EndWith.js";
 import { stallWatch } from "./StallGuard.js";
+import { uniqueSources, validateWebSearch, WebSearchOptions, WebSource } from "./WebSearch.js";
 import { ChatValidator } from "./Validation.js";
 import { ToolHandler } from "./ToolHandler.js";
 import {
@@ -103,6 +97,18 @@ export interface AskOptions {
   parentAsk?: AskFrame;
 }
 
+import {
+  Compactor,
+  type CompactionEvent,
+  type CompactionOptions,
+  type CompactionState
+} from "./Compaction.js";
+import {
+  MessageQueue,
+  messageContent as readContent,
+  type QueuedMessage,
+  type QueueOptions
+} from "./MessageQueue.js";
 import { ChatResponseString } from "./ChatResponse.js";
 import { routedModel } from "./ModelRoute.js";
 import { SideUsage, addUsage } from "./SideUsage.js";
@@ -122,6 +128,8 @@ import {
 export class Chat<S = unknown> {
   private messages: Message[] = [];
   private readonly sideUsage = new SideUsage();
+  private readonly compactor = new Compactor();
+  private readonly messageQueue = new MessageQueue();
   /** What subagents started from this chat's asks used, at any depth */
   private readonly subagentUsage: Usage[] = [];
   private systemMessages: Message[] = [];
@@ -186,6 +194,10 @@ export class Chat<S = unknown> {
       this.options.contextBudget = config.contextBudget;
     }
 
+    if (options.compaction?.resume) {
+      this.compactor.resume(options.compaction.resume, this.messages);
+    }
+
     if (options.tools) {
       const toolList = options.tools;
       this.options.tools = []; // Clear and re-add via normalized method
@@ -208,7 +220,7 @@ export class Chat<S = unknown> {
    * Aggregate usage across the entire conversation
    */
   get totalUsage(): Usage {
-    const total = this.messages.reduce(
+    const total = this.messages.reduce<Usage>(
       (acc, msg) => {
         if (msg.usage) {
           acc.input_tokens += msg.usage.input_tokens;
@@ -218,6 +230,10 @@ export class Chat<S = unknown> {
           acc.cache_creation_tokens =
             (acc.cache_creation_tokens ?? 0) + (msg.usage.cache_creation_tokens ?? 0);
           acc.cost = (acc.cost ?? 0) + (msg.usage.cost ?? 0);
+          if (msg.usage.web_search_requests) {
+            acc.web_search_requests =
+              (acc.web_search_requests ?? 0) + msg.usage.web_search_requests;
+          }
         }
         return acc;
       },
@@ -640,6 +656,87 @@ export class Chat<S = unknown> {
   }
 
   /**
+   * Keeps a long chat within its model's window: before a request would reach the threshold, the
+   * older messages are summarized, and requests send the summary in their place. `history` keeps
+   * every message. `false` turns it off.
+   *
+   * @example
+   * chat.withCompaction({ atTokens: 100_000, model: "claude-haiku-4-5" });
+   */
+  withCompaction(options: CompactionOptions | boolean = true): this {
+    this.options.compaction = options === true ? {} : options || undefined;
+    if (this.options.compaction?.resume) {
+      this.compactor.resume(this.options.compaction.resume, this.messages);
+    }
+    return this;
+  }
+
+  /** Called after each summary, with its text, what it covers and what it used. */
+  onCompaction(handler: (event: CompactionEvent) => void | Promise<void>): this {
+    this.options.onCompactionHandlers = [...(this.options.onCompactionHandlers ?? []), handler];
+    return this;
+  }
+
+  /** The summary in use, to save beside the messages and pass back as `resume`. */
+  get compaction(): CompactionState | undefined {
+    return this.compactor.state;
+  }
+
+  /**
+   * Summarizes everything before the latest turn now, such as when a user asks for it. Returns
+   * false when nothing is older. Call it between asks.
+   */
+  async compact(options: { signal?: AbortSignal } = {}): Promise<boolean> {
+    return this.compactor.compact(this.compactionContext(options.signal));
+  }
+
+  private compactionContext(signal?: AbortSignal, frame?: AskFrame) {
+    return {
+      provider: this.provider,
+      model: this.model,
+      options: this.options,
+      systemMessages: this.systemMessages,
+      messages: this.messages,
+      signal,
+      beforeRequest: (messages: Message[]) =>
+        runChainHandlers(
+          collectHandlers(this.options.onBeforeRequest, this.options.onBeforeRequestHandlers),
+          messages
+        ),
+      onUsage: async (usage: Usage, model: string, latency: number) => {
+        this.sideUsage.count(usage);
+        if (!frame?.parent) return;
+        addToParents(frame, usage);
+        addToParentsByModel(frame, model, usage);
+        await afterSubagentResponse(frame, { usage, model, provider: this.provider.id, latency });
+      }
+    };
+  }
+
+  /**
+   * Adds a user message while an ask is running, from anywhere in the app. By default it steers
+   * that ask: it joins after the next round of tool results, or after the answer, which then goes
+   * on to answer it too. With `steer: false` it waits for the next ask.
+   *
+   * @example
+   * const queued = chat.queue("Use the EU file instead");
+   * queued.withdraw(); // true if it had not joined yet
+   */
+  queue(content: string | ContentPart[], options?: QueueOptions): QueuedMessage {
+    return this.messageQueue.add(content, options);
+  }
+
+  /** The messages still waiting, oldest first. The next ask sends them before its own. */
+  get queuedMessages(): readonly QueuedMessage[] {
+    return this.messageQueue.waiting;
+  }
+
+  /** Takes the oldest waiting message out of the queue, to ask it on its own. */
+  takeQueued(): QueuedMessage | undefined {
+    return this.messageQueue.take();
+  }
+
+  /**
    * Enable or disable concurrent execution of independent tool calls
    * returned in the same turn. Disabled ("confirm" mode always runs
    * sequentially since approval is interactive). A number caps how many
@@ -658,6 +755,23 @@ export class Chat<S = unknown> {
    */
   withPromptCache(enabled = true): this {
     this.options.promptCache = enabled;
+    return this;
+  }
+
+  /**
+   * Let the model search the web with the provider's own search, and cite what it finds. The
+   * answer's `citations` link its parts to their sources, and `webSources` lists every page found.
+   * `false` turns it off. Providers and models without a search of their own throw
+   * `UnsupportedFeatureError`. Providers charge for each search on top of tokens.
+   *
+   * @example
+   * ```typescript
+   * const answer = await chat.withWebSearch({ allowedDomains: ["nodejs.org"] }).ask("What is new?");
+   * for (const { title, url } of answer.citations ?? []) console.log(title, url);
+   * ```
+   */
+  withWebSearch(options: WebSearchOptions | boolean = true): this {
+    this.options.webSearch = options === true ? {} : options || undefined;
     return this;
   }
 
@@ -796,31 +910,38 @@ export class Chat<S = unknown> {
     });
   }
 
+  private queueTarget() {
+    return { provider: this.provider, model: this.model, options: this.options };
+  }
+
+  /** Adds the messages that steer to a running ask, once middleware has seen each one. */
+  private joinSteering(context: MiddlewareContext): Promise<boolean> {
+    return this.messageQueue.joinTo(
+      this.messages,
+      this.queueTarget(),
+      this.messageQueue.steering,
+      (message) => runMiddleware(this.middlewares, "onQueuedMessage", context, message)
+    );
+  }
+
   private async runAsk(
     content: string | ContentPart[],
     options: AskOptions | undefined,
     frame: AskFrame
   ): Promise<ChatResponseString & { data: S }> {
+    // Taken before anything is awaited: what is queued from here on follows this question.
+    const waiting = this.messageQueue.waiting;
     const requestId = randomUUID();
     const state: Record<string, unknown> = {};
 
-    let messageContent: unknown = content;
     const files = [...(options?.images ?? []), ...(options?.files ?? [])];
-    if (files.length > 0) {
-      const processedFiles = await Promise.all(
-        files.map((f: string) =>
-          FileLoader.load(f, mergeFileSecurity(config.fileSecurity, this.options.fileSecurity))
-        )
-      );
-      const hasBinary = processedFiles.some(isBinaryContent);
-
-      ChatValidator.validateVision(this.provider, this.model, hasBinary, this.options);
-      messageContent = formatMultimodalContent(content, processedFiles);
-    }
+    const messageContent = await readContent(content, files, this.queueTarget());
 
     if (this.options.tools && this.options.tools.length > 0) {
       ChatValidator.validateTools(this.provider, this.model, true, this.options);
     }
+
+    validateWebSearch(this.provider, this.model, this.options);
 
     if (this.options.toolChoice || this.options.params?.tool_choice) {
       ChatValidator.validateToolChoice(
@@ -831,10 +952,8 @@ export class Chat<S = unknown> {
       );
     }
 
-    this.messages.push({
-      role: "user",
-      content: messageContent as MessageContent
-    });
+    await this.messageQueue.joinTo(this.messages, this.queueTarget(), waiting);
+    this.messages.push({ role: "user", content: messageContent });
     const askStart = this.messages.length;
     const endWith = endWithTool(
       options?.endWith !== undefined ? options.endWith : this.options.endWith
@@ -939,6 +1058,7 @@ export class Chat<S = unknown> {
         if (correctionAttempt > 0) context.messages = [...this.systemMessages, ...this.messages];
         // Prepare execution options
         const messagesToUse = context.messages || [];
+        await this.compactor.compactWhenDue(this.compactionContext(options?.signal, frame));
         let turnModel = routedModel(this.options.routeModel, {
           turn: 0,
           toolCalls: [],
@@ -948,7 +1068,10 @@ export class Chat<S = unknown> {
         const executeOptions = {
           model: turnModel,
           messages: applyRequestBudget(
-            windowToolResults(messagesToUse, this.options.keepToolResults),
+            windowToolResults(
+              this.compactor.view(messagesToUse, this.messages),
+              this.options.keepToolResults
+            ),
             budget
           ),
           tools: requestTools(this.options.tools as ToolDefinition[], messagesToUse),
@@ -968,6 +1091,7 @@ export class Chat<S = unknown> {
           thinking: options?.thinking ?? this.options.thinking,
           prediction: options?.prediction ?? this.options.prediction,
           promptCache: requestPromptCache(this.provider, turnModel, this.options.promptCache),
+          ...(this.options.webSearch && { webSearch: this.options.webSearch }),
           signal: options?.signal,
           ...this.options.params
         };
@@ -998,6 +1122,10 @@ export class Chat<S = unknown> {
             totalUsage.total_tokens += u.total_tokens;
             if (u.cached_tokens) {
               totalUsage.cached_tokens = (totalUsage.cached_tokens ?? 0) + u.cached_tokens;
+            }
+            if (u.web_search_requests) {
+              totalUsage.web_search_requests =
+                (totalUsage.web_search_requests ?? 0) + u.web_search_requests;
             }
             if (u.cost !== undefined) {
               totalUsage.cost = (totalUsage.cost ?? 0) + u.cost;
@@ -1048,6 +1176,9 @@ export class Chat<S = unknown> {
           response.attachments
         );
         assistantMessage.latency = firstLatency;
+        assistantMessage.citations = response.citations;
+        assistantMessage.webSources = response.webSources;
+        const sources: WebSource[] = [...(response.webSources ?? [])];
 
         // --- Content Policy Hooks (Output - Turn 1) ---
         assistantMessage = await runChainHandlers(afterResponseHandlers, assistantMessage);
@@ -1252,12 +1383,15 @@ export class Chat<S = unknown> {
           const stalled = stalls?.error(totalUsage);
           if (stalled) throw stalled;
 
+          await this.joinSteering(context);
+          await this.compactor.compactWhenDue(this.compactionContext(options?.signal, frame));
+
           // Content policy hooks see every request in the loop, as they do when streaming.
           const followUpMessages = await runChainHandlers(
             beforeRequestHandlers,
             applyRequestBudget(
               windowToolResults(
-                [...this.systemMessages, ...this.messages],
+                this.compactor.view([...this.systemMessages, ...this.messages], this.messages),
                 this.options.keepToolResults
               ),
               budget
@@ -1297,6 +1431,7 @@ export class Chat<S = unknown> {
                 options?.requestTimeout ?? this.options.requestTimeout ?? config.requestTimeout,
               prediction: options?.prediction ?? this.options.prediction,
               promptCache: requestPromptCache(this.provider, turnModel, this.options.promptCache),
+              ...(this.options.webSearch && { webSearch: this.options.webSearch }),
               signal: options?.signal,
               ...this.options.params
             },
@@ -1321,6 +1456,9 @@ export class Chat<S = unknown> {
             response.attachments
           );
           assistantMessage.latency = latency;
+          assistantMessage.citations = response.citations;
+          assistantMessage.webSources = response.webSources;
+          sources.push(...(response.webSources ?? []));
 
           assistantMessage = await runChainHandlers(afterResponseHandlers, assistantMessage);
 
@@ -1334,6 +1472,12 @@ export class Chat<S = unknown> {
           if (!response.tool_calls || response.tool_calls.length === 0) {
             await runAllHandlers(endMessageHandlers, assistantMessage);
           }
+        }
+
+        // A message that came while the model was answering is answered in the same ask.
+        if (!haltTriggered && !response.tool_calls?.length && (await this.joinSteering(context))) {
+          context.messages = [...this.systemMessages, ...this.messages];
+          continue;
         }
 
         // A turn that should have ended with a tool is reminded once, then fails.
@@ -1365,6 +1509,8 @@ export class Chat<S = unknown> {
         ) as unknown as ChatResponseString & { data: S };
         // What ask() returns covers every request in it, so its latency is their total.
         finalResponse.latency = totalLatency;
+        finalResponse.citations = assistantMessage.citations;
+        finalResponse.webSources = uniqueSources(sources);
         finalResponse.usageByModel = usageByModel;
 
         // 5. onResponse Hook
@@ -1442,7 +1588,9 @@ export class Chat<S = unknown> {
       this.options,
       this.messages,
       this.systemMessages,
-      this.sideUsage
+      this.sideUsage,
+      this.compactor,
+      this.messageQueue
     );
     return streamer.create(content, options);
   }

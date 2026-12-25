@@ -4,7 +4,14 @@ import { ToolDefinition } from "../../chat/Tool.js";
 import { ContentPart } from "../../chat/Content.js";
 import { ChatRequest, ThinkingConfig, Usage } from "../Provider.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
-import { AnthropicMessage, AnthropicContentBlock, AnthropicMessageRequest } from "./types.js";
+import {
+  AnthropicMessage,
+  AnthropicContentBlock,
+  AnthropicMessageRequest,
+  AnthropicUsage
+} from "./types.js";
+import { searchUsage } from "../../chat/WebSearch.js";
+import { searchedBlocks, webSearchTool } from "./WebSearch.js";
 import { Capabilities } from "./Capabilities.js";
 import { DEFAULT_MAX_TOKENS } from "../../constants.js";
 
@@ -29,7 +36,8 @@ export function formatSystemPrompt(messages: Message[]): string | undefined {
 
 export function formatMessages(
   requestMessages: Message[],
-  deferredNames?: Set<string>
+  deferredNames?: Set<string>,
+  webSearch = false
 ): AnthropicMessage[] {
   const messages: AnthropicMessage[] = [];
   const searchCallIds = deferredNames ? toolSearchCallIds(requestMessages) : undefined;
@@ -40,7 +48,7 @@ export function formatMessages(
     const formatted =
       searchCallIds && deferredNames && msg.role === "tool" && searchCallIds.has(msg.tool_call_id!)
         ? formatToolSearchResult(msg, deferredNames)
-        : formatSingleMessage(msg);
+        : formatSingleMessage(msg, webSearch);
     const lastMsg = messages[messages.length - 1];
 
     if (lastMsg && lastMsg.role === formatted.role) {
@@ -94,7 +102,7 @@ function formatToolSearchResult(msg: Message, deferredNames: Set<string>): Anthr
   };
 }
 
-function formatSingleMessage(msg: Message): AnthropicMessage {
+function formatSingleMessage(msg: Message, webSearch = false): AnthropicMessage {
   const role: "user" | "assistant" = msg.role === "user" ? "user" : "assistant";
 
   // Handle Tool Responses (role: "tool")
@@ -118,6 +126,8 @@ function formatSingleMessage(msg: Message): AnthropicMessage {
 
     // Assistant text content
     const text = String(msg.content || "");
+    const searched = webSearch ? searchedBlocks(msg.tool_calls, text) : undefined;
+    if (searched) return { role: "assistant", content: searched };
     if (text.length > 0) {
       blocks.push({ type: "text", text });
     }
@@ -128,7 +138,7 @@ function formatSingleMessage(msg: Message): AnthropicMessage {
         type: "tool_use",
         id: toolCall.id,
         name: toolCall.function.name,
-        input: JSON.parse(toolCall.function.arguments)
+        input: JSON.parse(toolCall.function.arguments || "{}")
       });
     }
     return { role: "assistant", content: blocks };
@@ -252,6 +262,7 @@ export function buildMessageRequest(
     requestTimeout: _timeout,
     signal: _signal,
     promptCache,
+    webSearch,
     ...params
   } = request;
 
@@ -279,7 +290,7 @@ export function buildMessageRequest(
 
   const body: AnthropicMessageRequest = {
     model,
-    messages: formatMessages(request.messages, deferredNames),
+    messages: formatMessages(request.messages, deferredNames, !!webSearch),
     max_tokens: max_tokens || Capabilities.getMaxOutputTokens(model) || DEFAULT_MAX_TOKENS,
     system,
     ...params,
@@ -314,6 +325,10 @@ export function buildMessageRequest(
         : tools.map(toAnthropic);
   }
 
+  if (webSearch && tool_choice !== "none") {
+    body.tools = [...(body.tools ?? []), webSearchTool(webSearch)];
+  }
+
   if (tool_choice && tool_choice !== "none") {
     if (tool_choice === "auto") {
       body.tool_choice = { type: "auto" };
@@ -342,7 +357,7 @@ export function buildMessageRequest(
 }
 
 /** Whether the request sends a PDF, which needs the PDF beta header. */
-export function hasPdf(body: AnthropicMessageRequest): boolean {
+export function hasPdf(body: Pick<AnthropicMessageRequest, "messages">): boolean {
   return body.messages.some(
     (msg) => Array.isArray(msg.content) && msg.content.some((block) => block.type === "document")
   );
@@ -352,12 +367,7 @@ export function hasPdf(body: AnthropicMessageRequest): boolean {
  * NodeLLM usage from Anthropic's. Anthropic's input_tokens leave out cache reads and writes;
  * NodeLLM's input_tokens count every input token, so costs and totals include cached input.
  */
-export function toUsage(usage: {
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-}): Usage {
+export function toUsage(usage: AnthropicUsage): Usage {
   const cached = usage.cache_read_input_tokens || 0;
   const written = usage.cache_creation_input_tokens || 0;
   const input = usage.input_tokens + cached + written;
@@ -366,7 +376,8 @@ export function toUsage(usage: {
     output_tokens: usage.output_tokens,
     total_tokens: input + usage.output_tokens,
     cached_tokens: usage.cache_read_input_tokens,
-    cache_creation_tokens: usage.cache_creation_input_tokens
+    cache_creation_tokens: usage.cache_creation_input_tokens,
+    ...searchUsage(usage.server_tool_use?.web_search_requests)
   };
 }
 

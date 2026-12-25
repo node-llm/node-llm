@@ -72,6 +72,7 @@ const chat = NodeLLM.chat("grok-3");
 | `grok-2-1212`          | Chat, Streaming, Tools, Structured Output        |
 | `grok-2-vision-1212`   | Chat, Streaming, **Vision**, Structured Output   |
 | `grok-imagine-image`   | **Image Generation**                            |
+| `grok-imagine-video-1.5` | **Video Generation**                          |
 
 For the full list, run:
 
@@ -149,6 +150,40 @@ const response = await llm.paint("A futuristic city at night, cyberpunk style", 
 console.log(response.url); // URL of generated image
 ```
 
+### 🎬 Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+```ts
+const video = await llm.generateVideo("The mascot waves at the camera", {
+  image: "./first-frame.png",
+  durationSeconds: 8,
+  aspectRatio: "9:16",
+  resolution: "720p"
+});
+
+await video.save("./mascot.mp4");
+console.log(video.usage.cost); // US dollars, from xAI
+```
+
+`grok-imagine-video-1.5` is the default model. xAI's link to a video is temporary, so NodeLLM downloads the video at once. If that download fails, `video.data` is empty and `video.url` holds the link. Sound is off unless you set `generateAudio: true`. See [Video and Music](../core-features/video-and-music.md) for all options.
+
+### 🔊 Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { voice: "eve", timestamps: "word" });
+await speech.save("morning.mp3");
+```
+
+xAI has one speech model, so none is sent; `usage.model` says `grok-voice-tts-1.0`. The language is detected unless you pass `language`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+### 🔎 Web Search <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.29.0+</span>
+
+```ts
+const answer = await llm.chat("grok-4.7").withWebSearch().ask("What is new in Node.js?");
+console.log(answer.webSources);
+```
+
+Works on Grok 4 and later, through xAI's Responses API. See [Web Search](../core-features/web-search.md).
+
 ### 🛠️ Tool Calling
 
 ```ts
@@ -177,8 +212,11 @@ const response = await chat.withTool(WeatherTool).ask("What's the weather in Lon
 | Streaming             | ✅        |
 | Tool Calling          | ✅        |
 | Structured Output     | ✅        |
+| Web Search            | ✅        |
 | Vision                | ✅        |
 | Image Generation      | ✅        |
+| Video Generation      | ✅        |
+| Text to Speech        | ✅        |
 | Reasoning             | ✅        |
 | Embeddings            | ❌        |
 | Transcription         | ❌        |

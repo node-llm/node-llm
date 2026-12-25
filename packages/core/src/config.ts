@@ -1,6 +1,7 @@
 import type { ContextBudget } from "./chat/ContextBudget.js";
 import type { FileSecurity } from "./utils/FileSecurity.js";
 import type { ApiBaseSecurity } from "./utils/ApiBaseGuard.js";
+import type { MediaRetryOptions } from "./media/MediaRetry.js";
 /**
  * Global configuration for LLM providers.
  * Values are initialized from environment variables but can be overridden programmatically.
@@ -21,10 +22,34 @@ export interface NodeLLMConfig {
   xaiApiBase?: string;
   mistralApiKey?: string;
   mistralApiBase?: string;
-  /** fal.ai key, for image generation and transcription */
+  /** ElevenLabs key, for text to speech */
+  elevenlabsApiKey?: string;
+  /** ElevenLabs endpoint, https://api.elevenlabs.io by default */
+  elevenlabsApiBase?: string;
+  /** fal.ai key, for image generation, transcription and speech */
   falApiKey?: string;
   /** fal queue endpoint, https://queue.fal.run by default */
   falApiBase?: string;
+  /**
+   * Google Vertex AI sign-in: a service-account JSON key (its text, or a path to the key file).
+   * Falls back to GOOGLE_APPLICATION_CREDENTIALS.
+   */
+  vertexCredentials?: string;
+  /** An OAuth access token for Vertex AI, instead of a service-account key */
+  vertexAccessToken?: string;
+  /** Google Cloud project; the key's project_id by default. Falls back to GOOGLE_CLOUD_PROJECT. */
+  vertexProject?: string;
+  /** Location for Gemini models on Vertex AI, "global" by default. Falls back to GOOGLE_CLOUD_LOCATION. */
+  vertexLocation?: string;
+  /** Region for models served only in regions (Veo, Lyria, Imagen), "us-central1" by default */
+  vertexRegion?: string;
+  /**
+   * How many media jobs (pictures, videos, music) may run at once per provider; 1 runs them one
+   * at a time, for a low quota. No limit by default.
+   */
+  mediaConcurrency?: number;
+  /** Retries of rate limits (429) and server errors (5xx) in media requests */
+  mediaRetry?: MediaRetryOptions;
   azureApiKey?: string;
   /** The address the Azure portal shows: a deployment's, a model endpoint's, or the resource's */
   azureApiBase?: string;
@@ -45,6 +70,8 @@ export interface NodeLLMConfig {
   bedrockApiBase?: string; // Custom endpoint override (e.g. for a proxy/gateway)
   bedrockGuardrailIdentifier?: string; // AWS Guardrail ID
   bedrockGuardrailVersion?: string; // AWS Guardrail Version
+  /** Where Bedrock writes generated videos, such as s3://my-bucket/videos */
+  bedrockVideoS3Uri?: string;
   // General options
   debug?: boolean;
   maxToolCalls?: number;
@@ -92,6 +119,7 @@ import {
   DEFAULT_XAI_BASE_URL,
   DEFAULT_MISTRAL_BASE_URL,
   DEFAULT_FAL_BASE_URL,
+  DEFAULT_ELEVENLABS_BASE_URL,
   DEFAULT_TYPESAFE_BASE_URL,
   DEFAULT_BEDROCK_REGION,
   ToolExecutionMode,
@@ -114,8 +142,15 @@ export class Configuration implements NodeLLMConfig {
   private _xaiApiBase?: string;
   private _mistralApiKey?: string;
   private _mistralApiBase?: string;
+  private _elevenlabsApiKey?: string;
+  private _elevenlabsApiBase?: string;
   private _falApiKey?: string;
   private _falApiBase?: string;
+  private _vertexCredentials?: string;
+  private _vertexAccessToken?: string;
+  private _vertexProject?: string;
+  private _vertexLocation?: string;
+  private _vertexRegion?: string;
   private _azureApiKey?: string;
   private _azureApiBase?: string;
   private _azureAuthToken?: string;
@@ -243,6 +278,22 @@ export class Configuration implements NodeLLMConfig {
     this._mistralApiBase = v;
   }
 
+  public get elevenlabsApiKey(): string | undefined {
+    return this._elevenlabsApiKey ?? this.fromEnv("ELEVENLABS_API_KEY");
+  }
+  public set elevenlabsApiKey(v: string | undefined) {
+    this._elevenlabsApiKey = v;
+  }
+
+  public get elevenlabsApiBase(): string | undefined {
+    return (
+      this._elevenlabsApiBase ?? this.fromEnv("ELEVENLABS_API_BASE") ?? DEFAULT_ELEVENLABS_BASE_URL
+    );
+  }
+  public set elevenlabsApiBase(v: string | undefined) {
+    this._elevenlabsApiBase = v;
+  }
+
   public get falApiKey(): string | undefined {
     return this._falApiKey ?? this.fromEnv("FAL_KEY");
   }
@@ -255,6 +306,41 @@ export class Configuration implements NodeLLMConfig {
   }
   public set falApiBase(v: string | undefined) {
     this._falApiBase = v;
+  }
+
+  public get vertexCredentials(): string | undefined {
+    return this._vertexCredentials ?? this.fromEnv("GOOGLE_APPLICATION_CREDENTIALS");
+  }
+  public set vertexCredentials(v: string | undefined) {
+    this._vertexCredentials = v;
+  }
+
+  public get vertexAccessToken(): string | undefined {
+    return this._vertexAccessToken;
+  }
+  public set vertexAccessToken(v: string | undefined) {
+    this._vertexAccessToken = v;
+  }
+
+  public get vertexProject(): string | undefined {
+    return this._vertexProject ?? this.fromEnv("GOOGLE_CLOUD_PROJECT");
+  }
+  public set vertexProject(v: string | undefined) {
+    this._vertexProject = v;
+  }
+
+  public get vertexLocation(): string | undefined {
+    return this._vertexLocation ?? this.fromEnv("GOOGLE_CLOUD_LOCATION") ?? "global";
+  }
+  public set vertexLocation(v: string | undefined) {
+    this._vertexLocation = v;
+  }
+
+  public get vertexRegion(): string | undefined {
+    return this._vertexRegion ?? "us-central1";
+  }
+  public set vertexRegion(v: string | undefined) {
+    this._vertexRegion = v;
   }
 
   public get azureApiKey(): string | undefined {
@@ -393,6 +479,9 @@ export class Configuration implements NodeLLMConfig {
   public contextBudget: ContextBudget | null | undefined = undefined;
   public fileSecurity: FileSecurity | undefined = undefined;
   public apiBaseSecurity: ApiBaseSecurity | undefined = undefined;
+  public bedrockVideoS3Uri: string | undefined = undefined;
+  public mediaConcurrency: number | undefined = undefined;
+  public mediaRetry: MediaRetryOptions | undefined = undefined;
 
   /**
    * Returns a plain object with all configuration values.

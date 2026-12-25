@@ -1,8 +1,14 @@
+import {
+  citationsFromAnnotations,
+  sourcesFromCitations,
+  UrlCitation
+} from "../../chat/WebSearch.js";
 import { appendSseChunk } from "../../utils/sse.js";
 import { ChatRequest, ChatChunk } from "../Provider.js";
 import { APIError } from "../../errors/index.js";
 import { logger } from "../../utils/logger.js";
 import { handleDeepSeekError } from "./Errors.js";
+import { deepSeekSearchTool } from "./Chat.js";
 import { mapSystemMessages } from "../utils.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { streamSignal } from "../../utils/abort.js";
@@ -26,6 +32,7 @@ export class DeepSeekStreaming {
       headers: _headers,
       requestTimeout,
       signal: _signal,
+      webSearch,
       ...rest
     } = request;
 
@@ -40,12 +47,15 @@ export class DeepSeekStreaming {
 
     if (max_tokens) body.max_tokens = max_tokens;
     if (tools && tools.length > 0) body.tools = tools;
+    if (webSearch) body.tools = [...(tools ?? []), deepSeekSearchTool(webSearch)];
     if (response_format) body.response_format = response_format;
 
     // DeepSeek (and most OpenAI compatible) supports include_usage
     body.stream_options = { include_usage: true };
 
     let done = false;
+    let answer = "";
+    const annotations: UrlCitation[] = [];
     // Track tool calls being built across chunks
     const toolCallsMap = new Map<
       number,
@@ -113,6 +123,12 @@ export class DeepSeekStreaming {
           if (data === "[DONE]") {
             done = true;
 
+            // Their positions are in the whole answer, so they wait for its end.
+            const citations = citationsFromAnnotations(annotations, answer);
+            if (citations.length) {
+              yield { content: "", citations, webSources: sourcesFromCitations(citations) };
+            }
+
             // Yield final tool calls if any were accumulated
             if (toolCallsMap.size > 0) {
               const toolCalls = Array.from(toolCallsMap.values()).map((tc) => ({
@@ -152,6 +168,9 @@ export class DeepSeekStreaming {
                 thinking: deltaReasoning ? { text: deltaReasoning } : undefined
               };
             }
+
+            if (delta?.content) answer += delta.content;
+            if (delta?.annotations) annotations.push(...delta.annotations);
 
             // Handle tool calls delta
             if (delta?.tool_calls) {

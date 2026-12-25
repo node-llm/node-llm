@@ -14,6 +14,8 @@ import {
   BedrockContentBlock,
   BedrockConverseRequest
 } from "./types.js";
+import type { WebSearchOptions } from "../../chat/WebSearch.js";
+import { groundingTool } from "./WebSearch.js";
 import { ThinkingConfig, ToolChoice } from "../../providers/Provider.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,10 +101,11 @@ export function convertMessages(messages: Message[]): {
 
     // User messages
     if (msg.role === "user") {
-      bedrockMessages.push({
-        role: "user",
-        content: messageContentToBlocks(msg.content)
-      });
+      const content = messageContentToBlocks(msg.content);
+      const previous = bedrockMessages[bedrockMessages.length - 1];
+      // Converse wants roles to alternate, so a message after tool results or another one joins it.
+      if (previous?.role === "user") previous.content.push(...content);
+      else bedrockMessages.push({ role: "user", content });
       continue;
     }
 
@@ -223,6 +226,7 @@ export function buildConverseRequest(
     toolChoice?: ToolChoice;
     additionalModelRequestFields?: Record<string, any>;
     promptCache?: boolean;
+    webSearch?: WebSearchOptions;
   }
 ): BedrockConverseRequest {
   const { messages: bedrockMessages, system } = convertMessages(messages);
@@ -245,6 +249,12 @@ export function buildConverseRequest(
   const toolConfig = convertTools(tools, options?.toolChoice);
   if (toolConfig) {
     request.toolConfig = toolConfig;
+  }
+  if (options?.webSearch && options.toolChoice !== "none") {
+    request.toolConfig = {
+      ...toolConfig,
+      tools: [...(toolConfig?.tools ?? []), groundingTool(options.webSearch)]
+    };
   }
 
   if (options?.guardrail) {

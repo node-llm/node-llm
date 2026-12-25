@@ -15,16 +15,26 @@ import {
   registerMistralProvider,
   registerTypeSafeProvider,
   registerAzureProvider,
-  registerFalProvider
+  registerFalProvider,
+  registerElevenLabsProvider,
+  registerVertexProvider
 } from "./providers/registry.js";
 import { GeneratedImage } from "./image/GeneratedImage.js";
+import { GeneratedVideo, GeneratedMusic, GeneratedSpeech } from "./media/GeneratedMedia.js";
+import { withMediaRetry } from "./media/MediaRetry.js";
+import { mediaAccount, sharedLimit } from "./media/sharedLimit.js";
 import { ModelRegistry } from "./models/ModelRegistry.js";
 import { PricingRegistry } from "./models/PricingRegistry.js";
 import { Model } from "./models/types.js";
 import { Transcription } from "./transcription/Transcription.js";
 import { Moderation } from "./moderation/Moderation.js";
 import { Embedding } from "./embedding/Embedding.js";
-import { EmbeddingRequest } from "./providers/Provider.js";
+import {
+  EmbeddingRequest,
+  VideoRequest,
+  MusicRequest,
+  SpeechRequest
+} from "./providers/Provider.js";
 import {
   ProviderNotConfiguredError,
   UnsupportedFeatureError,
@@ -73,7 +83,9 @@ const PROVIDER_REGISTRARS: Record<string, () => void> = {
   mistral: registerMistralProvider,
   typesafe: registerTypeSafeProvider,
   azure: registerAzureProvider,
-  fal: registerFalProvider
+  fal: registerFalProvider,
+  elevenlabs: registerElevenLabsProvider,
+  vertex: registerVertexProvider
 };
 
 export class NodeLLMCore {
@@ -253,17 +265,194 @@ export class NodeLLMCore {
         throw new ModelCapabilityError(model, "image generation");
       }
 
-      const response = await provider.paint({
+      const request = {
         prompt: currentPrompt,
         ...options,
         model,
         requestTimeout: options?.requestTimeout ?? this.config.requestTimeout
-      });
+      };
+      const response = await this.runImageJob(
+        provider,
+        () => provider.paint!(request),
+        options?.signal as AbortSignal | undefined
+      );
 
       const imageResult = new GeneratedImage(response);
       await runMiddleware(middlewares, "onResponse", context, imageResult);
 
       return imageResult;
+    } catch (error) {
+      await runMiddleware(middlewares, "onError", context, error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Runs an image request with the `mediaConcurrency` and `mediaRetry` settings, for providers
+   * whose image call is one HTTP request. Without those settings it is a plain call. Providers
+   * that queue a job retry inside it instead, so a retry never starts, and charges, a second job.
+   */
+  private async runImageJob<T>(
+    provider: Provider,
+    call: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    if (!provider.singleCallImages) return call();
+    const { mediaRetry } = this.config;
+    const job = mediaRetry ? () => withMediaRetry(call, mediaRetry, signal) : call;
+    return this.runLimited(provider, job, signal);
+  }
+
+  private runLimited<T>(
+    provider: Provider,
+    job: () => Promise<T>,
+    signal?: AbortSignal
+  ): Promise<T> {
+    const limit = sharedLimit(mediaAccount(provider.id), this.config.mediaConcurrency);
+    return limit ? limit.run(job, signal) : job();
+  }
+
+  /**
+   * Generates a video and waits for the provider's job to finish. Pass `image` for the first
+   * frame. The result has the bytes and `usage` (model, seconds and, when priced, cost).
+   */
+  async generateVideo(
+    prompt: string,
+    options?: Partial<VideoRequest> & {
+      assumeModelExists?: boolean;
+      middlewares?: Middleware[];
+    }
+  ): Promise<GeneratedVideo> {
+    const provider = this.ensureProviderSupport("generateVideo");
+    const model = resolveModelAlias(options?.model || provider.defaultModel("video"), provider.id);
+    const { assumeModelExists, middlewares: extra, ...request } = options ?? {};
+
+    const context: MiddlewareContext = {
+      requestId: randomUUID(),
+      provider: provider.id,
+      model,
+      input: prompt,
+      videoOptions: options,
+      state: {}
+    };
+    const middlewares = [...this.middlewares, ...(extra || [])];
+
+    try {
+      await runMiddleware(middlewares, "onRequest", context);
+      if (assumeModelExists) {
+        logger.warn(`Skipping validation for model ${model}`);
+      } else if (provider.capabilities?.supportsVideoGeneration?.(model) === false) {
+        throw new ModelCapabilityError(model, "video generation");
+      }
+
+      const response = await provider.generateVideo({
+        ...request,
+        prompt: (context.input as string) || prompt,
+        model
+      });
+      const result = new GeneratedVideo(response);
+      await runMiddleware(middlewares, "onResponse", context, result);
+      return result;
+    } catch (error) {
+      await runMiddleware(middlewares, "onError", context, error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Generates a music track. The result has the audio bytes and `usage`.
+   */
+  async generateMusic(
+    prompt: string,
+    options?: Partial<MusicRequest> & {
+      assumeModelExists?: boolean;
+      middlewares?: Middleware[];
+    }
+  ): Promise<GeneratedMusic> {
+    const provider = this.ensureProviderSupport("generateMusic");
+    const model = resolveModelAlias(options?.model || provider.defaultModel("music"), provider.id);
+    const { assumeModelExists, middlewares: extra, ...request } = options ?? {};
+
+    const context: MiddlewareContext = {
+      requestId: randomUUID(),
+      provider: provider.id,
+      model,
+      input: prompt,
+      musicOptions: options,
+      state: {}
+    };
+    const middlewares = [...this.middlewares, ...(extra || [])];
+
+    try {
+      await runMiddleware(middlewares, "onRequest", context);
+      if (assumeModelExists) {
+        logger.warn(`Skipping validation for model ${model}`);
+      } else if (provider.capabilities?.supportsMusicGeneration?.(model) === false) {
+        throw new ModelCapabilityError(model, "music generation");
+      }
+
+      const response = await provider.generateMusic({
+        ...request,
+        prompt: (context.input as string) || prompt,
+        model
+      });
+      const result = new GeneratedMusic(response);
+      await runMiddleware(middlewares, "onResponse", context, result);
+      return result;
+    } catch (error) {
+      await runMiddleware(middlewares, "onError", context, error as Error);
+      throw error;
+    }
+  }
+
+  /**
+   * Reads a text out. The result has the audio bytes, the voice and `usage`.
+   */
+  async speak(
+    input: string,
+    options?: Partial<SpeechRequest> & {
+      assumeModelExists?: boolean;
+      middlewares?: Middleware[];
+    }
+  ): Promise<GeneratedSpeech> {
+    const provider = this.ensureProviderSupport("speak");
+    const model = resolveModelAlias(options?.model || provider.defaultModel("speech"), provider.id);
+    const { assumeModelExists, middlewares: extra, ...request } = options ?? {};
+
+    const context: MiddlewareContext = {
+      requestId: randomUUID(),
+      provider: provider.id,
+      model,
+      input,
+      speechOptions: options,
+      state: {}
+    };
+    const middlewares = [...this.middlewares, ...(extra || [])];
+
+    try {
+      await runMiddleware(middlewares, "onRequest", context);
+      if (assumeModelExists) {
+        logger.warn(`Skipping validation for model ${model}`);
+      } else if (provider.capabilities?.supportsSpeech?.(model) === false) {
+        throw new ModelCapabilityError(model, "text to speech");
+      }
+
+      const call = () =>
+        provider.speak({
+          ...request,
+          input: (context.input as string) || input,
+          model
+        });
+      const response = provider.singleCallSpeech
+        ? await this.runLimited(
+            provider,
+            () => withMediaRetry(call, this.config.mediaRetry, request.signal),
+            request.signal
+          )
+        : await call();
+      const result = new GeneratedSpeech(response);
+      await runMiddleware(middlewares, "onResponse", context, result);
+      return result;
     } catch (error) {
       await runMiddleware(middlewares, "onError", context, error as Error);
       throw error;

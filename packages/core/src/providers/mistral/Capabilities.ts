@@ -32,6 +32,11 @@ export class MistralCapabilities {
     return ModelRegistry.getMaxOutputTokens(modelId, "mistral") ?? 8_192;
   }
 
+  /** Mistral runs its web search as a tool, so it takes the models that take tools. */
+  static supportsWebSearch(modelId: string): boolean {
+    return this.supportsTools(modelId);
+  }
+
   static supportsVision(modelId: string): boolean {
     return ModelRegistry.supports(modelId, "vision", "mistral") || modelId.includes("pixtral");
   }

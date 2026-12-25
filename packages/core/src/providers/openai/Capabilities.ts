@@ -1,6 +1,7 @@
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { PricingRegistry } from "../../models/PricingRegistry.js";
 import { ModelPricing } from "../../models/types.js";
+import { isGptImageModel } from "./utils.js";
 
 export class Capabilities {
   static supportsTemperature(modelId: string): boolean {
@@ -46,8 +47,12 @@ export class Capabilities {
     return (
       ModelRegistry.supports(modelId, "image_generation", "openai") ||
       modelId.includes("dall-e") ||
-      modelId === "gpt-image-1"
+      isGptImageModel(modelId)
     );
+  }
+
+  static supportsSpeech(modelId: string): boolean {
+    return /(^|-)tts(-|$)/.test(modelId);
   }
 
   static supportsTranscription(modelId: string): boolean {
@@ -58,6 +63,14 @@ export class Capabilities {
   static supportsModeration(modelId: string): boolean {
     const model = this.findModel(modelId);
     return model?.modalities?.output?.includes("moderation") ?? modelId.includes("moderation");
+  }
+
+  /** Whether the Responses API's web search takes the model: GPT-4o, 4.1, o3 and later. */
+  static supportsWebSearch(modelId: string): boolean {
+    return (
+      /^(ft:)?(gpt-(4o|4\.1|[5-9])|o[3-9])/.test(modelId) &&
+      !/^gpt-4\.1-nano|^o3-mini|-(audio|realtime|transcribe|tts|image)/.test(modelId)
+    );
   }
 
   static supportsReasoning(modelId: string): boolean {

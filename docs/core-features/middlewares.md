@@ -233,6 +233,8 @@ It matches patterns, so it catches common formats, not names, addresses or data 
 
 A middleware's `onToolResult(ctx, toolCall, content, { isError })` may return `{ content }` to change any tool result the model is sent, a tool's error included, as this one does. `onToolCallEnd` may too, for successful calls.
 
+`onQueuedMessage(ctx, message)` sees a message added with [`chat.queue()`](long-conversations.md#adding-messages-while-it-works) before it joins a running ask, and may change it in place.
+
 ### 2. CostGuardMiddleware
 Monitors accumulated cost during a session (especially useful for multi-turn tool calling loops) and throws an error if a defined budget is exceeded.
 

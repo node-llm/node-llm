@@ -57,13 +57,15 @@ const chat = llm.chat("gpt-5").withParams({
 - **Models**: `gpt-5`, `gpt-5-mini`, `o3`, `o4-mini`, etc.
 - **Vision**: Specific models like `gpt-5` support image analysis.
 - **Tools**: Fully supported, including parallel tool execution.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Responses API. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Automatic tracking of reasoning tokens and costs for `o1` and `o3` models.
 - **Smart Developer Role**: Modern instructions are automatically mapped to the `developer` role for compatible models when using the official API.
 - **Strict Structured Output**: Supports OpenAI's "Strict Mode" for 100% schema adherence.
 - **Predicted Outputs**: Optimize latency for code-editing tasks by providing expected output previews.
 - **Embeddings**: Vector generation via `text-embedding-3-small`/`text-embedding-3-large`.
-- **Image Generation & Editing**: DALL-E and `gpt-image-1` generation, plus in-painting/edits and variations via `paint()`.
+- **Image Generation & Editing**: GPT Image generation, plus in-painting and edits, via `paint()`. The default is `gpt-image-2.6-flare`; the result is image data, not a link.
 - **Transcription**: Audio transcription via Whisper, including word-level timestamps.
+- **Text to Speech** (v1.28.0+): `speak()` with `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. OpenAI shuts these down on 2027-01-06; see [Text to Speech](../core-features/text-to-speech.md#providers) for other providers.
 - **Moderation**: Content moderation via the `omni-moderation`/`text-moderation` model family.
 
 ---
@@ -95,7 +97,7 @@ class MyTool extends Tool {
 
 ## Tools on GPT-5.6
 
-OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Streaming such a request returns the answer as one chunk.
+OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Since v1.29.0, streaming such a request streams its text; before, the answer came as one chunk.
 
 ## Predicted Outputs
 

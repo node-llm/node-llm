@@ -1,15 +1,11 @@
 import type { SideUsage } from "./SideUsage.js";
+import { Compactor } from "./Compaction.js";
+import { MessageQueue, messageContent as readContent } from "./MessageQueue.js";
 import { toolErrorText } from "./ToolErrorText.js";
-import { mergeFileSecurity } from "../utils/FileSecurity.js";
 import { windowToolResults } from "./ToolResultWindow.js";
 import { applyRequestBudget, budgetLimits, cutToolResult } from "./ContextBudget.js";
 import { Message } from "./Message.js";
-import {
-  ContentPart,
-  isBinaryContent,
-  formatMultimodalContent,
-  MessageContent
-} from "./Content.js";
+import { ContentPart } from "./Content.js";
 import { ChatOptions } from "./ChatOptions.js";
 import { Provider, ChatChunk, Usage, ThinkingResult } from "../providers/Provider.js";
 import { ChatResponseString } from "./ChatResponse.js";
@@ -18,7 +14,6 @@ import { Stream } from "../streaming/Stream.js";
 import { config } from "../config.js";
 import { ToolExecutionMode, DEFAULT_MAX_TOOL_CALLS } from "../constants.js";
 import { AskOptions } from "./Chat.js";
-import { FileLoader } from "../utils/FileLoader.js";
 import { toJsonSchema } from "../schema/to-json-schema.js";
 import { ToolDefinition, ToolCall } from "./Tool.js";
 import { ChatValidator } from "./Validation.js";
@@ -27,6 +22,7 @@ import { logger } from "../utils/logger.js";
 import { CostLimitError, EndToolNotCalledError, ToolCallLimitError } from "../errors/index.js";
 import { calledTool, endWithTool } from "./EndWith.js";
 import { stallWatch } from "./StallGuard.js";
+import { Citation, uniqueSources, validateWebSearch, WebSource } from "./WebSearch.js";
 import { ResponseFormat } from "../providers/Provider.js";
 import { ModelRegistry } from "../models/ModelRegistry.js";
 import { Middleware, MiddlewareContext, ToolErrorDirective } from "../types/Middleware.js";
@@ -68,7 +64,9 @@ export class ChatStream {
     private readonly options: ChatOptions = {},
     messages?: Message[],
     systemMessages?: Message[],
-    private readonly sideUsage?: SideUsage
+    private readonly sideUsage?: SideUsage,
+    private readonly compactor = new Compactor(),
+    private readonly queue = new MessageQueue()
   ) {
     this.messages = messages ?? [];
     this.systemMessages = systemMessages ?? [];
@@ -110,6 +108,8 @@ export class ChatStream {
   }
 
   create(content: string | ContentPart[], options: AskOptions = {}): Stream<ChatChunk> {
+    // Taken now, not when reading starts: what is queued from here on follows this question.
+    const waiting = this.queue.waiting;
     const controller = new AbortController();
     // Link the caller's signal (e.g. a client disconnect) so it stops the stream too.
     const callerSignal = options.signal;
@@ -191,25 +191,17 @@ export class ChatStream {
       );
 
       // Process Multimodal Content
-      let messageContent: MessageContent = content;
       const files = [...(requestOptions.images ?? []), ...(requestOptions.files ?? [])];
-
-      if (files.length > 0) {
-        const processedFiles = await Promise.all(
-          files.map((f: string) =>
-            FileLoader.load(f, mergeFileSecurity(config.fileSecurity, options.fileSecurity))
-          )
-        );
-        const hasBinary = processedFiles.some(isBinaryContent);
-
-        ChatValidator.validateVision(provider, model, hasBinary, options);
-        messageContent = formatMultimodalContent(content, processedFiles);
-      }
+      const queueTarget = { provider, model, options };
+      const messageContent = await readContent(content, files, queueTarget);
 
       if (options.tools && options.tools.length > 0) {
         ChatValidator.validateTools(provider, model, true, options);
       }
 
+      validateWebSearch(provider, model, options);
+
+      await self.queue.joinTo(messages, queueTarget, waiting);
       messages.push({ role: "user", content: messageContent });
       const askStart = messages.length;
       const endWith = endWithTool(options.endWith);
@@ -226,6 +218,12 @@ export class ChatStream {
       };
 
       try {
+        // Messages that steer join once middleware has seen each one.
+        const joinSteering = () =>
+          self.queue.joinTo(messages, queueTarget, self.queue.steering, (message) =>
+            runMiddleware(middlewares, "onQueuedMessage", context, message)
+          );
+
         // 1. onRequest Hook
         await runMiddleware(middlewares, "onRequest", context);
 
@@ -280,6 +278,10 @@ export class ChatStream {
             if (u.cached_tokens) {
               totalUsage.cached_tokens = (totalUsage.cached_tokens ?? 0) + u.cached_tokens;
             }
+            if (u.web_search_requests) {
+              totalUsage.web_search_requests =
+                (totalUsage.web_search_requests ?? 0) + u.web_search_requests;
+            }
             if (u.cost !== undefined) {
               totalUsage.cost = (totalUsage.cost ?? 0) + u.cost;
             }
@@ -296,10 +298,26 @@ export class ChatStream {
           let toolCalls: ToolCall[] | undefined;
           let finishReason: string | null | undefined;
           let currentTurnUsage: Usage | undefined;
+          const citations: Citation[] = [];
+          const webSources: WebSource[] = [];
+          let metadata: Record<string, unknown> | undefined;
 
+          await self.compactor.compactWhenDue({
+            provider,
+            model,
+            options,
+            systemMessages,
+            messages,
+            signal: abortController.signal,
+            beforeRequest: (list) => runChainHandlers(beforeRequestHandlers, list),
+            onUsage: (usage) => self.sideUsage?.count(usage)
+          });
           context.messages = [...systemMessages, ...messages];
           let requestMessages = applyRequestBudget(
-            windowToolResults(context.messages, options.keepToolResults),
+            windowToolResults(
+              self.compactor.view(context.messages, messages),
+              options.keepToolResults
+            ),
             budget
           );
           requestMessages = await runChainHandlers(beforeRequestHandlers, requestMessages);
@@ -325,6 +343,7 @@ export class ChatStream {
             thinking: options.thinking,
             prediction: options.prediction,
             promptCache: requestPromptCache(provider, turnModel, options.promptCache),
+            ...(options.webSearch && { webSearch: options.webSearch }),
             signal: abortController.signal,
             ...options.params
           };
@@ -372,6 +391,14 @@ export class ChatStream {
               yield chunk;
             }
 
+            if (chunk.metadata) metadata = { ...metadata, ...chunk.metadata };
+
+            if (chunk.citations || chunk.webSources) {
+              citations.push(...(chunk.citations ?? []));
+              webSources.push(...(chunk.webSources ?? []));
+              if (!chunk.content && !chunk.thinking) yield chunk;
+            }
+
             if (chunk.tool_calls) {
               toolCalls = chunk.tool_calls;
             }
@@ -395,8 +422,11 @@ export class ChatStream {
             fullReasoning || undefined,
             toolCalls,
             finishReason,
-            options.schema
+            options.schema,
+            metadata
           );
+          if (citations.length) assistantResponse.citations = citations;
+          assistantResponse.webSources = uniqueSources(webSources);
 
           assistantResponse = await runChainHandlers(afterResponseHandlers, assistantResponse);
 
@@ -413,6 +443,8 @@ export class ChatStream {
 
           if (!toolCalls || toolCalls.length === 0) {
             await runAllHandlers(endMessageHandlers, assistantResponse);
+            // A message that came while the model was answering is answered in the same stream.
+            if (await joinSteering()) continue;
             // A turn that should have ended with a tool is reminded once, then fails.
             if (endWith && !calledTool(messages, askStart, endWith.tool)) {
               if (endWithReminded) throw new EndToolNotCalledError(endWith.tool, totalUsage);
@@ -584,6 +616,7 @@ export class ChatStream {
           }
           const stalled = stalls?.error(totalUsage);
           if (stalled) throw stalled;
+          await joinSteering();
           // Loop continues -> streaming next chunk
         }
 

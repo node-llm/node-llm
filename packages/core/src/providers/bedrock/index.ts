@@ -31,7 +31,10 @@ export function registerBedrockProvider() {
         endpoints: /\/model\/.*$/
       }),
       guardrailIdentifier: cfg.bedrockGuardrailIdentifier,
-      guardrailVersion: cfg.bedrockGuardrailVersion
+      guardrailVersion: cfg.bedrockGuardrailVersion,
+      videoS3Uri: cfg.bedrockVideoS3Uri,
+      mediaConcurrency: cfg.mediaConcurrency,
+      mediaRetry: cfg.mediaRetry
     };
 
     return new BedrockProvider(bedrockConfig);

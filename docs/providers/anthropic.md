@@ -71,6 +71,7 @@ const chat = llm.chat("claude-sonnet-5").withParams({
 - **Vision**: Analyzes images.
 - **PDF Support**: Can read and analyze PDF documents natively.
 - **Tools**: Fully supported.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Claude's web search tool. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Support for Extended Thinking and token-based thinking budgets on supported Claude models.
 
 ---

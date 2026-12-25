@@ -1,7 +1,9 @@
+import type { CompactionEvent, CompactionOptions } from "./Compaction.js";
 import type { RouteModel } from "./ModelRoute.js";
 import type { SubagentResponse } from "./AskFrame.js";
 import type { ContextBudget } from "./ContextBudget.js";
 import type { EndWith } from "./EndWith.js";
+import type { WebSearchOptions } from "./WebSearch.js";
 import type { StallGuard } from "./StallGuard.js";
 import type { AroundToolCall } from "./ToolCallOutcome.js";
 import type { FileSecurity } from "../utils/FileSecurity.js";
@@ -95,6 +97,10 @@ export interface ChatOptions {
    * off a budget set in `config`. See `ContextBudget`.
    */
   contextBudget?: ContextBudget | null;
+  /** Summarize older messages before the chat outgrows its model. See `Chat.withCompaction`. */
+  compaction?: CompactionOptions;
+  /** @internal See Chat.onCompaction */
+  onCompactionHandlers?: Array<(event: CompactionEvent) => void | Promise<void>>;
   /**
    * Cache the repeated start of each request (instructions, tools and earlier turns) on providers
    * that need asking to, such as Anthropic. Others cache automatically.
@@ -107,6 +113,8 @@ export interface ChatOptions {
    * `usageByModel` on what ask() returns.
    */
   routeModel?: RouteModel;
+  /** Let the model search the web with the provider's own search. See `Chat.withWebSearch`. */
+  webSearch?: WebSearchOptions;
   toolChoice?: ToolChoice;
   toolCalls?: "one" | "many" | number;
   onConfirmToolCall?: (toolCall: ToolCall) => Promise<boolean> | boolean;

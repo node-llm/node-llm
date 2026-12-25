@@ -2,6 +2,11 @@ import { ChatRequest, ChatResponse } from "../Provider.js";
 import { OpenAIChatResponse } from "./types.js";
 import { Capabilities } from "./Capabilities.js";
 import { handleOpenAIError } from "./Errors.js";
+import {
+  citationsFromAnnotations,
+  searchUsage,
+  sourcesFromCitations
+} from "../../chat/WebSearch.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { buildUrl } from "./utils.js";
 import { logger } from "../../utils/logger.js";
@@ -61,6 +66,7 @@ export class OpenAIChat {
       requestTimeout: _requestTimeout,
       signal,
       prediction,
+      webSearch,
       ...rest
     } = request;
 
@@ -96,6 +102,12 @@ export class OpenAIChat {
         return tool;
       });
     }
+
+    const searchTool =
+      webSearch && typeof this.providerOrUrl !== "string"
+        ? this.providerOrUrl.webSearchTool(webSearch)
+        : undefined;
+    if (searchTool) body.tools = [...((body.tools as unknown[]) ?? []), searchTool];
 
     if (request.tool_choice) {
       body.tool_choice = normalizeOpenAIToolChoice(request.tool_choice);
@@ -195,7 +207,8 @@ export class OpenAIChat {
           output_tokens: json.usage.completion_tokens,
           total_tokens: json.usage.total_tokens,
           cached_tokens: json.usage.prompt_tokens_details?.cached_tokens,
-          reasoning_tokens: json.usage.completion_tokens_details?.reasoning_tokens
+          reasoning_tokens: json.usage.completion_tokens_details?.reasoning_tokens,
+          ...searchUsage(json.usage.server_tool_use_details?.web_search_requests)
         }
       : undefined;
 
@@ -211,6 +224,9 @@ export class OpenAIChat {
       throw new Error("OpenAI returned empty response");
     }
 
+    const citations = citationsFromAnnotations(message?.annotations, content ?? "");
+    const webSources = sourcesFromCitations(citations);
+
     const calculatedUsage = usage
       ? ModelRegistry.calculateCost(usage, known.model, known.provider)
       : undefined;
@@ -221,7 +237,9 @@ export class OpenAIChat {
       usage: calculatedUsage,
       thinking: thinkingResult,
       reasoning: reasoningText,
-      finish_reason: json.choices[0]?.finish_reason ?? null
+      finish_reason: json.choices[0]?.finish_reason ?? null,
+      ...(citations.length && { citations }),
+      ...(webSources && { webSources })
     };
   }
 }

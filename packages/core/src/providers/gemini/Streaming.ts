@@ -1,144 +1,40 @@
 import { ChatRequest, ChatChunk } from "../Provider.js";
 import { ToolCall } from "../../chat/Tool.js";
-import { Capabilities } from "./Capabilities.js";
-import { handleGeminiError } from "./Errors.js";
-import { GeminiGenerateContentResponse } from "./types.js";
-import { GeminiChatUtils } from "./ChatUtils.js";
+import { searchUsage } from "../../chat/WebSearch.js";
+import { DirectGeminiApi, GeminiApi } from "./Api.js";
+import { readGrounding, rememberSearch } from "./Grounding.js";
+import { buildGenerateRequest } from "./Request.js";
+import { GeminiGenerateContentResponse, GeminiGroundingMetadata, GeminiPart } from "./types.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
-import { fetchWithTimeout } from "../../utils/fetch.js";
 import { streamSignal } from "../../utils/abort.js";
 
 export class GeminiStreaming {
   constructor(
-    private readonly baseUrl: string,
-    private readonly apiKey: string
+    baseUrl: string,
+    apiKey: string,
+    private readonly api: GeminiApi = new DirectGeminiApi(baseUrl, apiKey)
   ) {}
 
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const abortController = controller || new AbortController();
     const signal = streamSignal(request.signal, abortController.signal);
-    const temperature = Capabilities.normalizeTemperature(request.temperature, request.model);
-    const url = `${this.baseUrl}/models/${request.model}:streamGenerateContent?alt=sse`;
-
-    const { contents, systemInstructionParts } = await GeminiChatUtils.convertMessages(
-      request.messages
-    );
-
-    const generationConfig: Record<string, unknown> = {
-      temperature: temperature ?? undefined,
-      maxOutputTokens: request.max_tokens
-    };
-
-    if (request.response_format?.type === "json_object") {
-      generationConfig.responseMimeType = "application/json";
-    } else if (request.response_format?.type === "json_schema") {
-      generationConfig.responseMimeType = "application/json";
-      if (request.response_format.json_schema?.schema) {
-        generationConfig.responseJsonSchema = this.sanitizeSchema(
-          request.response_format.json_schema.schema
-        );
-      }
-    }
-
-    const {
-      model: _model,
-      messages: _messages,
-      tools: _tools,
-      temperature: _temp,
-      max_tokens: _max,
-      response_format: _format,
-      headers: _headers,
-      requestTimeout: _requestTimeout,
-      signal: _signal,
-      thinking: _thinking,
-      ...rest
-    } = request;
-
-    const payload: Record<string, unknown> = {
-      contents,
-      generationConfig: {
-        ...generationConfig,
-        ...((rest.generationConfig as Record<string, unknown>) || {})
-      },
-      ...rest
-    };
-
-    if (_thinking) {
-      payload.thinkingConfig = {
-        includeThoughts: true
-      };
-    }
-
-    if (systemInstructionParts.length > 0) {
-      payload.systemInstruction = { parts: systemInstructionParts };
-    }
-
-    if (request.tools && request.tools.length > 0 && request.tool_choice !== "none") {
-      payload.tools = [
-        {
-          functionDeclarations: request.tools.map((t) => ({
-            name: t.function.name,
-            description: t.function.description,
-            parametersJsonSchema: t.function.parameters
-          }))
-        }
-      ];
-
-      if (request.tool_choice) {
-        const modeMap: Record<string, string> = {
-          auto: "AUTO",
-          required: "ANY",
-          none: "NONE"
-        };
-        const mode = modeMap[request.tool_choice as string];
-        if (mode) {
-          payload.toolConfig = { functionCallingConfig: { mode } };
-        } else if (typeof request.tool_choice === "string") {
-          payload.toolConfig = {
-            functionCallingConfig: {
-              mode: "ANY",
-              allowedFunctionNames: [request.tool_choice]
-            }
-          };
-        } else if (
-          typeof request.tool_choice === "object" &&
-          "function" in (request.tool_choice as any)
-        ) {
-          payload.toolConfig = {
-            functionCallingConfig: {
-              mode: "ANY",
-              allowedFunctionNames: [(request.tool_choice as any).function.name]
-            }
-          };
-        }
-      }
-    }
+    const payload = await buildGenerateRequest(request, {
+      stream: true,
+      searchExcludesDomains: this.api.searchExcludesDomains
+    });
 
     let done = false;
     const toolCalls: ToolCall[] = [];
+    const allParts: GeminiPart[] = [];
+    let grounding: GeminiGroundingMetadata | undefined;
+    let answer = "";
 
     try {
-      logger.logRequest("Gemini", "POST", url, payload);
-
-      const response = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: {
-            "x-goog-api-key": this.apiKey,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify(payload),
-          signal
-        },
-        request.requestTimeout,
-        { coverBody: false }
-      );
-
-      if (!response.ok) {
-        await handleGeminiError(response, request.model);
-      }
+      const response = await this.api.send("streamGenerateContent", payload, {
+        ...request,
+        signal
+      });
 
       logger.debug("Gemini streaming started", {
         status: response.status,
@@ -156,8 +52,13 @@ export class GeminiStreaming {
       while (true) {
         const { value, done: readerDone } = await reader.read();
         if (readerDone) {
+          const { citations, webSources, metadata } = readGrounding(grounding, answer);
+          if (citations || webSources || metadata) {
+            yield { content: "", citations, webSources: webSources ?? [], metadata };
+          }
           // Yield tool calls if any were collected
           if (toolCalls.length > 0) {
+            rememberSearch(allParts, toolCalls);
             yield { content: "", tool_calls: toolCalls, done: true };
           }
           break;
@@ -182,11 +83,16 @@ export class GeminiStreaming {
             try {
               const json = JSON.parse(data) as GeminiGenerateContentResponse;
               const parts = json.candidates?.[0]?.content?.parts || [];
+              allParts.push(...parts);
+              // The last chunk that has it has all of it.
+              const found = json.candidates?.[0]?.groundingMetadata;
+              if (found) grounding = { ...grounding, ...found };
               for (const part of parts) {
                 if (part.text) {
                   if (part.thought) {
                     yield { content: "", thinking: { text: part.text } };
                   } else {
+                    answer += part.text;
                     yield { content: part.text };
                   }
                 }
@@ -214,7 +120,10 @@ export class GeminiStreaming {
                   input_tokens: json.usageMetadata.promptTokenCount,
                   output_tokens: json.usageMetadata.candidatesTokenCount,
                   total_tokens: json.usageMetadata.totalTokenCount,
-                  cached_tokens: json.usageMetadata.cachedContentTokenCount
+                  cached_tokens: json.usageMetadata.cachedContentTokenCount,
+                  ...searchUsage(
+                    readGrounding(json.candidates?.[0]?.groundingMetadata, "").searches
+                  )
                 };
 
                 const calculatedUsage = ModelRegistry.calculateCost(usage, request.model, "gemini");
@@ -239,31 +148,5 @@ export class GeminiStreaming {
         abortController.abort();
       }
     }
-  }
-
-  private sanitizeSchema(schema: unknown): unknown {
-    if (typeof schema !== "object" || schema === null) return schema;
-
-    const sanitized = { ...(schema as Record<string, unknown>) };
-
-    // Remove unsupported fields
-    delete sanitized.additionalProperties;
-    delete sanitized.$schema;
-    delete sanitized.$id;
-    delete sanitized.definitions;
-
-    // Recursively sanitize
-    if (sanitized.properties && typeof sanitized.properties === "object") {
-      const props = sanitized.properties as Record<string, unknown>;
-      for (const key in props) {
-        props[key] = this.sanitizeSchema(props[key]);
-      }
-    }
-
-    if (sanitized.items) {
-      sanitized.items = this.sanitizeSchema(sanitized.items);
-    }
-
-    return sanitized;
   }
 }

@@ -61,11 +61,13 @@ const chat = llm.chat("mistral-large-latest").withParams({
   - `pixtral-large-latest`: Vision-capable multimodal model.
   - `mistral-embed`: Text embedding model for semantic search.
 - **Tools**: Supported on all chat models.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Conversations API, with nothing stored. See [Web Search](../core-features/web-search.md).
 - **Vision**: Supported via `pixtral-large-latest` model.
 - **Streaming**: Full streaming support for all chat models.
 - **Structured Output**: Supported via JSON schema definitions.
 - **Embeddings**: Supported via `mistral-embed` model.
 - **Transcription**: Audio transcription via `voxtral-mini-latest`.
+- **Text to Speech** (v1.28.0+): `speak()` with Voxtral TTS.
 - **Moderation**: Content moderation via `mistral-moderation-latest`.
 
 ---
@@ -108,6 +110,17 @@ const transcription = await llm.transcribe("./meeting.mp3", {
 
 console.log(transcription.text);
 ```
+
+---
+
+## Text to Speech Example <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { voice: "gb_jane_neutral", language: "en" });
+await speech.save("morning.mp3");
+```
+
+The default model is `voxtral-mini-tts-3-0`. Mistral needs a voice: pass `voice`, or a recording to imitate as base64 in `providerOptions.ref_audio`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 

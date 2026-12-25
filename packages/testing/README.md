@@ -26,8 +26,18 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 **When to use**: To test application logic, edge cases (errors, rate limits), and rare tool-calling paths.
 
 - **Declarative**: Fluent API to define expected prompts and responses.
-- **Multimodal**: Native support for `chat`, `embed`, `paint`, `transcribe`, and `moderate`.
+- **Multimodal**: Native support for `chat`, `embed`, `paint`, `transcribe`, `speak`, `generateVideo`, `generateMusic`, and `moderate`.
 - **Streaming**: Simulate token-by-token delivery to test real-time UI logic.
+
+---
+
+## 📦 Installation
+
+```bash
+npm install --save-dev @node-llm/testing vitest
+```
+
+> npm 10 can fail here with `Cannot read properties of null (reading 'edgesOut')`. It is an npm bug that `npm install vitest@4` alone sets off too. Use npm 11 (`npm install -g npm@11`) or pnpm, or add `--legacy-peer-deps`.
 
 ---
 

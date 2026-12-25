@@ -1,4 +1,5 @@
 import { OpenAIProvider } from "../openai/OpenAIProvider.js";
+import type { OpenAISpeechDialect } from "../openai/Speech.js";
 import { config } from "../../config.js";
 import { DEFAULT_OLLAMA_BASE_URL } from "../../constants.js";
 import { OllamaModels } from "./Models.js";
@@ -30,11 +31,14 @@ export class OllamaProvider extends OpenAIProvider {
       supportsImageGeneration: (modelId: string) =>
         OllamaCapabilities.supportsImageGeneration(modelId),
       supportsTranscription: (modelId: string) => OllamaCapabilities.supportsTranscription(modelId),
+      // The voices and speech support come with each model; Ollama says when a model has none.
+      supportsSpeech: (_modelId: string) => true,
       supportsModeration: (modelId: string) => OllamaCapabilities.supportsModeration(modelId),
       supportsReasoning: (modelId: string) => OllamaCapabilities.supportsReasoning(modelId),
       supportsDeveloperRole: (_modelId: string) => false,
       supportsPrediction: (_modelId: string) => false,
       supportsTemperature: (_modelId: string) => true,
+      supportsWebSearch: (_modelId: string) => false,
       getContextWindow: (modelId: string) => OllamaCapabilities.getContextWindow(modelId)
     };
   }
@@ -43,7 +47,17 @@ export class OllamaProvider extends OpenAIProvider {
     return "Ollama";
   }
 
-  public override defaultModel(_feature?: string): string {
+  protected override speechDialect(): OpenAISpeechDialect {
+    return {
+      provider: "ollama",
+      defaultFormat: "wav",
+      ignores: ["language", "timestamps", "instructions", "speed"]
+    };
+  }
+
+  public override defaultModel(feature?: string): string {
+    // Chat models can't speak, so there is no speech model to fall back on.
+    if (feature === "speech") return "";
     return "llama3";
   }
 }

@@ -1,10 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { NodeLLMCore, ChatChunk, AskOptions, Usage } from "@node-llm/core";
+import type { NodeLLMCore, ChatChunk, AskOptions, ContentPart, Usage } from "@node-llm/core";
 import { BaseChat, type ChatRecord, type ChatOptions } from "../../BaseChat.js";
 import type { ChatStore } from "../../Store.js";
 import { toStore } from "./PrismaStore.js";
 import { StoppedByStoreError } from "../../errors.js";
 import { redactorFor, type StoreRedactor } from "../../redact.js";
+import {
+  answerFields,
+  isEmptySteeredRow,
+  StoredQueue,
+  StoredTurn,
+  type QueueSettings,
+  type StoredQueuedMessage
+} from "../../StoredTurn.js";
 
 export { type ChatRecord, type ChatOptions };
 
@@ -41,6 +49,7 @@ export class Chat extends BaseChat {
   private persistenceConfig: Required<NonNullable<ChatOptions["persistence"]>>;
   /** Set when the store asks to stop; the next request throws it instead */
   private stopReason?: string;
+  private messageQueue = new StoredQueue();
 
   constructor(
     prismaOrStore: unknown,
@@ -61,7 +70,7 @@ export class Chat extends BaseChat {
   /**
    * Internal prep for core Chat instance with persistence hooks.
    */
-  private async prepareCoreChat(history: any[] = [], assistantMessageId: string) {
+  private async prepareCoreChat(history: any[] = [], turn: StoredTurn) {
     const provider = this.localOptions.provider || this.record.provider;
     const model = this.localOptions.model || this.record.model;
 
@@ -93,7 +102,7 @@ export class Chat extends BaseChat {
       // Only persist if toolCalls persistence is enabled
       if (this.persistenceConfig.toolCalls) {
         await this.store.createToolCall({
-          messageId: assistantMessageId,
+          messageId: turn.messageId,
           toolCallId: call.id,
           name: call.function?.name || "unknown",
           arguments: JSON.stringify(call.function?.arguments || {}),
@@ -111,7 +120,7 @@ export class Chat extends BaseChat {
       if (this.persistenceConfig.toolCalls) {
         const resString = typeof result === "string" ? result : JSON.stringify(result);
 
-        await this.store.finishToolCall(assistantMessageId, call.id, {
+        await this.store.finishToolCall(turn.messageId, call.id, {
           result: resString,
           thought: (call as any).thought || null
         });
@@ -122,6 +131,7 @@ export class Chat extends BaseChat {
     });
 
     coreChat.beforeRequest(async () => {
+      await turn.saveJoined();
       if (this.stopReason !== undefined) throw new StoppedByStoreError(this.stopReason);
     });
 
@@ -134,7 +144,7 @@ export class Chat extends BaseChat {
       if (!this.persistenceConfig.requests) return;
       const recorded = await this.store.createRequest({
         chatId: this.id,
-        messageId: assistantMessageId,
+        messageId: turn.messageId,
         provider: sub.provider || "unknown",
         model: sub.model || "unknown",
         statusCode: 200,
@@ -143,6 +153,30 @@ export class Chat extends BaseChat {
         outputTokens: sub.usage?.output_tokens || 0,
         cachedTokens: sub.usage?.cached_tokens,
         cost: sub.usage?.cost || 0
+      });
+      if (recorded && recorded.stop !== undefined) this.stopReason = recorded.stop;
+    });
+
+    coreChat.onCompaction?.(async (event: any) => {
+      // Tool calls are not part of the next ask's history, so only a summary of what was stored
+      // before this ask can be used again.
+      const stored = history.filter((m) => m.role !== "system" && m.role !== "developer").length;
+      if (event.covered <= stored && this.localOptions.compaction) {
+        const resume = { summary: event.summary, covered: event.covered };
+        this.localOptions.compaction = { ...this.localOptions.compaction, resume };
+      }
+      if (!this.persistenceConfig.requests) return;
+      const recorded = await this.store.createRequest({
+        chatId: this.id,
+        messageId: turn.messageId,
+        provider: event.provider,
+        model: event.model,
+        statusCode: 200,
+        duration: event.latency || 0,
+        inputTokens: event.usage?.input_tokens || 0,
+        outputTokens: event.usage?.output_tokens || 0,
+        cachedTokens: event.usage?.cached_tokens,
+        cost: event.usage?.cost || 0
       });
       if (recorded && recorded.stop !== undefined) this.stopReason = recorded.stop;
     });
@@ -157,12 +191,13 @@ export class Chat extends BaseChat {
         const modified = await h(finalResp);
         if (modified) finalResp = modified;
       }
+      turn.answered(finalResp);
 
       // Only persist if requests persistence is enabled
       if (this.persistenceConfig.requests) {
         const recorded = await this.store.createRequest({
           chatId: this.id,
-          messageId: assistantMessageId,
+          messageId: turn.messageId,
           provider: finalResp.provider || provider || "unknown",
           model: finalResp.model || model || "unknown",
           statusCode: 200,
@@ -232,50 +267,57 @@ export class Chat extends BaseChat {
   }
 
   /**
-   * Send a message and persist the conversation.
+   * Adds a user message while an ask is running, from anywhere in the app. It joins after the next
+   * round of tool results, or after the answer, which then goes on to answer it too; with
+   * `steer: false`, or when nothing is running, it goes before the next ask's own message. It is
+   * saved when it joins. Needs @node-llm/core 1.31.0.
+   */
+  queue(content: string | ContentPart[], options?: QueueSettings): StoredQueuedMessage {
+    return this.messageQueue.add(content, options);
+  }
+
+  /** The messages still waiting, oldest first. They live in memory, not in the store. */
+  get queuedMessages(): readonly StoredQueuedMessage[] {
+    return this.messageQueue.waiting;
+  }
+
+  /** Takes the oldest waiting message out of the queue, to ask it on its own. */
+  takeQueued(): StoredQueuedMessage | undefined {
+    return this.messageQueue.take();
+  }
+
+  /** The stored conversation before this turn, as core takes it. */
+  private async historyBefore(turn: StoredTurn) {
+    const records = await this.store.listMessages(this.id, { excludeIds: turn.rowIds });
+    return records
+      .filter((m) => !isEmptySteeredRow(m))
+      .map((m: any) => ({ role: m.role, content: m.content || "" }));
+  }
+
+  /**
+   * Send a message and persist the conversation. With messages queued while it runs, the record
+   * returned is the last answer's; `messages()` has the ones before.
    */
   async ask(message: string, options: AskOptions = {}): Promise<MessageRecord> {
-    const userMessage = await this.store.createMessage({
-      chatId: this.id,
-      role: "user",
-      content: message
-    });
-
-    const assistantMessage = await this.store.createMessage({
-      chatId: this.id,
-      role: "assistant",
-      content: null
-    });
+    // Read before anything is awaited: what is queued from here on follows this message.
+    const queued = this.messageQueue.starting();
+    const turn = await StoredTurn.open(this.store, this.id, message, this.messageQueue, queued);
 
     try {
-      const historyRecords = await this.store.listMessages(this.id, {
-        excludeIds: [userMessage.id, assistantMessage.id]
-      });
+      const coreChat = await this.prepareCoreChat(await this.historyBefore(turn), turn);
+      const response = await turn.run<Promise<any>>(coreChat, () => coreChat.ask(message, options));
 
-      const history = historyRecords.map((m: any) => ({
-        role: m.role,
-        content: m.content || ""
-      }));
-
-      const coreChat = await this.prepareCoreChat(history, assistantMessage!.id);
-      const response = await coreChat.ask(message, options);
-
-      return (await this.store.updateMessage(assistantMessage.id, {
-        content: response.content,
-        contentRaw: JSON.stringify(response.meta),
-        inputTokens: response.usage?.input_tokens || 0,
-        outputTokens: response.usage?.output_tokens || 0,
-        thinkingText: response.thinking?.text || null,
-        thinkingSignature: response.thinking?.signature || null,
-        thinkingTokens: response.thinking?.tokens || null,
-        modelId: response.model || null,
-        provider: response.provider || null
+      return (await turn.finish({
+        ...answerFields(response),
+        content: response.content
       })) as MessageRecord;
     } catch (error) {
       // Delete the empty assistant message, but keep the user message
       // so there's a record of what was asked (useful for debugging)
-      await this.store.deleteMessage(assistantMessage.id);
+      await turn.fail();
       throw error;
+    } finally {
+      turn.close();
     }
   }
 
@@ -283,37 +325,51 @@ export class Chat extends BaseChat {
    * Stream a response and persist the conversation.
    * Yields ChatChunk objects for full visibility of thinking, content, and tools.
    */
-  async *askStream(
+  askStream(
     message: string,
     options: AskOptions = {}
   ): AsyncGenerator<ChatChunk, MessageRecord, undefined> {
-    const userMessage = await this.store.createMessage({
-      chatId: this.id,
-      role: "user",
-      content: message
-    });
+    return this.streamTurn(message, options, this.messageQueue.starting());
+  }
 
-    const assistantMessage = await this.store.createMessage({
-      chatId: this.id,
-      role: "assistant",
-      content: null
-    });
+  private async *streamTurn(
+    message: string,
+    options: AskOptions,
+    queued: ReturnType<StoredQueue["starting"]>
+  ): AsyncGenerator<ChatChunk, MessageRecord, undefined> {
+    let fullContent = "";
+    let metadata: any = {};
+    /** The answer so far as its row, starting the next one */
+    const takeAnswer = () => {
+      const answer = {
+        content: fullContent,
+        contentRaw: JSON.stringify(metadata),
+        inputTokens: metadata.input_tokens || 0,
+        outputTokens: metadata.output_tokens || 0,
+        thinkingText: metadata.thinking?.text || null,
+        thinkingSignature: metadata.thinking?.signature || null,
+        thinkingTokens: metadata.thinking?.tokens || null,
+        modelId: this.localOptions.model || this.record.model || null,
+        provider: this.localOptions.provider || this.record.provider || null
+      };
+      fullContent = "";
+      metadata = {};
+      return answer;
+    };
+    const turn = await StoredTurn.open(
+      this.store,
+      this.id,
+      message,
+      this.messageQueue,
+      queued,
+      takeAnswer
+    );
 
     try {
-      const historyRecords = await this.store.listMessages(this.id, {
-        excludeIds: [userMessage.id, assistantMessage.id]
-      });
-
-      const history = historyRecords.map((m: any) => ({
-        role: m.role,
-        content: m.content || ""
-      }));
-
-      const coreChat = await this.prepareCoreChat(history, assistantMessage!.id);
-      const stream = coreChat.stream(message, options);
-
-      let fullContent = "";
-      let metadata: any = {};
+      const coreChat = await this.prepareCoreChat(await this.historyBefore(turn), turn);
+      const stream = turn.run<AsyncIterable<ChatChunk>>(coreChat, () =>
+        coreChat.stream(message, options)
+      );
 
       for await (const chunk of stream) {
         if (chunk.content) {
@@ -331,24 +387,20 @@ export class Chat extends BaseChat {
             metadata.thinking.text = (metadata.thinking.text || "") + chunk.thinking.text;
           }
         }
+        for (const key of ["citations", "webSources"]) {
+          const found = (chunk as any)[key];
+          if (found) metadata[key] = [...(metadata[key] || []), ...found];
+        }
       }
 
-      return (await this.store.updateMessage(assistantMessage.id, {
-        content: fullContent,
-        contentRaw: JSON.stringify(metadata),
-        inputTokens: metadata.input_tokens || 0,
-        outputTokens: metadata.output_tokens || 0,
-        thinkingText: metadata.thinking?.text || null,
-        thinkingSignature: metadata.thinking?.signature || null,
-        thinkingTokens: metadata.thinking?.tokens || null,
-        modelId: this.localOptions.model || this.record.model || null,
-        provider: this.localOptions.provider || this.record.provider || null
-      })) as MessageRecord;
+      return (await turn.finish(takeAnswer())) as MessageRecord;
     } catch (error) {
       // Delete the empty assistant message, but keep the user message
       // so there's a record of what was asked (useful for debugging)
-      await this.store.deleteMessage(assistantMessage.id);
+      await turn.fail();
       throw error;
+    } finally {
+      turn.close();
     }
   }
 

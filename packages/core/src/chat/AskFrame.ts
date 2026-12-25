@@ -81,6 +81,8 @@ export function addToParents(frame: AskFrame | undefined, usage: Usage): void {
     total.output_tokens += usage.output_tokens ?? 0;
     total.total_tokens += usage.total_tokens ?? 0;
     if (usage.cached_tokens) total.cached_tokens = (total.cached_tokens ?? 0) + usage.cached_tokens;
+    if (usage.web_search_requests)
+      total.web_search_requests = (total.web_search_requests ?? 0) + usage.web_search_requests;
     if (usage.cost !== undefined) total.cost = (total.cost ?? 0) + usage.cost;
   }
   for (let parent = frame?.parent; parent; parent = parent.parent) {
@@ -105,6 +107,8 @@ export function addToParentsByModel(
     total.output_tokens += usage.output_tokens ?? 0;
     total.total_tokens += usage.total_tokens ?? 0;
     if (usage.cached_tokens) total.cached_tokens = (total.cached_tokens ?? 0) + usage.cached_tokens;
+    if (usage.web_search_requests)
+      total.web_search_requests = (total.web_search_requests ?? 0) + usage.web_search_requests;
     if (usage.cost !== undefined) total.cost = (total.cost ?? 0) + usage.cost;
   }
 }

@@ -2,6 +2,137 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.16.0] - 2026-12-25 (@node-llm/orm)
+
+### Features
+
+- **Queued Messages**: stored chats and agent sessions have `queue()`, `queuedMessages` and `takeQueued()`, as core's chats do. A queued message is saved when it joins, and an answer it follows gets a row of its own, so the store keeps the conversation in the order the model saw it. No migration is needed. Needs `@node-llm/core` 1.31.0; everything else still works with 1.22.0.
+
+## [1.31.1] - 2026-12-25 (@node-llm/core)
+
+### Fixes
+
+- **Vertex AI**: Mistral and partner models sign in again once when Vertex refuses the access token (401), in `ask()` and `stream()`, as Gemini and Claude already did.
+
+## [1.31.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Compaction**: `chat.withCompaction(options)` (or `compaction` in the chat's options, or on an agent) summarizes older messages before a chat outgrows its model, and requests send the summary in their place. `history` keeps every message. Options: `atTokens`, `keepTokens`, `model`, `instructions` and `resume`. `chat.compact()` does it at once, `chat.compaction` is the summary to save, and `chat.onCompaction()` runs after each one. Off by default.
+- **Queued Messages**: `chat.queue(message)` adds a user message while an ask or stream is running. It joins after the next round of tool results or after the answer, or waits for the next ask with `{ steer: false }`. `withdraw()` takes it back; `chat.queuedMessages` and `chat.takeQueued()` read the queue. Agents have them too.
+- Middlewares gain an optional `onQueuedMessage(ctx, message)`, which `PIIMaskMiddleware` uses.
+
+### Fixes
+
+- **Bedrock**: consecutive user messages go out as one, since Converse wants roles to alternate.
+- **Mistral**: a user message right after tool results no longer fails; a short assistant message goes between them.
+
+## [0.15.0] - 2026-12-25 (@node-llm/orm)
+
+### Features
+
+- **Compaction**: `chat.withCompaction()` and the `compaction` option, and agent sessions follow their agent's setting. Each summary is recorded as a request. Needs `@node-llm/core` 1.31.0.
+
+## [1.30.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Chat on Google Vertex AI**: `provider: "vertex"` now chats, with streaming, tools, structured output and pictures. It serves Gemini, Claude, Mistral and partner models such as `meta/llama-4-maverick-17b-128e-instruct-maas`, signed in with the same service account as its media calls. Gemini and Claude also search the web and count tokens. The default model is `gemini-3.8-flash`. `chat.withParams({ location })` chooses where a chat runs.
+- **Images on Azure**: `paint()` draws and edits pictures on GPT Image and FLUX deployments. `azureDeployments` tells NodeLLM which model a deployment runs.
+
+### Changes
+
+- `vertex` chats threw `UnsupportedFeatureError` before, and so did `paint()` on Azure.
+
+## [1.29.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Web Search with Citations**: `chat.withWebSearch(options)` (or `webSearch` in the chat's options, or on an agent) lets the model search the web with the provider's own search. Answers carry `citations` (`url`, `title`, `citedText`, `text`, `startIndex`, `endIndex`) and `webSources`, in the same shape everywhere; stream chunks carry them too. Options: `allowedDomains`, `blockedDomains`, `maxUses`, `userLocation` and `providerOptions`. Supported on Anthropic, OpenAI, Azure, xAI, OpenRouter, Gemini, Mistral, DeepSeek and Bedrock (Nova 2). Other models throw `UnsupportedFeatureError`.
+- **Counting Searches**: `usage.web_search_requests` counts the searches a request ran, where the provider reports them. `usage.cost` does not include search fees.
+- **Streaming Through OpenAI's Responses API**: requests that need it, such as GPT-5.6 with tools, now stream their text as it is written instead of as one chunk.
+- `ProviderCapabilities` gains optional `supportsWebSearch`.
+
+### Fixes
+
+- **Anthropic Streaming with Tools**: tool calls in a stream that ends with `stop_reason: "tool_use"` now run. A tool call without arguments gets `{}`, and one cut off at `max_tokens` is left out.
+- **Anthropic Streaming Usage**: a streamed reply reports its usage once, with input and output tokens together.
+- **Gemini Thinking**: `thinkingConfig` is sent inside `generationConfig`, where Gemini reads it, and `thinking` is no longer sent as an unknown field.
+
+## [0.14.0] - 2026-12-25 (@node-llm/orm)
+
+### Features
+
+- **Web Search**: `chat.withWebSearch()` and the `webSearch` option. Citations and sources are saved in the message's `contentRaw`, for `ask()` and `askStream()`. Needs `@node-llm/core` 1.29.0.
+
+## [0.9.0] - 2026-12-25 (@node-llm/testing)
+
+### Features
+
+- **Citations in Mocks**: `mocker.chat().respond()` takes `citations`, `webSources` and `usage.web_search_requests`.
+
+## [1.28.0] - 2026-12-25 (@node-llm/core)
+
+### Features
+
+- **Text to Speech**: new `speak(text, options)` returns a `GeneratedSpeech` (`data`, `toBuffer()`, `save()`, `voice`, `timestamps`, `usage`). Options: `voice`, `format`, `language`, `speed`, `instructions`, `timestamps` (`"word"` or `"character"`), `requestTimeout` (2 minutes by default), `signal` and `providerOptions`. Supported on ElevenLabs, Gemini, Vertex, xAI, Mistral, OpenRouter, fal, OpenAI and Ollama. Other providers throw `UnsupportedFeatureError`.
+- **ElevenLabs Provider**: `provider: "elevenlabs"`, with `elevenlabsApiKey` (`ELEVENLABS_API_KEY`) and `elevenlabsApiBase` (`ELEVENLABS_API_BASE`). It speaks with `eleven_v4` by default.
+- **Pricing Speech**: `media.per_million_characters` prices a model by the characters it reads, and `usage.characters` counts them.
+- `Provider` gains optional `speak`, and `ProviderCapabilities` optional `supportsSpeech`. Middleware contexts gain `speechOptions`.
+
+OpenAI shuts down its speech endpoint and models on 2027-01-06. `speak()` on the `openai` provider then works only with compatible servers set through `openaiApiBase`.
+
+### Changes
+
+- `paint()` on fal refuses text-to-speech models, which fal would reject. `assumeModelExists: true` skips the check.
+- Vertex locations `us` and `eu` use Google's multi-region hosts (`aiplatform.us.rep.googleapis.com`).
+
+## [0.8.0] - 2026-12-25 (@node-llm/testing)
+
+### Features
+
+- **Speech, Video and Music Mocks**: `mocker.speak()`, `mocker.generateVideo()` and `mocker.generateMusic()`. The mocker and the VCR now intercept these calls. Before, they reached the real provider during tests, even in strict mode.
+
+## [1.27.0] - 2026-12-24 (@node-llm/core)
+
+### Features
+
+- **Nano Banana on the Gemini API**: `paint()` on Gemini draws with Gemini image models through `generateContent`, with reference pictures, `aspectRatio` and `imageSize`. `gemini-nano-banana-3` is the default. Before, these models were sent to Imagen's `predict` and failed, and `paint()` without a model was refused. `imagen-*` models still use `predict`.
+- **Video on Gemini, xAI and Bedrock**: `generateVideo()` works with Gemini Omni (`gemini-omni-1.2-flash`) through the Gemini API, Grok Imagine (`grok-imagine-video-1.5`, with xAI's own cost in `usage`) and Luma Ray2 on Bedrock (`luma.ray-v2:0`). Bedrock writes to the S3 address in the new `bedrockVideoS3Uri` setting (or `s3Uri` per call) and returns that `s3://` address.
+- **Music on Gemini**: `generateMusic()` works with Lyria (`lyria-4` by default) through the Gemini API.
+- **Image Usage**: `paint()` on OpenAI, Gemini, xAI and Bedrock sets `usage`, with tokens or cost when the provider reports them.
+- **Image Retries and Concurrency**: `paint()` on OpenAI, Gemini, xAI and Bedrock follows `mediaRetry` and `mediaConcurrency` when they are set. Without them nothing changes.
+
+### Changes
+
+- Bedrock image errors are now NodeLLM's typed errors, such as `RateLimitError`, instead of a plain `Error`. They still extend `Error`; the message is now AWS's own.
+- `paint()` on Gemini honours a `requestTimeout` passed with the call.
+- A failed interaction that Google reports in `errors` keeps its code and message in `MediaJobError`.
+
+## [1.26.0] - 2026-12-21 (@node-llm/core)
+
+Not published on its own; released as part of 1.27.0.
+
+### Features
+
+- **Google Vertex AI Provider**: `provider: "vertex"` signs in as a service account (a JSON key file or its text, or an access token) and bills a Google Cloud project, so Google Cloud credit applies. NodeLLM signs an RS256 JWT for the `cloud-platform` scope, exchanges it at `https://oauth2.googleapis.com/token` (never at a key file's own `token_uri`), and caches the token until five minutes before it expires. Keys and tokens are never logged. Settings: `vertexCredentials` (`GOOGLE_APPLICATION_CREDENTIALS`), `vertexAccessToken`, `vertexProject` (`GOOGLE_CLOUD_PROJECT`), `vertexLocation` (`global` by default) and `vertexRegion` (`us-central1` by default).
+- **Pictures on Vertex**: `paint()` with Gemini image models such as `gemini-nano-banana-3` (the default) sends reference pictures inline and `aspectRatio` and `imageSize` as `imageConfig`, and returns the first picture that is not a thought. `imagen-*` models use `predict`.
+- **Video Generation**: new `generateVideo(prompt, options)` starts a provider's video job, checks it until it is done and returns a `GeneratedVideo` (`data`, `toBuffer()`, `save()`, `id`, `usage`). Options: `image` (first frame), `lastFrame`, `durationSeconds`, `aspectRatio`, `resolution`, `generateAudio` (off unless set), `requestTimeout` (10 minutes by default), `pollIntervalMs` and `signal`. Supported on Vertex (Veo 3.1 through `predictLongRunning` and `fetchPredictOperation`, `veo-3.1-lite-generate-001` by default; Gemini Omni through the interactions API) and OpenRouter (`POST /videos`; `listVideoModels()` lists models with their frames, aspect ratios and prices). A failed, filtered, cancelled or expired job throws `MediaJobError`; one past its timeout throws `MediaTimeoutError`. Both carry `jobId`.
+- **Music Generation**: new `generateMusic(prompt, options)` returns a `GeneratedMusic`. Supported on Vertex: Lyria 2 (`lyria-002`, the default, about 30 s of instrumental WAV) and Lyria 3 (`lyria-3-*`, MP3, through the interactions API).
+- **Media Usage and Cost**: pictures, videos and tracks have `usage`, with the provider, model, pictures or seconds, tokens when reported, and `cost` in US dollars. The cost is the provider's own figure (OpenRouter video) or comes from a price registered with the new `media` pricing (`per_image`, `per_second`, `per_item`). `GeneratedImage` gains `usage`; providers without it leave it unset.
+- **Media Retries and Concurrency**: media requests on Vertex and OpenRouter video retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off, honouring `Retry-After` (`mediaRetry` to change it). `mediaConcurrency: 1` runs media jobs for a provider account one at a time, across every `createLLM()` in the process.
+- `Provider` gains optional `generateVideo` and `generateMusic`, and `ProviderCapabilities` optional `supportsVideoGeneration` and `supportsMusicGeneration`. `handleGeminiError` takes an optional provider name. `GeneratedImage`, `OpenRouterProvider` and `VertexProvider` are exported. Existing providers and code are unchanged.
+
+## [1.25.1] - 2026-12-23 (@node-llm/core)
+
+### Fixes
+
+- **`paint()` on OpenAI Works Again Without a Model**: the default is now `gpt-image-2.6-flare`, for new images and edits. The old defaults, `dall-e-3` and `gpt-image-1`, were shut down by OpenAI on 2026-05-12 and 2026-10-23. `DEFAULT_MODELS.IMAGE` changes with it. A model you name yourself is still sent as it is.
+- **Current GPT Image Models Accepted**: `paint()` no longer rejects `gpt-image-2.6-flare`, `gpt-image-2.6-sunburst` and other `gpt-image-*` models that the registry does not list yet.
+- **Quality on GPT Image Models**: `quality` is no longer sent as DALL-E's `standard` when you leave it out; OpenAI chooses. `standard` and `hd` are sent as `medium` and `high`. Other models are unchanged.
+
+GPT Image models return image data instead of a link, so `image.url` is `undefined`. `save()`, `toBuffer()`, `toStream()` and `image.data` work as before.
+
 ## [1.25.0] - 2026-12-20 (@node-llm/core)
 
 ### Features

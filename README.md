@@ -35,7 +35,7 @@ for await (const chunk of chat.stream("Now explain it to a five-year-old.")) {
 }
 ```
 
-Same code on **OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry, fal.ai and TypeSafe**: switch providers with config, not a rewrite. [Full provider list ↓](#-supported-providers)
+Same code on **OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry, fal.ai, Google Vertex AI, ElevenLabs and TypeSafe**: switch providers with config, not a rewrite. [Full provider list ↓](#-supported-providers)
 
 **Start a new project:** `npx create-nodellm-app my-agent` · **Docs:** [nodellm.dev](https://nodellm.dev/docs/intro)
 
@@ -243,6 +243,27 @@ const res = await chat.withSchema(Product).ask("Generate a gadget");
 console.log(res.parsed.name); // Full type-safety
 ```
 
+### 🧵 Long Conversations
+
+Summarize older messages before a chat outgrows its model, and steer it while it works.
+
+```ts
+const chat = NodeLLM.chat().withCompaction({ atTokens: 100_000 });
+
+const working = chat.ask("Research our three competitors");
+chat.queue("Leave out Acme"); // joins after the next round of tools
+await working;
+```
+
+[Long conversations guide](https://nodellm.dev/core-features/long-conversations)
+
+### 🔎 Web Search with Citations
+
+```ts
+const answer = await NodeLLM.chat().withWebSearch().ask("What is new in Node.js?");
+console.log(answer.webSources); // [{ url, title }, ...]
+```
+
 ### 🎨 Image Generation
 
 ```ts
@@ -253,6 +274,15 @@ await NodeLLM.paint("A cyberpunk city in rain");
 
 ```ts
 await NodeLLM.transcribe("meeting-recording.wav");
+```
+
+### 🔊 Text to Speech
+
+```ts
+const speech = await NodeLLM.withProvider("elevenlabs").speak("Good morning", {
+  timestamps: "word"
+});
+await speech.save("morning.mp3");
 ```
 
 ### 💾 Persistence Layer
@@ -335,20 +365,22 @@ Using NodeLLM in your project? Open a pull request to add it here.
 
 ## 📋 Supported Providers
 
-| Provider                                                                                                                                                                                                             | Supported Features                                                                                                                          |
-| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openai.svg" height="18"> **OpenAI**                                                                                                    | Chat, **Streaming + Tools**, Vision, Audio, Images, Transcription, **Reasoning**                                                            |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/gemini-color.svg" height="18"> **Gemini**                                                                                              | Chat, **Streaming + Tools**, Vision, Audio, Video, Embeddings                                                                               |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/anthropic-text.svg" height="12"> **Anthropic**                                                                                         | Chat, **Streaming + Tools**, Vision, PDF, Structured Output                                                                                 |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/deepseek-color.svg" height="18"> **DeepSeek**                                                                                          | Chat (V3), **Reasoning (R1)**, **Streaming + Tools**                                                                                        |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/aws.svg" height="18"> **AWS Bedrock**                                                                                                  | **Nova, Titan, Claude 3/3.5**, Streaming, Tools, Vision, Guardrails                                                                         |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openrouter.svg" height="18"> **OpenRouter**                                                                                            | **Aggregator**, Chat, Streaming, Tools, Vision, Embeddings, **Reasoning**                                                                   |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/xai.svg" height="18"> <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/xai-text.svg" height="12"> **xAI** | Chat, Streaming, Tools, Vision, Images, **Reasoning**                                                                                       |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/ollama.svg" height="18"> **Ollama**                                                                                                    | **Local Inference**, Chat, Streaming, Tools, Vision, Embeddings                                                                             |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/mistral-color.svg" height="18"> **Mistral**                                                                                            | Chat, Streaming, Tools, Vision, Embeddings, Transcription, Moderation, **Reasoning (Magistral)**                                            |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/azureai-color.svg" height="18"> **Azure AI Foundry**                                                                                   | **Every model a resource deploys** (OpenAI, Llama, DeepSeek, Mistral, Grok, Phi), Chat, Streaming, Tools, Vision, Embeddings, **Reasoning** |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/fal-color.svg" height="18"> **fal.ai**                                                                                                 | **Image Generation** (FLUX and any fal image model), **Transcription** (ElevenLabs Scribe, Whisper)                                         |
-| <img src="docs/assets/images/providers/typesafe.svg" height="18"> **TypeSafe**                                                                                                                                       | **Judgments**: typed probability, choice and score answers (Jev)                                                                            |
+| Provider                                                                                                                                                                                                             | Supported Features                                                                                                                                                            |
+| :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openai.svg" height="18"> **OpenAI**                                                                                                    | Chat, **Streaming + Tools**, Vision, Audio, Images, Transcription, Speech, **Reasoning**                                                                                      |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/gemini-color.svg" height="18"> **Gemini**                                                                                              | Chat, **Streaming + Tools**, Vision, Audio, Video, Image/Video/Music/Speech Gen, Embeddings                                                                                   |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/anthropic-text.svg" height="12"> **Anthropic**                                                                                         | Chat, **Streaming + Tools**, Vision, PDF, Structured Output                                                                                                                   |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/deepseek-color.svg" height="18"> **DeepSeek**                                                                                          | Chat (V3), **Reasoning (R1)**, **Streaming + Tools**                                                                                                                          |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/aws.svg" height="18"> **AWS Bedrock**                                                                                                  | **Nova, Titan, Claude 3/3.5**, Streaming, Tools, Vision, Image/Video Gen, Guardrails                                                                                          |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openrouter.svg" height="18"> **OpenRouter**                                                                                            | **Aggregator**, Chat, Streaming, Tools, Vision, Video/Speech Gen, Embeddings, **Reasoning**                                                                                   |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/xai.svg" height="18"> <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/xai-text.svg" height="12"> **xAI** | Chat, Streaming, Tools, Vision, Images, Video/Speech Gen, **Reasoning**                                                                                                       |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/ollama.svg" height="18"> **Ollama**                                                                                                    | **Local Inference**, Chat, Streaming, Tools, Vision, Embeddings                                                                                                               |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/mistral-color.svg" height="18"> **Mistral**                                                                                            | Chat, Streaming, Tools, Vision, Embeddings, Transcription, Speech, Moderation, **Reasoning (Magistral)**                                                                      |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/azureai-color.svg" height="18"> **Azure AI Foundry**                                                                                   | **Every model a resource deploys** (OpenAI, Llama, DeepSeek, Mistral, Grok, Phi), Chat, Streaming, Tools, Vision, Embeddings, **Reasoning**                                   |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/fal-color.svg" height="18"> **fal.ai**                                                                                                 | **Image Generation** (FLUX and any fal image model), **Transcription** (ElevenLabs Scribe, Whisper), **Speech** (ElevenLabs)                                                  |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/vertexai-color.svg" height="18"> **Google Vertex AI**                                                                                  | **Chat** (Gemini, Claude, Mistral, Llama), **Images** (Nano Banana, Imagen), **Video** (Veo, Gemini Omni), **Music** (Lyria), **Speech** (Gemini TTS), billed to Google Cloud |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/elevenlabs.svg" height="18"> **ElevenLabs**                                                                                            | **Text to Speech**, with word and character timestamps                                                                                                                        |
+| <img src="docs/assets/images/providers/typesafe.svg" height="18"> **TypeSafe**                                                                                                                                       | **Judgments**: typed probability, choice and score answers (Jev)                                                                                                              |
 
 ---
 

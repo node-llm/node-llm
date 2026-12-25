@@ -1,6 +1,7 @@
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { PricingRegistry } from "../../models/PricingRegistry.js";
 import { ModelPricing } from "../../models/types.js";
+import { GeminiMediaCapabilities } from "./MediaCapabilities.js";
 
 export class Capabilities {
   static supportsTemperature(modelId: string): boolean {
@@ -13,6 +14,14 @@ export class Capabilities {
 
   static getMaxOutputTokens(modelId: string): number | null {
     return ModelRegistry.getMaxOutputTokens(modelId, "gemini") ?? 4_096;
+  }
+
+  /** Whether Google Search can ground the model's answers: Gemini 2 and later chat models. */
+  static supportsWebSearch(modelId: string): boolean {
+    return (
+      /^gemini-(?!1\.|embedding)/.test(modelId) &&
+      !/image|-tts|live|audio|omni|nano-banana|transcribe|2\.0-flash-lite/.test(modelId)
+    );
   }
 
   static supportsVision(modelId: string): boolean {
@@ -51,7 +60,8 @@ export class Capabilities {
     return (
       model?.capabilities?.includes("image_generation") ||
       model?.modalities?.output?.includes("image") ||
-      modelId.includes("imagen")
+      modelId.includes("imagen") ||
+      GeminiMediaCapabilities.isNativeImage(modelId)
     );
   }
 

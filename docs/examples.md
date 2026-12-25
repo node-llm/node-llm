@@ -44,8 +44,8 @@ A comprehensive list of runnable examples available in the [examples/](https://g
 | [`examples/scripts/openai/chat/predicted-outputs.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/chat/predicted-outputs.mjs) | Predicted Outputs for low-latency code edits |
 | [`examples/scripts/openai/multimodal/vision.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/vision.mjs)           | Image analysis via URL              |
 | [`examples/scripts/openai/multimodal/files.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/files.mjs)             | Analyzing local files               |
-| [`examples/scripts/openai/images/generate.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/images/generate.mjs)               | DALL-E 3 Generation                 |
-| [`examples/scripts/openai/multimodal/image_edit.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/image_edit.mjs)   | In-painting, edits, and variations  |
+| [`examples/scripts/openai/images/generate.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/images/generate.mjs)               | GPT Image Generation                |
+| [`examples/scripts/openai/multimodal/image_edit.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/image_edit.mjs)   | In-painting and edits               |
 | [`examples/scripts/openai/safety/moderation.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/safety/moderation.mjs)           | Custom safety thresholds            |
 | [`examples/scripts/openai/embeddings/create.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/embeddings/create.mjs)           | Creating text embeddings            |
 | [`examples/scripts/openai/chat/usage.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/chat/usage.mjs)                         | Token usage tracking                |

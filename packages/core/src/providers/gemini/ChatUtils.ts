@@ -1,13 +1,17 @@
 import { Message } from "../../chat/Message.js";
 import { GeminiContent, GeminiPart } from "./types.js";
+import { searchedParts } from "./Grounding.js";
 import { BinaryUtils } from "../../utils/Binary.js";
 
 export class GeminiChatUtils {
   static async convertMessages(
-    messages: Message[]
+    messages: Message[],
+    webSearch = false
   ): Promise<{ contents: GeminiContent[]; systemInstructionParts: GeminiPart[] }> {
     const contents: GeminiContent[] = [];
     const systemInstructionParts: GeminiPart[] = [];
+    // The ids of the calls in a searched turn, which their results must name.
+    let calls: { id?: string; name: string }[] = [];
 
     for (let i = 0; i < messages.length; i++) {
       const msg = messages[i];
@@ -24,9 +28,13 @@ export class GeminiChatUtils {
           const toolMsg = messages[j];
           if (!toolMsg || toolMsg.role !== "tool") break;
 
+          const name = toolMsg.tool_call_id || "unknown";
+          const answered = calls.findIndex((call) => call.name === name);
+          const id = answered < 0 ? undefined : calls.splice(answered, 1)[0]!.id;
           parts.push({
             functionResponse: {
-              name: toolMsg.tool_call_id || "unknown",
+              ...(id && { id }),
+              name,
               response: { result: toolMsg.content }
             }
           });
@@ -37,6 +45,16 @@ export class GeminiChatUtils {
       } else if (msg.role === "user" || msg.role === "assistant") {
         const parts: GeminiPart[] = [];
         const role = msg.role === "assistant" ? "model" : "user";
+
+        const searched =
+          webSearch && msg.role === "assistant"
+            ? searchedParts(msg.tool_calls, String(msg.content || ""))
+            : undefined;
+        calls = searched?.flatMap((part) => part.functionCall ?? []) ?? [];
+        if (searched) {
+          contents.push({ role, parts: searched });
+          continue;
+        }
 
         if (msg.content && (typeof msg.content === "string" || msg.content instanceof String)) {
           parts.push({ text: String(msg.content) });
@@ -80,7 +98,7 @@ export class GeminiChatUtils {
             parts.push({
               functionCall: {
                 name: call.function.name,
-                args: JSON.parse(call.function.arguments)
+                args: JSON.parse(call.function.arguments || "{}")
               },
               ...(call.thought_signature && { thoughtSignature: call.thought_signature })
             });

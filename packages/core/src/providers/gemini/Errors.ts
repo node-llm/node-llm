@@ -12,10 +12,15 @@ import {
 } from "../../errors/index.js";
 import { isBillingProblem } from "../../errors/billing.js";
 
-export async function handleGeminiError(response: Response, model?: string): Promise<never> {
+export async function handleGeminiError(
+  response: Response,
+  model?: string,
+  provider = "gemini"
+): Promise<never> {
   const status = response.status;
   let body: any;
-  let message = `Gemini error (${status})`;
+  const label = provider === "gemini" ? "Gemini" : "Vertex AI";
+  let message = `${label} error (${status})`;
 
   try {
     body = await response.json();
@@ -28,10 +33,8 @@ export async function handleGeminiError(response: Response, model?: string): Pro
   } catch {
     // If not JSON, use the status text
     body = await response.text().catch(() => "Unknown error");
-    message = `Gemini error (${status}): ${body}`;
+    message = `${label} error (${status}): ${body}`;
   }
-
-  const provider = "gemini";
 
   if (isBillingProblem(status, message)) {
     throw new InsufficientQuotaError(message, body, provider, model);

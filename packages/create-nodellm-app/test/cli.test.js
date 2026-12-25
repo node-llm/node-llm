@@ -104,9 +104,9 @@ test("next steps for ollama-local pull the model instead of asking for a key", (
     cwd
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /  ollama pull llama3\.2\n/);
+  assert.match(result.stdout, / {2}ollama pull llama3\.2\n/);
   assert.doesNotMatch(result.stdout, /API key/);
-  assert.match(result.stdout, /  npm start\n/);
+  assert.match(result.stdout, / {2}npm start\n/);
 });
 
 test("templates that call a hosted provider keep the API key next step", () => {
@@ -119,7 +119,7 @@ test("templates that call a hosted provider keep the API key next step", () => {
     assert.equal(result.status, 0, result.stderr);
     assert.match(
       result.stdout,
-      /  cp \.env\.example \.env    # then add your provider and API key\n/
+      / {2}cp \.env\.example \.env {4}# then add your provider and API key\n/
     );
     assert.doesNotMatch(result.stdout, /ollama pull/);
   }

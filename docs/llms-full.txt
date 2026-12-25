@@ -48,12 +48,13 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 
 - **Tools**: `chat.withTool(tool)`; NodeLLM runs the tool loop automatically.
 - **Structured output**: `chat.withSchema(zodSchema)` returns validated, typed data.
+- **Web search**: `chat.withWebSearch()` uses the provider's own search; answers carry `citations` and `webSources`.
 - **Agents**: `class MyAgent extends Agent { static model = "gpt-5"; static instructions = "..."; }`, then `new MyAgent({ llm }).ask(...)`.
 - **Judgments**: `NodeLLM.judge(input, { questions: { urgent: probability("...") } })` returns typed probability, choice and score answers.
 - **Middlewares**: `PIIMaskMiddleware`, `CostGuardMiddleware`, `UsageLoggerMiddleware`, `SchemaSelfCorrection`, or your own. All are opt-in.
 - **Reasoning**: `chat.withThinking(...)` for reasoning models on OpenAI, Anthropic, Gemini, Bedrock, DeepSeek, xAI and Mistral.
 - **Model registry**: offline metadata for 1,000+ models (context window, pricing, capabilities).
-- **Other**: `NodeLLM.embed`, `NodeLLM.paint` (images), `NodeLLM.transcribe`, `NodeLLM.moderate`.
+- **Other**: `NodeLLM.embed`, `NodeLLM.paint` (images), `NodeLLM.transcribe`, `NodeLLM.speak` (text to speech), `NodeLLM.generateVideo`, `NodeLLM.generateMusic`, `NodeLLM.moderate`.
 
 ## Documentation
 
@@ -62,6 +63,8 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 - Configuration: https://nodellm.dev/getting-started/configuration
 - Chat: https://nodellm.dev/core-features/chat
 - Tools: https://nodellm.dev/core-features/tools
+- Web search: https://nodellm.dev/core-features/web-search
+- Long conversations (compaction, queued messages): https://nodellm.dev/core-features/long-conversations
 - Structured output: https://nodellm.dev/core-features/structured_output.html
 - Agents: https://nodellm.dev/core-features/agents
 - Judgments: https://nodellm.dev/core-features/judgments.html
@@ -555,7 +558,7 @@ console.log(response.content);
 
 ```ts
 const image = await llm.paint("A cyberpunk city with neon rain");
-console.log(image.url);
+await image.save("./city.png");
 ```
 
 ### Create Embeddings
@@ -656,6 +659,7 @@ const llm = createLLM({
   xaiApiKey: process.env.XAI_API_KEY,
   mistralApiKey: process.env.MISTRAL_API_KEY,
   falApiKey: process.env.FAL_KEY,
+  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY,
   azureApiKey: process.env.AZURE_API_KEY
 });
 ```
@@ -761,6 +765,8 @@ const chat = llm.chat("gpt-5", {
 | `mistralApiBase`            | Mistral API base URL                | `process.env.MISTRAL_API_BASE`    |
 | `falApiKey`                 | fal.ai API key                      | `process.env.FAL_KEY`             |
 | `falApiBase`                | fal.ai queue URL                    | `process.env.FAL_API_BASE`        |
+| `elevenlabsApiKey`          | ElevenLabs API key                  | `process.env.ELEVENLABS_API_KEY`  |
+| `elevenlabsApiBase`         | ElevenLabs API base URL             | `process.env.ELEVENLABS_API_BASE` |
 | `azureApiKey`               | Azure resource key                  | `process.env.AZURE_API_KEY`       |
 | `azureApiBase`              | Azure deployment or resource address | `process.env.AZURE_API_BASE`     |
 | `azureAuthToken`            | Microsoft Entra ID token, instead of a key | `process.env.AZURE_AUTH_TOKEN` |
@@ -1014,7 +1020,7 @@ A unified interface for stateful conversations across all providers. Learn how t
 
 ---
 
-`NodeLLM` provides a unified chat interface across all supported providers (OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry). It normalizes the differences in their APIs, allowing you to use a single set of methods for interacting with them.
+`NodeLLM` provides a unified chat interface across all supported providers (OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry, Google Vertex AI). It normalizes the differences in their APIs, allowing you to use a single set of methods for interacting with them.
 
 ```bash
 npm install @node-llm/core
@@ -3047,6 +3053,155 @@ You will see logs like:
 <!-- END FILE: core-features/tools.md -->
 ----------------------------------------
 
+<!-- FILE: core-features/web-search.md -->
+
+# 📄 core-features/web-search.md
+
+# Web Search <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.29.0+</span>
+
+Let the model search the web with the provider's own search, and get citations and sources back in one shape.
+
+---
+
+## Basic Usage
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({ provider: "anthropic" });
+
+const answer = await llm
+  .chat("claude-sonnet-5")
+  .withWebSearch()
+  .ask("What changed in the latest Node.js release?");
+
+console.log(answer.content);
+
+for (const { title, url } of answer.webSources ?? []) {
+  console.log(title, url);
+}
+```
+
+The provider runs the searches; there is no tool to write and no search key to set up. The model decides whether to search, so an answer may have no sources.
+
+`withWebSearch()` applies to every later question on the chat. `withWebSearch(false)` turns it off. It can also be set as `webSearch: {}` in the chat's options, or as `static webSearch = {}` on an [agent](agents.md).
+
+---
+
+## Citations
+
+`answer.citations` links parts of the answer to the pages that support them:
+
+```ts
+for (const citation of answer.citations ?? []) {
+  citation.url;        // "https://nodejs.org/en/blog/..."
+  citation.title;      // "Node.js blog"
+  citation.text;       // the part of the answer it supports
+  citation.startIndex; // where that part starts in answer.content
+  citation.endIndex;   // where it ends
+  citation.citedText;  // the passage quoted from the page
+}
+```
+
+Positions are JavaScript string indexes, so `answer.content.slice(startIndex, endIndex)` is the cited text on every provider. A provider may leave any field out; only Anthropic and OpenRouter quote the page.
+
+`answer.webSources` lists each page once. Anthropic, OpenAI, Azure, Gemini and Mistral list the pages they found, cited or not. The others list only the pages the answer cites.
+
+> Providers ask you to show citations as visible, clickable links. Google also asks you to show its search suggestions, an HTML snippet in `answer.metadata.searchSuggestions`.
+
+---
+
+## Streaming
+
+Citations arrive in chunks beside the text:
+
+```ts
+for await (const chunk of chat.stream("What is new in Node.js?")) {
+  process.stdout.write(chunk.content ?? "");
+  for (const { url } of chunk.citations ?? []) console.log("\nCited:", url);
+}
+```
+
+A citation's positions count from the start of the reply, not of the chunk. A page can appear in the `webSources` of more than one chunk.
+
+---
+
+## Options
+
+```ts
+chat.withWebSearch({
+  allowedDomains: ["nodejs.org", "github.com"],
+  maxUses: 3,
+  userLocation: { country: "IN", timezone: "Asia/Kolkata" }
+});
+```
+
+| Option | Use |
+| :----- | :-- |
+| `allowedDomains` | Search only these sites |
+| `blockedDomains` | Never use these sites |
+| `maxUses` | The most searches one request may run |
+| `userLocation` | `city`, `region`, `country` and `timezone`, for local results |
+| `providerOptions` | Fields for the provider's own search tool, sent as they are |
+
+A site filter the provider can't apply throws `ConfigurationError`, because unfiltered results would look filtered. An unsupported `maxUses` or `userLocation` is left out, with a warning in the log.
+
+---
+
+## Providers
+
+| Provider | Models | Site filters | `maxUses` | `userLocation` |
+| :------- | :----- | :----------: | :-------: | :------------: |
+| [Anthropic](../providers/anthropic.md) | Claude 3.5 and later | ✅ | ✅ | ✅ |
+| [OpenAI](../providers/openai.md) | GPT-4o, GPT-4.1, GPT-5 and later, o3, o4 | ✅ | ✅ | ✅ |
+| [Azure](../providers/azure.md) | The same OpenAI models, by deployment | ✅ | ✅ | ✅ |
+| [xAI](../providers/xai.md) | Grok 4 and later | ✅ | ❌ | ✅ |
+| [OpenRouter](../providers/openrouter.md) | Every chat model | ✅ | ✅ | ✅ |
+| [Gemini](../providers/gemini.md) | Gemini 2.0 Flash, 2.5 and later | ❌ | ❌ | ❌ |
+| [Google Vertex AI](../providers/vertex.md) (v1.30.0+) | Gemini | `blockedDomains` only | ❌ | ❌ |
+| [Google Vertex AI](../providers/vertex.md) (v1.30.0+) | Claude | ✅ | ✅ | ✅ |
+| [Mistral](../providers/mistral.md) | Models that take tools | ❌ | ❌ | ❌ |
+| [DeepSeek](../providers/deepseek.md) | `deepseek-v4-pro` | ✅ | ✅ | ✅ |
+| [DeepSeek](../providers/deepseek.md) | `deepseek-flash` | ❌ | ❌ | ❌ |
+| [Bedrock](../providers/bedrock.md) | Amazon Nova 2 | ❌ | ❌ | ❌ |
+
+Ollama and other models throw `UnsupportedFeatureError` before any request is sent. For a model NodeLLM doesn't know yet, set `assumeModelExists: true`.
+
+With a [fallback](chat.md), a fallback model that can't search answers without searching.
+
+---
+
+## Web Search and Tools
+
+Web search works beside your own tools, and the model may use both in one answer. Gemini combines them from Gemini 3 on; older Gemini models throw `ConfigurationError`.
+
+NodeLLM sends Anthropic's and Gemini's search results back with the tool calls that followed them, as both ask. A conversation loaded from storage keeps its text and tool calls, not the raw search results.
+
+---
+
+## Usage and Cost
+
+`answer.usage.web_search_requests` counts the searches, where the provider reports them. Providers charge for searches on top of tokens. `usage.cost` covers tokens only, except on providers that report their own cost.
+
+---
+
+## Saving and Testing
+
+`@node-llm/orm` 0.14.0 chats have `withWebSearch()` too. Citations and sources are saved in the message's `contentRaw`, so no migration is needed.
+
+`@node-llm/testing` 0.9.0 mocks them:
+
+```ts
+mocker.chat(/node/i).respond({
+  content: "Node 26 is out.",
+  citations: [{ url: "https://nodejs.org/en", text: "Node 26", startIndex: 0, endIndex: 7 }],
+  webSources: [{ url: "https://nodejs.org/en" }]
+});
+```
+
+<!-- END FILE: core-features/web-search.md -->
+----------------------------------------
+
 <!-- FILE: core-features/agents.md -->
 
 # 📄 core-features/agents.md
@@ -3134,6 +3289,8 @@ const reply = await agent.ask("What is TypeScript?");
 | `headers` | `Record<string, string>` | Custom headers for requests |
 | `maxTokens` | `number` | Maximum tokens in the response |
 | `promptCache` | `boolean` | Cache the repeated start of each request (see [Prompt Caching](chat.html#prompt-caching)) |
+| `webSearch` | `WebSearchOptions` | Let the model search the web (see [Web Search](web-search.md)) |
+| `compaction` | `CompactionOptions` | Summarize older messages before they outgrow the model (see [Long Conversations](long-conversations.md)) |
 | `maxToolCalls` | `number` | Maximum rounds of tool calls per ask; more throws `ToolCallLimitError` |
 | `maxCost` | `number` | The most an ask may spend in US dollars; more throws `CostLimitError` |
 | `endWith` | `string \| { tool, reminder }` | A tool the model must call before its turn ends (see [Ending With a Tool](tools.html#ending-with-a-tool)) |
@@ -3922,6 +4079,168 @@ try {
 <!-- END FILE: core-features/audio-transcription.md -->
 ----------------------------------------
 
+<!-- FILE: core-features/long-conversations.md -->
+
+# 📄 core-features/long-conversations.md
+
+# Long Conversations <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.31.0+</span>
+
+Keep a chat within its model's window by summarizing older messages, and add messages while it is still working.
+
+---
+
+## Summarizing Older Messages
+
+Every request sends the whole conversation, so a long chat costs more with each turn and in the end no longer fits its model. `withCompaction()` summarizes the older messages before that happens, and requests send the summary in their place:
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({ provider: "anthropic" });
+
+const chat = llm.chat("claude-sonnet-4-5").withCompaction();
+```
+
+It is off unless you turn it on, and works with every provider, for `ask()` and `stream()`, and between the tool rounds of one long turn.
+
+- **The history keeps everything.** `chat.history` still holds every message; only what is sent changes.
+- **The latest messages stay as they are.** A tool call is never separated from its result, and in a long turn the question being worked on is sent word for word.
+- **A summary that fails is skipped.** If it is empty, cut off or the request fails, NodeLLM logs a warning, sends the whole conversation, and tries again before the next request.
+- **Its cost counts.** What a summary used is part of `chat.totalUsage` and of the ask's `maxCost`.
+
+### Options
+
+| Option | Default | Description |
+| :--- | :--- | :--- |
+| `atTokens` | 60% of the model's window, at most 400,000 | Summarize once a request would have this many input tokens |
+| `keepTokens` | 15% of `atTokens` | About how much of the latest messages stays as it is |
+| `model` | The chat's model | The model that writes the summary, from the same provider |
+| `instructions` | NodeLLM's own | What the summary must hold |
+| `resume` | - | A summary saved from `chat.compaction` |
+
+An economical model often writes good summaries:
+
+```ts
+chat.withCompaction({ atTokens: 100_000, model: "claude-haiku-4-5" });
+```
+
+The model's window comes from the model registry. For a model it doesn't know, pass `atTokens`; without it, such a chat is not compacted, and NodeLLM logs a warning once.
+
+### Doing It Yourself
+
+`compact()` summarizes everything before the latest turn right away, such as when a user asks for it. It returns `false` when there is nothing older, and throws when the summary fails. Call it between asks:
+
+```ts
+await chat.compact();
+```
+
+### Watching and Saving Summaries
+
+```ts
+chat.onCompaction(({ summary, covered, tokens, usage }) => {
+  console.log(`Summarized ${covered} messages at ${tokens} tokens for $${usage?.cost}`);
+});
+```
+
+`chat.compaction` is the summary in use, as plain JSON. Save it beside the messages, and a chat loaded later goes on from it instead of paying for a new one:
+
+```ts
+const saved = { messages: chat.history, compaction: chat.compaction };
+
+const later = llm.chat("claude-sonnet-4-5", {
+  messages: [...saved.messages],
+  compaction: { resume: saved.compaction }
+});
+```
+
+### Good to Know
+
+- The first request after a summary starts a new prompt cache, since the start of the conversation changed. Another summary waits until the chat has grown by a quarter of `atTokens`.
+- `beforeRequest` hooks see the summary's request too, so a content policy that masks text applies to it.
+- A summary leaves details out. Keep facts that must never be lost in the chat's instructions, which are always sent in full.
+- To only leave out old tool results, without a summary, see `withContextBudget()`. The two work together.
+
+---
+
+## Adding Messages While It Works
+
+`queue()` adds a user message while an ask is running, from anywhere in your app. By default it steers that ask:
+
+```ts
+const working = chat.ask("Research our three competitors and write a report");
+
+// The user types something else while the model is still calling tools:
+chat.queue("Leave out Acme, they closed last year");
+
+const report = await working;
+```
+
+The message joins after the next round of tool results. If the model is already writing its answer, the message joins after it, and the same `ask()` or stream goes on to answer it too. `ask()` returns the last answer; the earlier one is in `chat.history`. A stream carries both.
+
+Use `steer: false` for something that should wait. The next `ask()` sends it before its own message:
+
+```ts
+chat.queue("Then translate it into French", { steer: false });
+```
+
+Or ask what is waiting one by one:
+
+```ts
+for (let next = chat.takeQueued(); next; next = chat.takeQueued()) {
+  await chat.ask(next.content, { images: next.images, files: next.files });
+}
+```
+
+`queue()` takes `images` and `files` like `ask()`, and returns a handle. `withdraw()` takes the message back, and returns `false` when it has already joined:
+
+```ts
+const queued = chat.queue("Use the EU prices", { images: ["./prices.png"] });
+
+queued.withdraw();
+chat.queuedMessages; // what is still waiting, oldest first
+```
+
+- Queueing alone never starts a request.
+- When a tool ends the turn with `halt()`, or the ask fails or is cancelled, messages that have not joined stay in the queue.
+- Middleware can change a message before it joins a running ask, in `onQueuedMessage(ctx, message)`. `PIIMaskMiddleware` masks it there.
+
+---
+
+## In Agents
+
+```ts
+import { Agent, createLLM } from "@node-llm/core";
+
+class Researcher extends Agent {
+  static model = "claude-sonnet-4-5";
+  static compaction = { atTokens: 100_000, model: "claude-haiku-4-5" };
+}
+
+const agent = new Researcher({ llm: createLLM({ provider: "anthropic" }) });
+agent.queue("Only use sources from this year");
+```
+
+Agents also have `onCompaction()`, `compaction`, `queuedMessages` and `takeQueued()`.
+
+## With the ORM
+
+`chat.withCompaction()` works on chats from `@node-llm/orm` 0.15.0, and agent sessions follow their agent's `compaction`. The database keeps every message, and each summary is recorded as a request. The summary itself lives in memory: save `chat.compaction`, and pass it as `compaction: { resume }` when you load the chat again.
+
+`queue()`, `queuedMessages` and `takeQueued()` work on chats and agent sessions from `@node-llm/orm` 0.16.0:
+
+```ts
+const working = chat.ask("Research our three competitors and write a report");
+chat.queue("Leave out Acme, they closed last year");
+
+const last = await working; // the row of the last answer
+const rows = await chat.messages(); // every question and answer, in order
+```
+
+A queued message is saved when it joins, and until then it lives in memory. An answer it follows gets a row of its own. When it joins after tool results, the row before it holds the tool calls and may have no text. `images` and `files` go to the model, and only the text is saved, as with `ask()`.
+
+<!-- END FILE: core-features/long-conversations.md -->
+----------------------------------------
+
 <!-- FILE: core-features/models.md -->
 
 # 📄 core-features/models.md
@@ -3986,7 +4305,7 @@ const audioModels = NodeLLM.models.all().filter((m) => m.capabilities.includes("
 
 The registry includes models from:
 
-- **OpenAI** (GPT-4o, GPT-3.5, DALL-E)
+- **OpenAI** (GPT-4o, GPT-3.5, GPT Image)
 - **Anthropic** (Claude 3.5 Sonnet, Haiku, Opus)
 - **Google Gemini** (Gemini 1.5 Pro, Flash)
 - **DeepSeek** (DeepSeek V3, R1)
@@ -4070,28 +4389,158 @@ const chat = llm.chat("gpt-4", { provider: "openai" });
 <!-- END FILE: core-features/models.md -->
 ----------------------------------------
 
+<!-- FILE: core-features/text-to-speech.md -->
+
+# 📄 core-features/text-to-speech.md
+
+# Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+Read a text out in a natural voice with speak(), with word timestamps, usage and cost, on nine providers.
+
+---
+
+## Basic Usage
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({ provider: "elevenlabs" });
+
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { language: "ml" });
+
+await speech.save("gold-rate.mp3");
+```
+
+The result is a `GeneratedSpeech`:
+
+```ts
+speech.mimeType;   // "audio/mpeg"
+speech.data;       // base64 bytes
+speech.voice;      // the voice that was used
+speech.timestamps; // when you asked for them
+speech.usage;      // { provider, model, count: 1, characters: 20, ... }
+await speech.toBuffer();
+await speech.save("gold-rate.mp3");
+```
+
+---
+
+## Options
+
+| Option | Use |
+| :----- | :-- |
+| `model` | The model; each provider has a default except OpenRouter and Ollama |
+| `voice` | The provider's name or id for a voice |
+| `format` | Such as `"mp3"`, `"wav"`, `"pcm"`, `"opus"`, `"mulaw"` or `"alaw"`, where the provider makes it |
+| `language` | The text's language, such as `"ml"`, where the provider takes one |
+| `speed` | 1 is the voice's normal pace |
+| `instructions` | How to say it, such as `"Warm and slow"`, on models that take directions |
+| `timestamps` | `"word"` or `"character"`, to get times back |
+| `requestTimeout` | 2 minutes by default |
+| `signal` | An `AbortSignal` |
+| `providerOptions` | Provider fields, sent as they are |
+
+Voices and formats are not shared between providers, so set them for the provider you use. An option the provider has no field for is left out, with a warning in the log. A format that Gemini or Vertex AI can't make throws `UnsupportedFeatureError`.
+
+---
+
+## Providers
+
+| Provider | Default model | Default voice | Default format | Timestamps | Speed | Instructions |
+| :------- | :------------ | :------------ | :------------- | :--------: | :---: | :----------: |
+| [ElevenLabs](../providers/elevenlabs.md) | `eleven_v4` | George | mp3 | ✅ | ✅ | ❌ |
+| [Gemini](../providers/gemini.md) | `gemini-3.8-flash-tts` | `Kore` | wav | ❌ | ❌ | ✅ |
+| [Google Vertex AI](../providers/vertex.md) | `gemini-3.8-flash-tts` | `Kore` | wav | ❌ | ❌ | ✅ |
+| [xAI](../providers/xai.md) | (one model) | `eve` | mp3 | ✅ | ✅ | ❌ |
+| [Mistral](../providers/mistral.md) | `voxtral-mini-tts-3-0` | none: pass one | mp3 | ❌ | ❌ | ❌ |
+| [OpenRouter](../providers/openrouter.md) | none: pass one | the model's | mp3 | ✅ | ✅ | ✅ |
+| [fal.ai](../providers/fal.md) | `fal-ai/elevenlabs/tts/eleven-v3` | the model's | the model's | in `metadata` | ✅ | ❌ |
+| [OpenAI](../providers/openai.md) | `gpt-4o-mini-tts` | `alloy` | mp3 | ❌ | ✅ | ✅ |
+| [Ollama](../providers/ollama.md) | none: pass one | the model's | wav | ❌ | ❌ | ❌ |
+
+On OpenRouter, support for each option depends on the model. Anthropic, DeepSeek, Bedrock and Azure throw `UnsupportedFeatureError`.
+
+> OpenAI shuts down its speech endpoint and all its speech models on **2027-01-06**. Choose another provider for new work. The `openai` provider keeps `speak()` for servers that offer the same endpoint, through `openaiApiBase`.
+
+---
+
+## Timestamps
+
+Ask for word times to show captions or cut video to the voice:
+
+```ts
+const speech = await llm.speak("Gold is up today", { timestamps: "word" });
+
+for (const { text, start, end } of speech.timestamps ?? []) {
+  console.log(text, start, end); // seconds
+}
+```
+
+`"character"` gives one entry per character. ElevenLabs and xAI time characters, and NodeLLM joins them into words at the spaces.
+
+---
+
+## Usage and Cost
+
+`usage.characters` counts the characters read. `usage.seconds` is set when the length is known: for WAV audio, and with timestamps. Register the price you pay, per character or per second, and `usage.cost` is filled in:
+
+```ts
+import { PricingRegistry } from "@node-llm/core";
+
+PricingRegistry.register("elevenlabs", "eleven_v4", { media: { per_million_characters: 80 } });
+```
+
+See [Media Pricing](../advanced/pricing.md#media-pricing).
+
+---
+
+## Retries and Concurrency
+
+`speak()` retries rate limits (429), server errors (5xx) and dropped connections. Set `mediaRetry` to change the tries and waits, and `mediaConcurrency` to limit how many requests run at once. fal uses neither setting.
+
+---
+
+## Middleware
+
+Middleware runs around `speak()` as it does around the other calls. `context.input` is the text, which `onRequest` may change, and `context.speechOptions` holds the options.
+
+---
+
+## Testing
+
+`@node-llm/testing` 0.8.0 mocks speech:
+
+```ts
+mocker.speak(/gold/i).respond({ data: base64Audio });
+```
+
+<!-- END FILE: core-features/text-to-speech.md -->
+----------------------------------------
+
 <!-- FILE: core-features/image-generation.md -->
 
 # 📄 core-features/image-generation.md
 
 # Image Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.0.0+</span>
 
-Create photorealistic images and digital art from text descriptions using DALL-E, Imagen, and other integrated image models.
+Create photorealistic images and digital art from text descriptions using GPT Image, Imagen, and other integrated image models.
 
 ---
 
-Generate images from text descriptions using models like DALL-E, Imagen, and others.
+Generate images from text descriptions using models like GPT Image, Imagen, and others.
 
 ## Basic Usage
 
 The simplest way is using `NodeLLM.paint(prompt)`.
 
 ```ts
-// Uses default model (e.g. dall-e-3)
+// Uses the provider's default model (gpt-image-2.6-flare on OpenAI)
 const image = await NodeLLM.paint("A red panda coding");
 
-console.log(`Image URL: ${image}`); // Acts as a string URL
+await image.save("./panda.png");
 ```
+
+> **OpenAI returns image data, not a link.** The GPT Image models always return base64, so `image.url` is `undefined` and `String(image)` is empty. Use `save()`, `toBuffer()`, `toStream()` or `image.data`, which work for every provider. OpenAI shut down DALL-E 2 and 3, the models that returned links, on 2026-05-12.
 
 ## Choosing Models & Sizes
 
@@ -4099,24 +4548,29 @@ Customize the model and dimensions.
 
 ```ts
 const image = await NodeLLM.paint("A red panda coding", {
-  model: "dall-e-3",
-  size: "1024x1792", // Portrait
-  quality: "hd" // DALL-E 3 specific
+  model: "gpt-image-2.6-sunburst", // Finer detail than the default
+  size: "1024x1536", // Portrait
+  quality: "high",
+  requestTimeout: 120_000 // Higher qualities take longer
 });
 ```
 
-Supported sizes vary by model. Check your provider's documentation.
+GPT Image models take `quality` as `low`, `medium`, `high`, `xhigh`, `max` or `auto`. Without it, OpenAI chooses, and higher qualities cost more. DALL-E's `standard` and `hd` are sent to them as `medium` and `high`, so older code keeps working.
+
+A detailed picture can take longer than the default 30-second request timeout. Raise `requestTimeout` if you see timeouts.
+
+Gemini image models take `aspectRatio` and `imageSize` instead of `size`. Supported sizes vary by model. Check your provider's documentation.
 
 ## Working with the Image Object
 
-The return value is a `GeneratedImage` object which behaves like a URL string but contains rich metadata and helper methods.
+The return value is a `GeneratedImage` object which behaves like a URL string when the provider returns a link, and contains rich metadata and helper methods.
 
 ```ts
 const image = await NodeLLM.paint("A landscape");
 
 // Metadata
-console.log(image.url); // "https://..."
-console.log(image.revisedPrompt); // "A photorealistic landscape..." (DALL-E 3)
+console.log(image.url); // "https://...", or undefined when the provider returns data
+console.log(image.revisedPrompt); // The rewritten prompt, if the provider returns one
 console.log(image.mimeType); // "image/png"
 
 // Check if it's base64 (some providers return data, not URLs)
@@ -4146,11 +4600,11 @@ stream.pipe(process.stdout);
 
 <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.16.0+</span>
 
-To modify a picture you already have, pass it in `images` (one or more files) on a model that supports editing, such as DALL-E 2. Add a `mask` to limit the change to specific areas.
+To modify a picture you already have, pass it in `images` (one or more files) on a model that supports editing, such as `gpt-image-2.6-sunburst`. Add a `mask` to limit the change to specific areas.
 
 ```ts
 const image = await NodeLLM.paint("Add a hat to the person", {
-  model: "gpt-image-1",
+  model: "gpt-image-2.6-sunburst",
   images: ["portrait.png"], // The source image
   mask: "portrait-mask.png"    // Optional mask
 });
@@ -4160,16 +4614,160 @@ const image = await NodeLLM.paint("Add a hat to the person", {
 
 ### Image Variations
 
-If you omit the prompt, the model will generate variations of the provided image.
+OpenAI's variations endpoint worked only with DALL-E 2, which is shut down. Ask for a variation as an edit instead:
 
 ```ts
-const image = await NodeLLM.paint("", {
-  model: "gpt-image-1",
+const image = await NodeLLM.paint("Draw a variation of this logo in the same style", {
+  model: "gpt-image-2.6-sunburst",
   images: ["logo.png"]
 });
 ```
 
 <!-- END FILE: core-features/image-generation.md -->
+----------------------------------------
+
+<!-- FILE: core-features/video-and-music.md -->
+
+# 📄 core-features/video-and-music.md
+
+# Video and Music <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
+
+Generate videos from a prompt and a first frame, and music tracks from a prompt, with the usage and cost of each.
+
+---
+
+| Feature | Providers |
+| :------ | :-------- |
+| `generateVideo()` | [Google Vertex AI](../providers/vertex.md) (Veo, Gemini Omni), [OpenRouter](../providers/openrouter.md#video-generation), and from v1.27.0 [Gemini](../providers/gemini.md#video-generation) (Omni), [xAI](../providers/xai.md) (Grok Imagine) and [Bedrock](../providers/bedrock.md#video-generation) (Luma Ray2) |
+| `generateMusic()` | [Google Vertex AI](../providers/vertex.md) (Lyria), and from v1.27.0 [Gemini](../providers/gemini.md#music-generation) (Lyria) |
+
+Other providers throw `UnsupportedFeatureError`. OpenAI and Azure have no video model to call since Sora was shut down.
+
+---
+
+## Video
+
+Video models run as long jobs. `generateVideo()` starts the job, checks it until it is done, and returns the video.
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const vertex = createLLM({ provider: "vertex" });
+
+const video = await vertex.generateVideo("The shop mascot waves a rice packet", {
+  image: "./first-frame.png", // a path, URL, data URL or { data, mimeType }
+  aspectRatio: "9:16",
+  durationSeconds: 4,
+  resolution: "720p"
+});
+
+await video.save("ad.mp4");
+```
+
+| Option | Use |
+| :----- | :-- |
+| `model` | The model; each provider has a default except OpenRouter |
+| `image` | The first frame |
+| `lastFrame` | The last frame, on models that support it |
+| `durationSeconds` | Length, such as 4, 6 or 8 |
+| `aspectRatio` | Such as `"9:16"` or `"16:9"` |
+| `resolution` | Such as `"720p"` |
+| `generateAudio` | Whether to add sound; off unless set. Gemini Omni always adds sound |
+| `negativePrompt`, `seed` | Where the model takes them |
+| `requestTimeout` | Time for the whole job, 10 minutes by default |
+| `pollIntervalMs` | Wait between status checks, 10 s by default |
+| `signal` | An `AbortSignal` that stops waiting |
+| `providerOptions` | Provider fields, sent as they are |
+
+The result is a `GeneratedVideo`:
+
+```ts
+video.id;          // the provider's job id
+video.mimeType;    // "video/mp4"
+video.data;        // base64 bytes
+await video.toBuffer();
+await video.save("ad.mp4");
+video.usage;       // see below
+```
+
+---
+
+## Music
+
+```ts
+const track = await vertex.generateMusic("Upbeat festival drums, no vocals", {
+  negativePrompt: "vocals"
+});
+
+await track.save("music.wav");
+```
+
+The result is a `GeneratedMusic`, with the same `data`, `mimeType`, `toBuffer()`, `save()` and `usage` as a video.
+
+---
+
+## Usage and Cost
+
+Every video and track, and every picture except fal's, has `usage`, so an app can record what it spent:
+
+```ts
+video.usage;
+// { provider: "vertex", model: "veo-3.1-lite-generate-001", count: 1, seconds: 4, cost: 0.12 }
+```
+
+| Field | Meaning |
+| :---- | :------ |
+| `provider`, `model` | Who made it |
+| `images` | Pictures returned (`paint()`) |
+| `seconds` | Seconds of video or audio, all items together |
+| `count` | Videos or tracks returned |
+| `input_tokens`, `output_tokens` | When the provider reports them |
+| `cost` | US dollars: the provider's own figure (OpenRouter video, xAI), or your price for the model |
+
+Media prices change often and depend on resolution and sound, so NodeLLM ships none. Register the prices you pay, and `cost` is filled in:
+
+```ts
+import { NodeLLM } from "@node-llm/core";
+
+NodeLLM.pricing.register("vertex", "veo-3.1-lite-generate-001", { media: { per_second: 0.03 } });
+NodeLLM.pricing.register("vertex", "gemini-nano-banana-3", { media: { per_image: 0.034 } });
+NodeLLM.pricing.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
+```
+
+`media` takes `per_image`, `per_second`, `per_item` (per video or track) and, for [speech](text-to-speech.md), `per_million_characters`.
+
+---
+
+## Retries and Concurrency
+
+Video and music requests, and every request to Vertex AI, retry rate limits (429), server errors (5xx) and dropped connections with exponential back-off. Set `mediaRetry` to change the tries and waits.
+
+`paint()` on OpenAI, Gemini, xAI and Bedrock retries only when you set `mediaRetry` (v1.27.0+). fal's images use neither setting.
+
+`mediaConcurrency` limits how many media jobs run at once per provider account. `mediaConcurrency: 1` runs them one at a time, for a low quota:
+
+```ts
+const vertex = createLLM({
+  provider: "vertex",
+  mediaConcurrency: 1,
+  mediaRetry: { attempts: 6, delayMs: 2000, maxDelayMs: 30_000 }
+});
+```
+
+---
+
+## Errors
+
+| Error | When |
+| :---- | :--- |
+| `MediaJobError` | The provider reports the job failed, was filtered, cancelled or expired. Has `jobId` and `providerCode`. |
+| `MediaTimeoutError` | The job ran past `requestTimeout`. It may still finish, and be charged, on the provider. Has `jobId`. |
+| `RateLimitError`, `ServerError` | Still failing after the retries |
+| `ModelCapabilityError` | The model is not a video (or music) model. Pass `assumeModelExists: true` to skip the check. |
+
+Middlewares see these requests too: `onRequest` gets `videoOptions` or `musicOptions` in the context, and `onResponse` gets the `GeneratedVideo` or `GeneratedMusic`.
+
+<!-- END FILE: core-features/video-and-music.md -->
 ----------------------------------------
 
 <!-- FILE: core-features/reasoning.md -->
@@ -4345,6 +4943,16 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 
 ---
 
+## Installation
+
+```bash
+npm install --save-dev @node-llm/testing vitest
+```
+
+> npm 10 can fail here with `Cannot read properties of null (reading 'edgesOut')`. It is an npm bug that `npm install vitest@4` alone sets off too. Use npm 11 (`npm install -g npm@11`) or pnpm, or add `--legacy-peer-deps`.
+
+---
+
 ## 📼 VCR Usage
 
 ### Basic Interaction
@@ -4488,6 +5096,11 @@ mocker.chat("Tell a story").stream(["Once ", "upon ", "a ", "time."]);
 ```typescript
 mocker.paint(/a cat/i).respond({ url: "https://mock.com/cat.png" });
 mocker.embed("text").respond({ vectors: [[0.1, 0.2, 0.3]] });
+
+// @node-llm/testing 0.8.0+
+mocker.speak(/hello/i).respond({ data: base64Audio });
+mocker.generateVideo(/sunrise/).respond({ url: "https://mock.com/sunrise.mp4" });
+mocker.generateMusic(/piano/).respond({ data: base64Audio });
 ```
 
 ### Call Verification & History 🕵️‍♀️ <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v0.3.0+</span>
@@ -5363,6 +5976,8 @@ const chat = NodeLLM.chat("gpt-5", {
 It matches patterns, so it catches common formats, not names, addresses or data in images and files. Treat it as a safety net, not a guarantee. JSON tool results are masked in their string values only, so numbers such as timestamps stay intact. With `redactOutput`, the masked answer is also what the chat's history keeps; `onEndMessage` handlers run before middlewares and see the answer as the model gave it. With `@node-llm/orm`, a chat or agent session that uses `PIIMaskMiddleware` also saves masked text.
 
 A middleware's `onToolResult(ctx, toolCall, content, { isError })` may return `{ content }` to change any tool result the model is sent, a tool's error included, as this one does. `onToolCallEnd` may too, for successful calls.
+
+`onQueuedMessage(ctx, message)` sees a message added with [`chat.queue()`](long-conversations.md#adding-messages-while-it-works) before it joins a running ask, and may change it in place.
 
 ### 2. CostGuardMiddleware
 Monitors accumulated cost during a session (especially useful for multi-turn tool calling loops) and throws an error if a defined budget is exceeded.
@@ -6821,6 +7436,28 @@ const usage = {
 const costInfo = ModelRegistry.calculateCost(usage, "gpt-5", "openai");
 console.log(costInfo.cost); // Total cost in USD
 ```
+
+---
+
+## Media Pricing
+
+<span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.75em; font-weight: 600;">v1.26.0+</span>
+
+Pictures, videos and music tracks are priced per item or per second, with `media`. A price makes `usage.cost` appear on the result of `paint()`, `generateVideo()` and `generateMusic()`:
+
+```ts
+PricingRegistry.register("vertex", "veo-3.1-lite-generate-001", { media: { per_second: 0.03 } });
+PricingRegistry.register("vertex", "gemini-nano-banana-3", { media: { per_image: 0.034 } });
+PricingRegistry.register("vertex", "lyria-002", { media: { per_item: 0.06 } });
+```
+
+Speech from `speak()` (v1.28.0+) can be priced per million characters, or per second when the length is known:
+
+```ts
+PricingRegistry.register("elevenlabs", "eleven_v4", { media: { per_million_characters: 80 } });
+```
+
+A cost the provider reports itself, such as OpenRouter's for video or xAI's, is used as it is. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
 
 ---
 
@@ -10071,13 +10708,15 @@ const chat = llm.chat("gpt-5").withParams({
 - **Models**: `gpt-5`, `gpt-5-mini`, `o3`, `o4-mini`, etc.
 - **Vision**: Specific models like `gpt-5` support image analysis.
 - **Tools**: Fully supported, including parallel tool execution.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Responses API. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Automatic tracking of reasoning tokens and costs for `o1` and `o3` models.
 - **Smart Developer Role**: Modern instructions are automatically mapped to the `developer` role for compatible models when using the official API.
 - **Strict Structured Output**: Supports OpenAI's "Strict Mode" for 100% schema adherence.
 - **Predicted Outputs**: Optimize latency for code-editing tasks by providing expected output previews.
 - **Embeddings**: Vector generation via `text-embedding-3-small`/`text-embedding-3-large`.
-- **Image Generation & Editing**: DALL-E and `gpt-image-1` generation, plus in-painting/edits and variations via `paint()`.
+- **Image Generation & Editing**: GPT Image generation, plus in-painting and edits, via `paint()`. The default is `gpt-image-2.6-flare`; the result is image data, not a link.
 - **Transcription**: Audio transcription via Whisper, including word-level timestamps.
+- **Text to Speech** (v1.28.0+): `speak()` with `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. OpenAI shuts these down on 2027-01-06; see [Text to Speech](../core-features/text-to-speech.md#providers) for other providers.
 - **Moderation**: Content moderation via the `omni-moderation`/`text-moderation` model family.
 
 ---
@@ -10109,7 +10748,7 @@ class MyTool extends Tool {
 
 ## Tools on GPT-5.6
 
-OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Streaming such a request returns the answer as one chunk.
+OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Since v1.29.0, streaming such a request streams its text; before, the answer came as one chunk.
 
 ## Predicted Outputs
 
@@ -10205,10 +10844,12 @@ const chat = llm.chat("gemini-pro-latest").withParams({
 - **Models**: `gemini-pro-latest`, `gemini-flash-latest`, `gemini-flash-lite-latest`.
 - **Multimodal**: Supports images, audio, and video files directly.
 - **Tools**: Supported.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Google Search. Google asks you to show the search suggestions in `answer.metadata.searchSuggestions`. See [Web Search](../core-features/web-search.md).
 - **System Instructions**: Supported.
 - **Structured Output**: Native JSON schema support.
 - **Embeddings**: Vector generation via `text-embedding-004`.
-- **Image Generation**: Imagen model support via `llm.paint()`.
+- **Image Generation**: Nano Banana (Gemini image models) via `llm.paint()`.
+- **Video and Music Generation**: Gemini Omni via `llm.generateVideo()` and Lyria via `llm.generateMusic()`.
 - **Transcription**: Audio transcription via Gemini's multimodal `generateContent` endpoint.
 
 ---
@@ -10241,15 +10882,71 @@ console.log(embedding.vector); // number[]
 
 ## Image Generation
 
-Use the `paint()` method to generate images with Imagen.
+Use the `paint()` method to draw with Gemini's image models. `gemini-nano-banana-3` is the default.
 
 ```ts
-const response = await llm.paint("A futuristic city on Mars, high quality, 4k", {
-  model: "imagen-4.0-generate-001"
+const image = await llm.paint("Put this mango on a wooden table", {
+  images: ["./mango.jpg"], // reference pictures
+  aspectRatio: "16:9",
+  imageSize: "2K",
+  requestTimeout: 120_000 // larger pictures take longer than the 30 s default
 });
 
-await response.save("./mars-city.png");
+await image.save("./mango-table.jpg");
 ```
+
+`imagen-*` models are still sent to `predict`, but Google has shut Imagen 4 down on the Gemini API.
+
+---
+
+## Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateVideo()` uses Gemini Omni, `gemini-omni-1.2-flash` by default.
+
+```ts
+const video = await llm.generateVideo("Slow pan across the fruit stall", {
+  image: "./first-frame.png",
+  durationSeconds: 6,
+  aspectRatio: "16:9",
+  resolution: "720p"
+});
+
+await video.save("./stall.mp4");
+```
+
+- Omni always makes sound, and takes no `seed` or negative prompt.
+- With `lastFrame`, Omni gets both pictures in order; describe the change between them in the prompt.
+- The job runs in the background and is checked until it is done. To make one direct call instead, pass `providerOptions: { background: false }`.
+- Veo is no longer on the Gemini API. Use it through [Vertex AI](vertex.md).
+
+---
+
+## Music Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateMusic()` uses Lyria, `lyria-4` by default. Ask for the length in the prompt.
+
+```ts
+const track = await llm.generateMusic("A 60-second upbeat acoustic jingle, no vocals");
+
+await track.save("./jingle.mp3");
+console.log(track.metadata.text); // lyrics or the song plan, when Lyria returns them
+```
+
+For WAV, pass `providerOptions: { responseFormat: { audio: { mimeType: "AUDIO_WAV" } } }`. See [Video and Music](../core-features/video-and-music.md) for all options, usage and errors.
+
+---
+
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", {
+  voice: "Kore",
+  instructions: "Warm and clear"
+});
+await speech.save("voice.wav");
+```
+
+The default model is `gemini-3.8-flash-tts`; `gemini-3.8-flash-lite-tts` costs less. Gemini detects the language. It makes `wav`, `pcm`, `mulaw` and `alaw`, not `mp3`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 
@@ -10335,6 +11032,7 @@ const chat = llm.chat("claude-sonnet-5").withParams({
 - **Vision**: Analyzes images.
 - **PDF Support**: Can read and analyze PDF documents natively.
 - **Tools**: Fully supported.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Claude's web search tool. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Support for Extended Thinking and token-based thinking budgets on supported Claude models.
 
 ---
@@ -10416,6 +11114,7 @@ const chat = llm.chat("deepseek-chat").withParams({
   - `deepseek-chat`: Optimized for speed and proficiency in broad tasks (DeepSeek-V3).
   - `deepseek-reasoner`: Optimized for complex reasoning and problem solving (DeepSeek-R1).
 - **Tools**: Supported on `deepseek-chat`.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on `deepseek-v4-pro` and `deepseek-flash`. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Access inner thought process text from `deepseek-reasoner`.
 - **Streaming**: Full streaming support for all models.
 - **Structured Output**: Supported via automated prompt engineering and `json_object` mode transitions.
@@ -10514,6 +11213,19 @@ console.table(models);
 
 ---
 
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+With Ollama 0.40.8 or later and a speech model you have pulled:
+
+```ts
+const speech = await llm.speak("Good morning", { model: "your-tts-model" });
+await speech.save("morning.wav");
+```
+
+Pass the model, since there is no default. Ollama makes `wav` and `pcm` only. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Limitations
 
 The following features are **not** supported natively by Ollama's OpenAI-compatible API:
@@ -10584,9 +11296,12 @@ const llm = createLLM({
 - **Unified API**: Switch between models from OpenAI, Anthropic, Google, and Meta using a single configuration.
 - **Vision**: Supported for multimodal models.
 - **Tools**: Supported for models with function calling capabilities.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with OpenRouter's search tool, on every model. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Access chain-of-thought for reasoning-capable models (e.g., DeepSeek R1).
 - **Streaming**: Native streaming support with the advanced `Stream` utility.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.
+- **Video Generation** (v1.26.0+): `generateVideo()` with OpenRouter's video models.
+- **Text to Speech** (v1.28.0+): `speak()` with OpenRouter's speech models.
 
 ---
 
@@ -10600,6 +11315,54 @@ const chat = llm.chat("google/gemini-2.5-flash").withParams({
   route: "fallback"
 });
 ```
+
+---
+
+## Video Generation
+
+<span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.75em; font-weight: 600;">v1.26.0+</span>
+
+OpenRouter's video API runs as a job: NodeLLM starts it with `POST /videos`, checks `GET /videos/{id}` until it is `completed` (`failed`, `cancelled` and `expired` throw `MediaJobError`), then downloads `GET /videos/{id}/content`. Name the model: OpenRouter's video models change often and their prices vary a lot, so there is no default.
+
+```ts
+const openrouter = createLLM({ provider: "openrouter" });
+
+const video = await openrouter.generateVideo("The shop mascot waves a rice packet", {
+  model: "google/veo-3.1-fast",
+  image: "./first-frame.png", // sent as a first_frame data URL
+  lastFrame: "./last-frame.png", // sent as a last_frame data URL
+  durationSeconds: 4,
+  aspectRatio: "9:16",
+  resolution: "720p"
+});
+
+await video.save("ad.mp4");
+console.log(video.usage?.cost); // OpenRouter's own figure, in US dollars
+```
+
+`generateAudio` is sent as `false` unless you set it. Other OpenRouter fields, such as `provider` or `input_references`, go in `providerOptions`.
+
+To see which models take a first or last frame, and their prices:
+
+```ts
+import { OpenRouterProvider } from "@node-llm/core";
+
+const models = await new OpenRouterProvider({ apiKey: process.env.OPENROUTER_API_KEY! }).listVideoModels();
+// [{ id, supported_frame_images, supported_aspect_ratios, supported_durations, pricing_skus, ... }]
+```
+
+Retries, `mediaConcurrency` and `usage` work as for every media request; see [Video and Music](../core-features/video-and-music.md).
+
+---
+
+## Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { model: "x-ai/grok-voice-tts-1.0", timestamps: "word" });
+await speech.save("morning.mp3");
+```
+
+There is no default model, since OpenRouter's list changes; `GET https://openrouter.ai/api/v1/audio/speech/models` lists them. The format is `mp3` unless you pass another. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 
@@ -10687,8 +11450,10 @@ const llm = createLLM({
 - **Models**: Access to `amazon.titan`, `anthropic.claude`, `meta.llama3`, `mistral`, `cohere`, and `amazon.nova`.
 - **Cross-Region Inference**: Natively supports inference profiles (e.g., `us.anthropic.claude-sonnet-5...`) for higher throughput.
 - **Image Generation**: First-class support for **Titan Image Generator** and **Stable Diffusion**.
+- **Video Generation**: **Luma Ray2**, written to your S3 bucket.
 - **Prompt Caching**: Save up to 90% on costs with Claude and Nova models.
 - **Multimodal**: Send images to Claude and Nova models easily.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on Amazon Nova 2, with Nova Web Grounding. It needs the `bedrock:InvokeTool` permission and a US region. See [Web Search](../core-features/web-search.md).
 - **Extended Thinking (Reasoning)**: Native support for Claude 3.7 and DeepSeek R1 thinking budgets.
 - **Guardrail Visibility**: Access raw Guardrail trace assessments via response metadata.
 
@@ -10710,6 +11475,33 @@ await response.save("./mars-city.png");
 // Or access raw base64
 console.log(response.data);
 ```
+
+---
+
+## Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateVideo()` uses Luma Ray2 (`luma.ray-v2:0`), which AWS serves in `us-west-2`. Bedrock writes the video to an S3 bucket of yours in the same region:
+
+```ts
+const llm = createLLM({
+  provider: "bedrock",
+  bedrockRegion: "us-west-2",
+  bedrockVideoS3Uri: "s3://my-bucket/videos"
+});
+
+const video = await llm.generateVideo("Slow pan across the fruit stall", {
+  image: "./first-frame.png",
+  durationSeconds: 5, // 5 or 9
+  aspectRatio: "16:9",
+  resolution: "720p"
+});
+
+console.log(video.url); // the s3:// folder that holds the MP4
+```
+
+- The result is an `s3://` address, not bytes: `save()` and `toBuffer()` can't read it, so download the file with your own S3 client. Pass `s3Uri` to use another bucket for one video.
+- The credentials need `bedrock:InvokeModel`, `bedrock:GetAsyncInvoke` and `s3:PutObject` on the bucket.
+- Ray2 takes no `seed`, negative prompt or sound.
 
 ---
 
@@ -10891,6 +11683,7 @@ const chat = NodeLLM.chat("grok-3");
 | `grok-2-1212`          | Chat, Streaming, Tools, Structured Output        |
 | `grok-2-vision-1212`   | Chat, Streaming, **Vision**, Structured Output   |
 | `grok-imagine-image`   | **Image Generation**                            |
+| `grok-imagine-video-1.5` | **Video Generation**                          |
 
 For the full list, run:
 
@@ -10968,6 +11761,40 @@ const response = await llm.paint("A futuristic city at night, cyberpunk style", 
 console.log(response.url); // URL of generated image
 ```
 
+### 🎬 Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+```ts
+const video = await llm.generateVideo("The mascot waves at the camera", {
+  image: "./first-frame.png",
+  durationSeconds: 8,
+  aspectRatio: "9:16",
+  resolution: "720p"
+});
+
+await video.save("./mascot.mp4");
+console.log(video.usage.cost); // US dollars, from xAI
+```
+
+`grok-imagine-video-1.5` is the default model. xAI's link to a video is temporary, so NodeLLM downloads the video at once. If that download fails, `video.data` is empty and `video.url` holds the link. Sound is off unless you set `generateAudio: true`. See [Video and Music](../core-features/video-and-music.md) for all options.
+
+### 🔊 Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { voice: "eve", timestamps: "word" });
+await speech.save("morning.mp3");
+```
+
+xAI has one speech model, so none is sent; `usage.model` says `grok-voice-tts-1.0`. The language is detected unless you pass `language`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+### 🔎 Web Search <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.29.0+</span>
+
+```ts
+const answer = await llm.chat("grok-4.7").withWebSearch().ask("What is new in Node.js?");
+console.log(answer.webSources);
+```
+
+Works on Grok 4 and later, through xAI's Responses API. See [Web Search](../core-features/web-search.md).
+
 ### 🛠️ Tool Calling
 
 ```ts
@@ -10996,8 +11823,11 @@ const response = await chat.withTool(WeatherTool).ask("What's the weather in Lon
 | Streaming             | ✅        |
 | Tool Calling          | ✅        |
 | Structured Output     | ✅        |
+| Web Search            | ✅        |
 | Vision                | ✅        |
 | Image Generation      | ✅        |
+| Video Generation      | ✅        |
+| Text to Speech        | ✅        |
 | Reasoning             | ✅        |
 | Embeddings            | ❌        |
 | Transcription         | ❌        |
@@ -11063,11 +11893,13 @@ const chat = llm.chat("mistral-large-latest").withParams({
   - `pixtral-large-latest`: Vision-capable multimodal model.
   - `mistral-embed`: Text embedding model for semantic search.
 - **Tools**: Supported on all chat models.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Conversations API, with nothing stored. See [Web Search](../core-features/web-search.md).
 - **Vision**: Supported via `pixtral-large-latest` model.
 - **Streaming**: Full streaming support for all chat models.
 - **Structured Output**: Supported via JSON schema definitions.
 - **Embeddings**: Supported via `mistral-embed` model.
 - **Transcription**: Audio transcription via `voxtral-mini-latest`.
+- **Text to Speech** (v1.28.0+): `speak()` with Voxtral TTS.
 - **Moderation**: Content moderation via `mistral-moderation-latest`.
 
 ---
@@ -11110,6 +11942,17 @@ const transcription = await llm.transcribe("./meeting.mp3", {
 
 console.log(transcription.text);
 ```
+
+---
+
+## Text to Speech Example <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await llm.speak("Good morning", { voice: "gb_jane_neutral", language: "en" });
+await speech.save("morning.mp3");
+```
+
+The default model is `voxtral-mini-tts-3-0`. Mistral needs a voice: pass `voice`, or a recording to imitate as base64 in `providerOptions.ref_audio`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
 
 ---
 
@@ -11305,12 +12148,33 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Models**: every model a resource deploys, OpenAI's (GPT, o-series) and others' (Llama, DeepSeek, Mistral, Grok, Phi, Kimi).
 - **Chat and streaming**: on every chat model.
 - **Tools**: on models that call tools. GPT-5.6 and GPT-6 take function tools only through the Responses API; as on [OpenAI](openai.md), NodeLLM sends those requests, and only those, to the resource's `/openai/v1/responses`, naming your deployment.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on OpenAI deployments, through the resource's `/openai/v1/responses`. Name the model behind each deployment in `deployments` so NodeLLM can tell whether it searches. See [Web Search](../core-features/web-search.md).
 - **Structured output**: JSON schema and JSON mode, where the model supports them.
 - **Vision**: images on vision models such as `gpt-4.1` and `gpt-5`.
+- **Image generation** (v1.30.0+): `paint()` on a GPT Image or FLUX deployment, and edits with `images` and `mask`.
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.
 - **Listing models**: `llm.listModels()` lists the models the resource's region offers, which you can deploy.
 
-Not yet supported on Azure: image generation, transcription, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
+Not yet supported on Azure: transcription, text to speech, moderation, Cohere's embed and rerank APIs, and Claude models, which Azure serves through Anthropic's API.
+
+---
+
+## Image Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.30.0+</span>
+
+Name the picture deployment as the model:
+
+```ts
+const llm = createLLM({
+  provider: "azure",
+  azureApiBase: "https://my-resource.services.ai.azure.com",
+  azureDeployments: { posters: "gpt-image-2" }
+});
+
+const image = await llm.paint("A poster for a rice shop", { model: "posters", quality: "high" });
+await image.save("poster.png");
+```
+
+The address can be any of those above: NodeLLM calls the named deployment on the same resource, not the chat deployment in the address. With `mediaRetry` or `mediaConcurrency` set, `paint()` follows them.
 
 ---
 
@@ -11342,11 +12206,11 @@ Create a resource and deploy a model in the [Azure AI Foundry portal](https://ai
 
 # fal.ai <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.24.0+</span>
 
-Image generation and speech-to-text on fal.ai, through fal's queue API. FLUX, ElevenLabs Scribe, Whisper, and any fal image model.
+Image generation, speech-to-text and text to speech on fal.ai, through fal's queue API. FLUX, ElevenLabs Scribe, Whisper, and any fal image model.
 
 ---
 
-[fal.ai](https://fal.ai) hosts image, audio and video models behind one queue API. The fal provider covers two NodeLLM features: `paint()` for image generation and `transcribe()` for speech-to-text. fal hosts no chat models, so `chat()` throws `UnsupportedFeatureError`; use another provider for chat in the same app.
+[fal.ai](https://fal.ai) hosts image, audio and video models behind one queue API. The fal provider covers three NodeLLM features: `paint()` for image generation, `transcribe()` for speech-to-text and `speak()` for text to speech. fal hosts no chat models, so `chat()` throws `UnsupportedFeatureError`; use another provider for chat in the same app.
 
 ---
 
@@ -11473,20 +12337,39 @@ console.log(transcript.metadata?.request_id);
 
 ---
 
+## 🔊 Text to Speech <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+The default model is `fal-ai/elevenlabs/tts/eleven-v3`.
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { voice: "Rachel", language: "ml" });
+await speech.save("voice.mp3");
+```
+
+- NodeLLM downloads the audio. If that fails, `speech.data` is empty and `speech.url` holds fal's link.
+- `requestTimeout` is 2 minutes by default here.
+- For ElevenLabs models, `format` and `timestamps` are sent too; fal's timings are in `metadata.timestamps` as fal returns them.
+- For other models, pass their own fields in `providerOptions`.
+
+See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
 ## Models and Capabilities
 
-fal hosts hundreds of models, so NodeLLM tells them apart by id: ids with `speech-to-text`, `whisper`, `wizper` or `scribe` are transcription models, and every other id is an image model. For a model these rules misread, pass `assumeModelExists: true`.
+fal hosts hundreds of models, so NodeLLM tells them apart by id: ids with `speech-to-text`, `whisper`, `wizper` or `scribe` are transcription models, ids with `tts` or `text-to-speech` are speech models, and every other id is an image model. For a model these rules misread, pass `assumeModelExists: true`.
 
 | Feature               | Supported |
 | :-------------------- | :-------: |
 | Image Generation      | ✅        |
 | Transcription         | ✅        |
+| Text to Speech        | ✅        |
 | Chat                  | ❌        |
 | Streaming             | ❌        |
 | Embeddings            | ❌        |
 | Moderation            | ❌        |
 
-Text-to-speech, video and music models on fal are not covered yet.
+Video and music models on fal are not covered yet.
 
 ---
 
@@ -11495,6 +12378,313 @@ Text-to-speech, video and music models on fal are not covered yet.
 Create a key at [fal.ai/dashboard/keys](https://fal.ai/dashboard/keys).
 
 <!-- END FILE: providers/fal.md -->
+----------------------------------------
+
+<!-- FILE: providers/vertex.md -->
+
+# 📄 providers/vertex.md
+
+# Google Vertex AI <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.26.0+</span>
+
+Chat (Gemini, Claude, Mistral, Llama and more), pictures (Nano Banana, Imagen), video (Veo, Gemini Omni), music (Lyria) and speech (Gemini TTS) on Google Vertex AI, signed in as a service account and billed to Google Cloud.
+
+---
+
+The `vertex` provider calls Gemini, Claude and other models through Vertex AI, which Google now calls Agent Platform, rather than with each maker's own key. Requests are billed to a Google Cloud project, so Google Cloud credit applies to them.
+
+It covers five features:
+
+| Feature | Models | Method |
+| :------ | :----- | :----- |
+| Chat | `gemini-3.8-flash` (default), Claude, Mistral, Llama and other partner models | `chat()` |
+| Pictures | `gemini-nano-banana-3` (default) and other Gemini image models, `imagen-*` | `paint()` |
+| Video | `veo-3.1-lite-generate-001` (default), `veo-3.1-fast-generate-001`, `veo-3.1-generate-001`, `gemini-omni-1.2-flash` | `generateVideo()` |
+| Music | `lyria-002` (default), `lyria-3-clip-preview`, `lyria-3-pro-preview` | `generateMusic()` |
+| Speech | `gemini-3.8-flash-tts` (default) | `speak()` |
+
+Embeddings and transcription are not supported on Vertex AI yet; use the `gemini` provider or another one in the same app.
+
+---
+
+## Configuration
+
+Create a service account in the Google Cloud console with the **Vertex AI User** role, and download a JSON key for it. Then point NodeLLM at the key:
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const vertex = createLLM({
+  provider: "vertex",
+  vertexCredentials: "/secrets/vertex-key.json", // or the JSON text itself
+  vertexProject: "my-project" // optional: the key's project_id by default
+});
+```
+
+Or via environment variables:
+
+```env
+NODELLM_PROVIDER=vertex
+GOOGLE_APPLICATION_CREDENTIALS=/secrets/vertex-key.json
+GOOGLE_CLOUD_PROJECT=my-project
+```
+
+To use Vertex next to a chat provider, scope it:
+
+```ts
+const vertex = NodeLLM.withProvider("vertex");
+const picture = await vertex.paint("A shop mascot holding a rice packet");
+```
+
+| Setting | Environment variable | Default | Use |
+| :------ | :------------------- | :------ | :-- |
+| `vertexCredentials` | `GOOGLE_APPLICATION_CREDENTIALS` | none | Service-account key: a file path or the JSON text |
+| `vertexAccessToken` | none | none | An OAuth access token, instead of a key |
+| `vertexProject` | `GOOGLE_CLOUD_PROJECT` | the key's `project_id` | Project to bill |
+| `vertexLocation` | `GOOGLE_CLOUD_LOCATION` | `global` | Location for chat and Gemini models (Nano Banana, Omni, Lyria 3) |
+| `vertexRegion` | none | `us-central1` | Region for models served only in regions (Mistral, Veo, Lyria 2, Imagen) |
+
+`global` uses `https://aiplatform.googleapis.com`. A region such as `us-central1` uses `https://us-central1-aiplatform.googleapis.com`. A request can name its own with the `location` option.
+
+### How Sign-In Works
+
+NodeLLM signs a JWT with the key's private key (RS256) for the `https://www.googleapis.com/auth/cloud-platform` scope and exchanges it at `https://oauth2.googleapis.com/token`. It caches the access token until five minutes before it expires, and signs in again once if Vertex refuses a token (401). The JWT is only ever sent to Google's token endpoint, whatever `token_uri` the key file names.
+
+Keys and tokens never appear in logs or error messages.
+
+To sign in another way (workload identity, `google-auth-library`), pass a token function:
+
+```ts
+import { VertexProvider } from "@node-llm/core";
+import { GoogleAuth } from "google-auth-library";
+
+const auth = new GoogleAuth({ scopes: "https://www.googleapis.com/auth/cloud-platform" });
+const provider = new VertexProvider({
+  credentials: { accessToken: async () => (await auth.getAccessToken())! },
+  project: "my-project"
+});
+```
+
+---
+
+## 💬 Chat <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.30.0+</span>
+
+```ts
+const chat = vertex.chat("claude-sonnet-5");
+
+const reply = await chat.ask("Summarize this contract");
+
+for await (const chunk of chat.stream("Shorter, please")) {
+  process.stdout.write(chunk.content ?? "");
+}
+```
+
+Everything a chat does elsewhere works the same: streaming, tools, structured output, pictures, fallbacks. NodeLLM picks the format from the model's name:
+
+| Models | Name | Web search | `countTokens` | Prompt caching |
+| :----- | :--- | :--------: | :-----------: | :------------: |
+| Gemini | `gemini-3.8-flash` | ✅ | ✅ | automatic |
+| Claude | `claude-sonnet-5`, `claude-haiku-4-5@20251001` | ✅ | ✅ | ✅ |
+| Mistral | `mistral-medium-3` | ❌ | ❌ | ❌ |
+| Partner and open models (Llama, DeepSeek, Qwen, Kimi, GLM, gpt-oss) | `meta/llama-4-maverick-17b-128e-instruct-maas` | ❌ | ❌ | ❌ |
+
+- **Enable the model first.** Claude, Mistral and partner models must be enabled for the project in Model Garden. Some Claude models also need data sharing turned on.
+- **Dated Claude names** take either spelling: `claude-haiku-4-5@20251001` or Anthropic's own `claude-haiku-4-5-20251001`.
+- **Location:** requests go to `vertexLocation` (`global` by default), and Mistral's to `vertexRegion`. Choose another one for a chat with `chat.withParams({ location: "us-east5" })`; some partner models are served in one region only.
+- **Cost:** `usage.cost` uses the Gemini, Anthropic and Mistral prices in the model registry. Google charges 10% more for recent Claude models outside `global`, which is not included. Partner models have no cost until you register a price for the `vertex` provider.
+
+---
+
+## 🎨 Pictures: Nano Banana
+
+Gemini image models run through `generateContent`. Reference pictures are sent inline. `aspectRatio` and `imageSize` become `imageConfig`.
+
+```ts
+const picture = await vertex.paint("The mascot holding this rice packet, shop counter behind", {
+  model: "gemini-nano-banana-3",
+  images: ["./mascot.png", "./rice-packet.jpg"], // paths, URLs or data URLs
+  aspectRatio: "9:16",
+  imageSize: "1K"
+});
+
+await picture.save("mascot-rice.png");
+console.log(picture.usage); // { provider: "vertex", model: "gemini-nano-banana-3", images: 1, input_tokens: 560, output_tokens: 1290 }
+```
+
+NodeLLM returns the first picture in the reply that is not a thought. The reply's text, if any, is in `revisedPrompt`. A reply with no picture throws an `APIError` with the reason, such as `SAFETY`.
+
+`paint()` waits up to the config's `requestTimeout` (30 s by default). Larger pictures can take longer, so pass `requestTimeout: 120_000` for `2K` and above.
+
+`imagen-*` models use `predict` in `vertexRegion` instead.
+
+---
+
+## 🎬 Video: Veo
+
+Veo runs as a long job. NodeLLM starts it with `predictLongRunning`, checks it with `fetchPredictOperation` every `pollIntervalMs` (10 s by default) until it is done, and returns the video bytes.
+
+```ts
+const video = await vertex.generateVideo("The mascot waves the rice packet, slow push-in", {
+  model: "veo-3.1-lite-generate-001",
+  image: "./mascot-rice.png", // the first frame
+  aspectRatio: "9:16",
+  durationSeconds: 4, // 4, 6 or 8
+  resolution: "720p",
+  requestTimeout: 5 * 60_000
+});
+
+await video.save("ad.mp4");
+console.log(video.id);    // the operation name
+console.log(video.usage); // { provider: "vertex", model: "veo-3.1-lite-generate-001", count: 1, seconds: 4 }
+```
+
+`generateAudio` is `false` unless you set it, since sound costs more. `lastFrame` sets the last frame on models that support it (`veo-3.1-generate-001`, `veo-3.1-fast-generate-001`). Other Veo parameters, such as `personGeneration` or `storageUri`, go in `providerOptions`. With `storageUri`, Veo writes to Cloud Storage and the result has `url` (`gs://...`) instead of bytes.
+
+Google's model card for `veo-3.1-lite-generate-001` is unclear on whether it takes a first frame. If it refuses one, the job fails with a `MediaJobError`; use `veo-3.1-fast-generate-001` instead.
+
+---
+
+## 🎬 Video: Gemini Omni
+
+Gemini Omni runs through the interactions API (`/v1beta1/projects/{project}/locations/global/interactions`). NodeLLM starts it in the background and checks `GET .../interactions/{id}` until it is completed.
+
+```ts
+const video = await vertex.generateVideo("The mascot dances behind the counter", {
+  model: "gemini-omni-1.2-flash",
+  image: "./mascot-rice.png",
+  aspectRatio: "9:16",
+  durationSeconds: 6,
+  resolution: "720p"
+});
+```
+
+`image` and `lastFrame` become image inputs, and `durationSeconds` becomes `duration: "6s"`. The video comes back inline. Google recommends Cloud Storage delivery for videos over 4 MB; pass it in `providerOptions` (`response_format` with `delivery: "uri"` and `gcs_uri`).
+
+---
+
+## 🎵 Music: Lyria
+
+`lyria-002` returns about 30 seconds of instrumental WAV audio per track.
+
+```ts
+const track = await vertex.generateMusic("Upbeat Kerala festival drums with nadaswaram", {
+  negativePrompt: "vocals",
+  seed: 7
+});
+
+await track.save("music.wav");
+```
+
+Lyria 2 refuses `seed` together with more than one track, so `n` is ignored when `seed` is set. Lyria 3 models (`lyria-3-clip-preview`, `lyria-3-pro-preview`) run through the interactions API and return MP3; their text replies are in `metadata.text`.
+
+---
+
+## 🔊 Speech: Gemini TTS <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+```ts
+const speech = await vertex.speak("ഇന്നത്തെ സ്വർണ്ണ വില", { voice: "Kore", instructions: "Warm and clear" });
+await speech.save("voice.wav");
+```
+
+The default model is `gemini-3.8-flash-tts`. Google serves it from the `global`, `us` and `eu` locations only; pass `location` if `vertexLocation` is another one. It makes `wav`, `pcm`, `mulaw` and `alaw`, not `mp3`. See [Text to Speech](../core-features/text-to-speech.md) for all options.
+
+---
+
+## Retries, One Job at a Time, and Costs
+
+These apply to every Vertex call except chat, and to [OpenRouter video](openrouter.md#video-generation):
+
+- **Retries:** rate limits (429), server errors (5xx) and dropped connections are retried with exponential back-off: 4 tries, starting at 2 s, at most 30 s apart, longer if the provider sends `Retry-After`. Set `mediaRetry: { attempts, delayMs, maxDelayMs }` to change this. A retried start can, in rare cases, start a second job on the provider when the first one was accepted but its answer was lost.
+- **One job at a time:** Vertex quotas for video are low. `mediaConcurrency: 1` makes jobs for a project wait for each other, across every `createLLM()` in the process.
+- **Costs:** every result has `usage`, with the model, the pictures or seconds, and `cost` in US dollars once you give the model a price. See [Video and Music](../core-features/video-and-music.md#usage-and-cost).
+
+```ts
+const vertex = createLLM({
+  provider: "vertex",
+  vertexCredentials: process.env.VERTEX_KEY_JSON,
+  mediaConcurrency: 1,
+  mediaRetry: { attempts: 6 }
+});
+```
+
+Errors map to NodeLLM's types: `AuthenticationError` (401, 403, or a refused key), `BadRequestError` (400), `RateLimitError` (429, after retries), `ServerError` (5xx, after retries). A job Google reports as failed or filtered throws `MediaJobError`, and one that runs past `requestTimeout` throws `MediaTimeoutError`. Both carry `jobId`.
+
+Chats use the chat retries (`maxRetries`) and fallbacks, as on every provider.
+
+<!-- END FILE: providers/vertex.md -->
+----------------------------------------
+
+<!-- FILE: providers/elevenlabs.md -->
+
+# 📄 providers/elevenlabs.md
+
+# ElevenLabs <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.28.0+</span>
+
+Text to speech on ElevenLabs, with its voices, voice settings and character-level timestamps.
+
+---
+
+The ElevenLabs provider covers `speak()`. It has no chat: `chat()` throws `UnsupportedFeatureError`. For ElevenLabs' speech-to-text, use Scribe through [fal.ai](fal.md).
+
+---
+
+## Configuration
+
+```ts
+import { createLLM } from "@node-llm/core";
+
+const llm = createLLM({
+  provider: "elevenlabs",
+  elevenlabsApiKey: process.env.ELEVENLABS_API_KEY
+});
+```
+
+Or via environment variables:
+
+```env
+NODELLM_PROVIDER=elevenlabs
+ELEVENLABS_API_KEY=your-key
+```
+
+Set `elevenlabsApiBase` (or `ELEVENLABS_API_BASE`) for a proxy or a regional host. Leave `/v1` out of it.
+
+---
+
+## Text to Speech
+
+```ts
+const speech = await llm.speak("ഇന്നത്തെ സ്വർണ്ണ വില", {
+  model: "eleven_v3",
+  voice: "JBFqnCBsd6RMkjVDRZzb",
+  language: "ml",
+  timestamps: "word",
+  providerOptions: { voice_settings: { stability: 0.5 } }
+});
+
+await speech.save("voice.mp3");
+console.log(speech.timestamps);
+console.log(speech.metadata?.characterCost); // credits taken from your plan
+```
+
+- **Voice:** an ElevenLabs voice id. Without one, NodeLLM uses "George" (`JBFqnCBsd6RMkjVDRZzb`), the voice in ElevenLabs' own examples.
+- **Model:** `eleven_v4` by default. Languages differ by model: Malayalam, for example, needs `eleven_v4`, `eleven_v4_turbo` or `eleven_v3`.
+- **Format:** `mp3` (44.1 kHz, 128 kbps) by default. `wav` and `pcm` are 24 kHz, `opus` is 48 kHz, and `mulaw` and `alaw` are 8 kHz. Pass ElevenLabs' own name, such as `"wav_44100"`, for another rate; some need a higher plan.
+- **Other fields:** `providerOptions` takes `voice_settings`, `seed`, `previous_text`, `next_text` and the rest of ElevenLabs' request fields.
+
+See [Text to Speech](../core-features/text-to-speech.md) for all options, usage and cost.
+
+---
+
+## Errors
+
+Errors map to NodeLLM's types: `AuthenticationError` (401, 403), `BadRequestError` (400, 422, with ElevenLabs' validation messages), `NotFoundError` (404, such as an unknown voice), `InsufficientQuotaError` when the plan has no credits left, `RateLimitError` (429) and `ServerError` (5xx).
+
+---
+
+## Getting an API Key
+
+Create a key at [elevenlabs.io/app/settings/api-keys](https://elevenlabs.io/app/settings/api-keys).
+
+<!-- END FILE: providers/elevenlabs.md -->
 ----------------------------------------
 
 <!-- FILE: mcp.md -->
@@ -11750,8 +12940,8 @@ A comprehensive list of runnable examples available in the [examples/](https://g
 | [`examples/scripts/openai/chat/predicted-outputs.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/chat/predicted-outputs.mjs) | Predicted Outputs for low-latency code edits |
 | [`examples/scripts/openai/multimodal/vision.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/vision.mjs)           | Image analysis via URL              |
 | [`examples/scripts/openai/multimodal/files.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/files.mjs)             | Analyzing local files               |
-| [`examples/scripts/openai/images/generate.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/images/generate.mjs)               | DALL-E 3 Generation                 |
-| [`examples/scripts/openai/multimodal/image_edit.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/image_edit.mjs)   | In-painting, edits, and variations  |
+| [`examples/scripts/openai/images/generate.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/images/generate.mjs)               | GPT Image Generation                |
+| [`examples/scripts/openai/multimodal/image_edit.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/multimodal/image_edit.mjs)   | In-painting and edits               |
 | [`examples/scripts/openai/safety/moderation.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/safety/moderation.mjs)           | Custom safety thresholds            |
 | [`examples/scripts/openai/embeddings/create.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/embeddings/create.mjs)           | Creating text embeddings            |
 | [`examples/scripts/openai/chat/usage.mjs`](https://github.com/node-llm/node-llm/blob/main/examples/scripts/openai/chat/usage.mjs)                         | Token usage tracking                |

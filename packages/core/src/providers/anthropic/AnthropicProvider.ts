@@ -29,6 +29,7 @@ export class AnthropicProvider extends BaseProvider implements Provider {
     supportsDeveloperRole: (_model: string) => true,
     supportsTemperature: (model: string) => Capabilities.supportsTemperature(model),
     supportsPromptCaching: (_model: string) => true,
+    supportsWebSearch: (model: string) => Capabilities.supportsWebSearch(model),
     getContextWindow: (model: string) => Capabilities.getContextWindow(model)
   };
 

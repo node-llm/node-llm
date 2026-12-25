@@ -15,6 +15,7 @@ export interface ResponseFormat {
 }
 
 import { ContentPart } from "../chat/Content.js";
+import type { Citation, WebSearchOptions, WebSource } from "../chat/WebSearch.js";
 
 export interface ThinkingConfig {
   /**
@@ -81,6 +82,8 @@ export interface ChatRequest {
   signal?: AbortSignal;
   /** Set only for providers that support prompt caching */
   promptCache?: boolean;
+  /** Set only for providers that support web search; `{}` turns it on with defaults */
+  webSearch?: WebSearchOptions;
   [key: string]: unknown;
 }
 
@@ -94,6 +97,10 @@ export interface ChatChunk {
   usage?: Usage;
   finish_reason?: string | null;
   metadata?: Record<string, unknown>;
+  /** What supports the answer, once its text has been sent */
+  citations?: Citation[];
+  /** The pages web searches returned */
+  webSources?: WebSource[];
 }
 
 export interface Usage {
@@ -107,6 +114,8 @@ export interface Usage {
   cached_tokens?: number;
   /** Input tokens written to a prompt cache */
   cache_creation_tokens?: number;
+  /** Web searches the provider ran. Their fee is not in `cost` unless the provider reports it. */
+  web_search_requests?: number;
   cost?: number;
   input_cost?: number;
   output_cost?: number;
@@ -129,6 +138,8 @@ export interface ChatResponse {
   finish_reason?: string | null;
   metadata?: Record<string, unknown>;
   attachments?: Attachment[];
+  citations?: Citation[];
+  webSources?: WebSource[];
 }
 
 export interface ProviderCapabilities {
@@ -145,6 +156,10 @@ export interface ProviderCapabilities {
   supportsTemperature?(modelId: string): boolean;
   supportsPromptCaching?(modelId: string): boolean;
   supportsToolChoice?(modelId: string): boolean;
+  supportsWebSearch?(modelId: string): boolean;
+  supportsVideoGeneration?(modelId: string): boolean;
+  supportsMusicGeneration?(modelId: string): boolean;
+  supportsSpeech?(modelId: string): boolean;
   getContextWindow(modelId: string): number | null;
 }
 
@@ -180,6 +195,141 @@ export interface ImageResponse {
   mime_type?: string;
   revised_prompt?: string;
   /** Provider details, such as fal's request_id and seed */
+  metadata?: Record<string, unknown>;
+  /** What the request used, for recording spend. Set by providers that report it. */
+  usage?: MediaUsage;
+}
+
+/**
+ * What a media request (image, video, music or speech) used, so an app can record its spend.
+ * `cost` is set when the provider reports it or when the model has a price in the PricingRegistry.
+ */
+export interface MediaUsage {
+  provider: string;
+  model: string;
+  /** Pictures returned */
+  images?: number;
+  /** Seconds of video or audio returned, all items together */
+  seconds?: number;
+  /** Videos, tracks or recordings returned */
+  count?: number;
+  /** Characters of text read out */
+  characters?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  /** Cost in US dollars */
+  cost?: number;
+}
+
+/**
+ * A picture, as a local path, an http(s) URL, a data URL, or base64 bytes with their media type.
+ */
+export type MediaInput = string | { data: string; mimeType: string };
+
+export interface VideoRequest {
+  model?: string;
+  prompt: string;
+  /** The first frame */
+  image?: MediaInput;
+  /** The last frame, for models that support it */
+  lastFrame?: MediaInput;
+  /** Length in seconds, such as 4, 6 or 8 */
+  durationSeconds?: number;
+  /** Such as "9:16" or "16:9" */
+  aspectRatio?: string;
+  /** Such as "720p" or "1080p" */
+  resolution?: string;
+  /** Whether to generate sound. Off unless set. */
+  generateAudio?: boolean;
+  negativePrompt?: string;
+  seed?: number;
+  /** Time for the whole job: submit, wait and download, in ms. */
+  requestTimeout?: number;
+  /** First wait between status checks, in ms. */
+  pollIntervalMs?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** Provider-specific fields merged into the request body's parameters. */
+  providerOptions?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface VideoResponse {
+  /** base64 bytes */
+  data?: string;
+  /** Where to download the video, when the provider returns a link instead of bytes */
+  url?: string;
+  mime_type?: string;
+  /** The provider's job or operation id */
+  id?: string;
+  usage?: MediaUsage;
+  metadata?: Record<string, unknown>;
+}
+
+export interface MusicRequest {
+  model?: string;
+  prompt: string;
+  negativePrompt?: string;
+  seed?: number;
+  /** Tracks to generate, where the model supports more than one */
+  n?: number;
+  requestTimeout?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** Provider-specific fields merged into the request body's parameters. */
+  providerOptions?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface MusicResponse {
+  /** base64 bytes */
+  data?: string;
+  url?: string;
+  mime_type?: string;
+  usage?: MediaUsage;
+  metadata?: Record<string, unknown>;
+}
+
+export interface SpeechRequest {
+  model?: string;
+  /** The text to read out */
+  input: string;
+  /** The provider's name or id for a voice */
+  voice?: string;
+  /** Such as "mp3", "wav" or "pcm"; what is available depends on the provider */
+  format?: string;
+  /** The text's language, such as "ml" or "en", where the provider takes one */
+  language?: string;
+  /** 1 is the voice's normal pace */
+  speed?: number;
+  /** How to say it, such as "cheerful and friendly", where the model takes directions */
+  instructions?: string;
+  /** Also return when each word or character is spoken, where the provider can */
+  timestamps?: "word" | "character";
+  requestTimeout?: number;
+  signal?: AbortSignal;
+  headers?: Record<string, string>;
+  /** Provider-specific fields merged into the request body. */
+  providerOptions?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface SpeechTimestamp {
+  text: string;
+  /** In seconds from the start */
+  start: number;
+  end: number;
+}
+
+export interface SpeechResponse {
+  /** base64 bytes */
+  data?: string;
+  url?: string;
+  mime_type?: string;
+  /** The voice that was used, when known */
+  voice?: string;
+  timestamps?: SpeechTimestamp[];
+  usage?: MediaUsage;
   metadata?: Record<string, unknown>;
 }
 
@@ -269,6 +419,23 @@ export interface Provider {
   stream?(request: ChatRequest): AsyncIterable<ChatChunk>;
   listModels?(): Promise<ModelInfo[]>;
   paint?(request: ImageRequest): Promise<ImageResponse>;
+  /**
+   * True when paint() is one HTTP request, so NodeLLM can apply the `mediaRetry` and
+   * `mediaConcurrency` settings around it. Leave it out when paint() handles them itself or
+   * starts a job that a retry would start, and charge, again.
+   */
+  singleCallImages?: boolean;
+  /** Generates a video, waiting for the provider's job to finish. */
+  generateVideo?(request: VideoRequest): Promise<VideoResponse>;
+  /** Generates a music track. */
+  generateMusic?(request: MusicRequest): Promise<MusicResponse>;
+  /**
+   * Whether speak() is one HTTP call, so `llm.speak` can apply `mediaRetry` and
+   * `mediaConcurrency` around it. Leave it unset when speak() applies them itself.
+   */
+  singleCallSpeech?: boolean;
+  /** Reads a text out. */
+  speak?(request: SpeechRequest): Promise<SpeechResponse>;
   transcribe?(request: TranscriptionRequest): Promise<TranscriptionResponse>;
   moderate?(request: ModerationRequest): Promise<ModerationResponse>;
   embed?(request: EmbeddingRequest): Promise<EmbeddingResponse>;

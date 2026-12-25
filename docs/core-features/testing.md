@@ -62,6 +62,17 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 
 ---
 
+## Installation
+
+```bash
+npm install --save-dev @node-llm/testing vitest
+```
+
+{: .note }
+> npm 10 can fail here with `Cannot read properties of null (reading 'edgesOut')`. It is an npm bug that `npm install vitest@4` alone sets off too. Use npm 11 (`npm install -g npm@11`) or pnpm, or add `--legacy-peer-deps`.
+
+---
+
 ## 📼 VCR Usage
 
 ### Basic Interaction
@@ -205,6 +216,11 @@ mocker.chat("Tell a story").stream(["Once ", "upon ", "a ", "time."]);
 ```typescript
 mocker.paint(/a cat/i).respond({ url: "https://mock.com/cat.png" });
 mocker.embed("text").respond({ vectors: [[0.1, 0.2, 0.3]] });
+
+// @node-llm/testing 0.8.0+
+mocker.speak(/hello/i).respond({ data: base64Audio });
+mocker.generateVideo(/sunrise/).respond({ url: "https://mock.com/sunrise.mp4" });
+mocker.generateMusic(/piano/).respond({ data: base64Audio });
 ```
 
 ### Call Verification & History 🕵️‍♀️ <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v0.3.0+</span>

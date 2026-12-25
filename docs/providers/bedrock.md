@@ -87,8 +87,10 @@ const llm = createLLM({
 - **Models**: Access to `amazon.titan`, `anthropic.claude`, `meta.llama3`, `mistral`, `cohere`, and `amazon.nova`.
 - **Cross-Region Inference**: Natively supports inference profiles (e.g., `us.anthropic.claude-sonnet-5...`) for higher throughput.
 - **Image Generation**: First-class support for **Titan Image Generator** and **Stable Diffusion**.
+- **Video Generation**: **Luma Ray2**, written to your S3 bucket.
 - **Prompt Caching**: Save up to 90% on costs with Claude and Nova models.
 - **Multimodal**: Send images to Claude and Nova models easily.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on Amazon Nova 2, with Nova Web Grounding. It needs the `bedrock:InvokeTool` permission and a US region. See [Web Search](../core-features/web-search.md).
 - **Extended Thinking (Reasoning)**: Native support for Claude 3.7 and DeepSeek R1 thinking budgets.
 - **Guardrail Visibility**: Access raw Guardrail trace assessments via response metadata.
 
@@ -110,6 +112,33 @@ await response.save("./mars-city.png");
 // Or access raw base64
 console.log(response.data);
 ```
+
+---
+
+## Video Generation <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.27.0+</span>
+
+`generateVideo()` uses Luma Ray2 (`luma.ray-v2:0`), which AWS serves in `us-west-2`. Bedrock writes the video to an S3 bucket of yours in the same region:
+
+```ts
+const llm = createLLM({
+  provider: "bedrock",
+  bedrockRegion: "us-west-2",
+  bedrockVideoS3Uri: "s3://my-bucket/videos"
+});
+
+const video = await llm.generateVideo("Slow pan across the fruit stall", {
+  image: "./first-frame.png",
+  durationSeconds: 5, // 5 or 9
+  aspectRatio: "16:9",
+  resolution: "720p"
+});
+
+console.log(video.url); // the s3:// folder that holds the MP4
+```
+
+- The result is an `s3://` address, not bytes: `save()` and `toBuffer()` can't read it, so download the file with your own S3 client. Pass `s3Uri` to use another bucket for one video.
+- The credentials need `bedrock:InvokeModel`, `bedrock:GetAsyncInvoke` and `s3:PutObject` on the bucket.
+- Ray2 takes no `seed`, negative prompt or sound.
 
 ---
 

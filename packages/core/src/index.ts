@@ -3,6 +3,9 @@ export * from "./chat/Content.js";
 export * from "./chat/Tool.js";
 export * from "./chat/ChatOptions.js";
 export type { ContextBudget } from "./chat/ContextBudget.js";
+export type { CompactionOptions, CompactionState, CompactionEvent } from "./chat/Compaction.js";
+export type { QueuedMessage, QueueOptions } from "./chat/MessageQueue.js";
+export type { Citation, WebSearchOptions, WebSource } from "./chat/WebSearch.js";
 export * from "./chat/ChatResponse.js";
 export * from "./chat/Chat.js";
 export * from "./chat/ChatStream.js";
@@ -72,6 +75,15 @@ export {
   Usage,
   ImageRequest,
   ImageResponse,
+  MediaUsage,
+  MediaInput,
+  VideoRequest,
+  VideoResponse,
+  MusicRequest,
+  MusicResponse,
+  SpeechRequest,
+  SpeechResponse,
+  SpeechTimestamp,
   TranscriptionRequest,
   TranscriptionResponse,
   TranscriptionSegment,
@@ -106,3 +118,22 @@ export { FileAccessError, isPrivateAddress } from "./utils/FileSecurity.js";
 export type { FileSecurity } from "./utils/FileSecurity.js";
 export type { ApiBaseSecurity } from "./utils/ApiBaseGuard.js";
 export { redactForLog } from "./utils/redact.js";
+export { GeneratedImage } from "./image/GeneratedImage.js";
+export {
+  GeneratedVideo,
+  GeneratedMusic,
+  GeneratedSpeech,
+  GeneratedMedia
+} from "./media/GeneratedMedia.js";
+export { MediaJobError, MediaTimeoutError } from "./media/MediaJob.js";
+export type { MediaRetryOptions } from "./media/MediaRetry.js";
+export { VertexProvider, VertexAuth, VertexCapabilities } from "./providers/vertex/index.js";
+export type {
+  VertexProviderOptions,
+  VertexCredentials,
+  ServiceAccountKey
+} from "./providers/vertex/index.js";
+export { ElevenLabsProvider } from "./providers/elevenlabs/index.js";
+export type { ElevenLabsProviderOptions } from "./providers/elevenlabs/index.js";
+export { OpenRouterProvider } from "./providers/openrouter/OpenRouterProvider.js";
+export type { OpenRouterVideoModel } from "./providers/openrouter/Video.js";

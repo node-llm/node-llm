@@ -4,6 +4,7 @@ import { ChatOptions } from "../chat/ChatOptions.js";
 import { ChatResponseString } from "../chat/ChatResponse.js";
 import { ToolCall } from "../chat/Tool.js";
 import { GeneratedImage } from "../image/GeneratedImage.js";
+import { GeneratedVideo, GeneratedMusic, GeneratedSpeech } from "../media/GeneratedMedia.js";
 import { Transcription } from "../transcription/Transcription.js";
 import { Moderation } from "../moderation/Moderation.js";
 import { Embedding } from "../embedding/Embedding.js";
@@ -14,6 +15,9 @@ import { Embedding } from "../embedding/Embedding.js";
 export type NodeLLMResponse =
   | ChatResponseString
   | GeneratedImage
+  | GeneratedVideo
+  | GeneratedMusic
+  | GeneratedSpeech
   | Transcription
   | Moderation
   | Embedding;
@@ -87,6 +91,21 @@ export interface MiddlewareContext {
   imageOptions?: Record<string, unknown>;
 
   /**
+   * Options passed to the video generation request (generateVideo only).
+   */
+  videoOptions?: Record<string, unknown>;
+
+  /**
+   * Options passed to the music generation request (generateMusic only).
+   */
+  musicOptions?: Record<string, unknown>;
+
+  /**
+   * Options passed to the speech request (speak only).
+   */
+  speechOptions?: Record<string, unknown>;
+
+  /**
    * Shared state storage for passing data between middleware hooks.
    * Example: Storing start time in `onRequest` and reading it in `onResponse`.
    */
@@ -136,6 +155,13 @@ export interface Middleware {
    * Can allow modifying messages or options.
    */
   onRequest?(ctx: MiddlewareContext): Promise<void>;
+
+  /**
+   * Called with a message added by `chat.queue()` before it joins an ask that is running. Change
+   * `message` in place, such as to mask personal data. `onRequest` ran before it came, so it only
+   * sees the ones that waited for the next ask.
+   */
+  onQueuedMessage?(ctx: MiddlewareContext, message: Message): Promise<void>;
 
   /**
    * Called after a successful response from the provider.
