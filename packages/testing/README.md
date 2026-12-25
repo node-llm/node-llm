@@ -31,6 +31,16 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 
 ---
 
+## 📦 Installation
+
+```bash
+npm install --save-dev @node-llm/testing vitest
+```
+
+> npm 10 can fail here with `Cannot read properties of null (reading 'edgesOut')`. It is an npm bug that `npm install vitest@4` alone sets off too. Use npm 11 (`npm install -g npm@11`) or pnpm, or add `--legacy-peer-deps`.
+
+---
+
 ## 📼 VCR Usage
 
 ### Basic Interaction

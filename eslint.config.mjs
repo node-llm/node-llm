@@ -21,6 +21,8 @@ export default tseslint.config(
       "**/node_modules/**",
       "docs/**",
       "examples/**",
+      // Files copied into new projects, which no tsconfig here covers
+      "packages/create-nodellm-app/templates/**",
       "*.config.js",
       "eslint.config.mjs"
     ]

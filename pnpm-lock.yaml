@@ -14,14 +14,14 @@ overrides:
   qs: '>=6.16.1'
   vite: ^7.3.8
   follow-redirects: ^1.16.2
-  hono: ^4.13.11
+  hono: ^4.13.26
   '@hono/node-server': ^2.1.3
   fast-uri: ^4.2.3
   form-data: '>=4.0.6'
   postcss: '>=8.5.26'
   js-yaml: '>=5.4.1'
   ip-address: ^10.7.4
-  axios: '>=1.20.0'
+  axios: '>=1.22.0'
   brace-expansion: '>=5.0.12'
   sharp: '>=0.35.5'
   next: ^16.4.5
@@ -117,13 +117,13 @@ importers:
         version: link:../../../../packages/mcp
       '@node-llm/monitor':
         specifier: ^0.1.2
-        version: 0.1.2(@node-llm/core@packages+core)(@node-llm/orm@0.13.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0)))(@prisma/client@5.22.0(prisma@5.22.0))
+        version: 0.1.2(@node-llm/core@packages+core)(@node-llm/orm@0.15.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0)))(@prisma/client@5.22.0(prisma@5.22.0))
       '@node-llm/testing':
         specifier: workspace:*
         version: link:../../../../packages/testing
       axios:
-        specifier: '>=1.20.0'
-        version: 1.20.0
+        specifier: '>=1.22.0'
+        version: 1.23.0
       cors:
         specifier: ^2.8.5
         version: 2.8.5
@@ -633,7 +633,7 @@ packages:
     resolution: {integrity: sha512-p/KH9MnfNcsm3sR6x4lNgm5j+QN4Et8srKredl9DZfXiyZ1UQ3aQ2YVpFLbqktYN5JI+DB+VZFKM2PqE5hLKjQ==}
     engines: {node: '>=20'}
     peerDependencies:
-      hono: ^4.13.11
+      hono: ^4.13.26
 
   '@humanfs/core@0.20.0':
     resolution: {integrity: sha512-Orgc4b+pAZ2xUypBhpKoV8n8BFEXYDVPACi8FAthjWuL4J5mg00I5CmhbQu93Zrmchbu6Icy7nST3rZjqh5eUA==}
@@ -915,8 +915,8 @@ packages:
       '@prisma/client':
         optional: true
 
-  '@node-llm/orm@0.13.0':
-    resolution: {integrity: sha512-ioZR9M4FlXwwelcwTBJtfuox7maMv70L1CUtqU69Rs+9rXp7oefvmJpxUhQaXAkkW3hBzyeIjreA9ZWlQzzrNA==}
+  '@node-llm/orm@0.15.0':
+    resolution: {integrity: sha512-2Us5ZLxNNZAtyAjx6LgqTAubL8EbPS/6e5R6M1gox7xWQd5RwFiX6S7rdVH357txv1JSUji8dso0m+Oj8qtAwQ==}
     hasBin: true
     peerDependencies:
       '@node-llm/core': ^1.22.0
@@ -1887,8 +1887,8 @@ packages:
     peerDependencies:
       postcss: '>=8.5.26'
 
-  axios@1.20.0:
-    resolution: {integrity: sha512-r8aOh8j9cGKpgQAqpzrUHnSIc6a59Y3Xf/cv8sy1DrHCkZHzQGEuoq1tARk6qSyDdtQGSDgpb9kFlruzPvrgwg==}
+  axios@1.23.0:
+    resolution: {integrity: sha512-S/cGPf+AbgUwF3JU0/oGMEcYCKIcO7srHhHN+Y72g1cP/3pk/S0a7jF8plEXjc+d4QxmTshmK3m7tvSYnEYuCQ==}
 
   bail@2.0.2:
     resolution: {integrity: sha512-0xO6mYd7JB2YesxDKplafRpsiOzPt9V02ddPCLbY1xYGPOX24NTyN50qnUxgCPcSoYMhKpAuBTjQoRZCAkUDRw==}
@@ -2671,8 +2671,8 @@ packages:
   highlight.js@10.7.3:
     resolution: {integrity: sha512-tzcUFauisWKNHaRkN4Wjl/ZA07gENAjFl3J/c480dprkGTg5EQstgaNFqBfUqCq54kZRIEcreTsAgF/m2quD7A==}
 
-  hono@4.13.16:
-    resolution: {integrity: sha512-AOLOEhvrV+iH92xXCnFr/5+3KjPKcI3xP63XJtX5spAnkznPdHijlIsUTpi7/9EhWqrTCekw5c5zh1K+YsVw7A==}
+  hono@4.13.28:
+    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
     engines: {node: '>=16.9.0'}
 
   hook-std@4.0.0:
@@ -3744,10 +3744,6 @@ packages:
     resolution: {integrity: sha512-5nnx0yGyVUcY6t9RnWcARWtwT9F1D8O9rt08htPvnd49W1IgZtmLkhu9WfMzQj1cFxjHIO6connUNVW5k7AVyQ==}
     engines: {node: '>= 0.10'}
 
-  proxy-from-env@2.1.0:
-    resolution: {integrity: sha512-cJ+oHTW1VAEa8cJslgmUZrc+sjRKgAKl3Zyse6+PV38hZe/V6Z14TbCuXcan9F9ghlz4QrFr2c92TNF82UkYHA==}
-    engines: {node: '>=10'}
-
   punycode@2.3.1:
     resolution: {integrity: sha512-vYt7UD1U9Wg6138shLtLOvdAu+8DsC/ilFtEVHcH+wydcSpNE20AfSOduf6MkRFahL5FY7X1oU7nKVZFtfq8Fg==}
     engines: {node: '>=6'}
@@ -4813,9 +4809,9 @@ snapshots:
       '@eslint/core': 0.17.0
       levn: 0.4.1
 
-  '@hono/node-server@2.1.6(hono@4.13.16)':
+  '@hono/node-server@2.1.6(hono@4.13.28)':
     dependencies:
-      hono: 4.13.16
+      hono: 4.13.28
 
   '@humanfs/core@0.20.0':
     dependencies:
@@ -4970,7 +4966,7 @@ snapshots:
 
   '@modelcontextprotocol/sdk@1.32.2(zod@4.6.7)':
     dependencies:
-      '@hono/node-server': 2.1.6(hono@4.13.16)
+      '@hono/node-server': 2.1.6(hono@4.13.28)
       ajv: 8.18.0
       ajv-formats: 3.0.1(ajv@8.18.0)
       content-type: 1.0.5
@@ -4980,7 +4976,7 @@ snapshots:
       eventsource-parser: 3.0.6
       express: 5.2.1
       express-rate-limit: 8.3.2(express@5.2.1)
-      hono: 4.13.16
+      hono: 4.13.28
       jose: 6.2.2
       json-schema-typed: 8.0.2
       pkce-challenge: 5.0.1
@@ -5021,11 +5017,11 @@ snapshots:
       zod: 4.6.7
       zod-to-json-schema: 3.25.2(zod@4.6.7)
 
-  '@node-llm/monitor@0.1.2(@node-llm/core@packages+core)(@node-llm/orm@0.13.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0)))(@prisma/client@5.22.0(prisma@5.22.0))':
+  '@node-llm/monitor@0.1.2(@node-llm/core@packages+core)(@node-llm/orm@0.15.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0)))(@prisma/client@5.22.0(prisma@5.22.0))':
     dependencies:
       '@node-llm/core': link:packages/core
     optionalDependencies:
-      '@node-llm/orm': 0.13.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0))
+      '@node-llm/orm': 0.15.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0))
       '@prisma/client': 5.22.0(prisma@5.22.0)
 
   '@node-llm/monitor@0.4.1(@node-llm/core@packages+core)(@node-llm/orm@packages+orm)(@prisma/client@5.22.0(prisma@5.22.0))':
@@ -5035,7 +5031,7 @@ snapshots:
       '@node-llm/orm': link:packages/orm
       '@prisma/client': 5.22.0(prisma@5.22.0)
 
-  '@node-llm/orm@0.13.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0))':
+  '@node-llm/orm@0.15.0(@node-llm/core@packages+core)(@prisma/client@5.22.0(prisma@5.22.0))':
     dependencies:
       '@node-llm/core': link:packages/core
     optionalDependencies:
@@ -6203,12 +6199,11 @@ snapshots:
       postcss: 8.5.26
       postcss-value-parser: 4.2.0
 
-  axios@1.20.0:
+  axios@1.23.0:
     dependencies:
       follow-redirects: 1.16.2
       form-data: 4.0.6
       https-proxy-agent: 5.0.1
-      proxy-from-env: 2.1.0
     transitivePeerDependencies:
       - debug
       - supports-color
@@ -7072,7 +7067,7 @@ snapshots:
 
   highlight.js@10.7.3: {}
 
-  hono@4.13.16: {}
+  hono@4.13.28: {}
 
   hook-std@4.0.0: {}
 
@@ -8163,8 +8158,6 @@ snapshots:
     dependencies:
       forwarded: 0.2.0
       ipaddr.js: 1.9.1
-
-  proxy-from-env@2.1.0: {}
 
   punycode@2.3.1: {}
 
