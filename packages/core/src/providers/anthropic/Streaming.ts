@@ -1,189 +1,141 @@
-import { appendSseChunk } from "../../utils/sse.js";
-import { ChatRequest, ChatChunk } from "../Provider.js";
-import { handleAnthropicError } from "./Errors.js";
-import { buildMessageRequest, hasPdf, toUsage } from "./Utils.js";
+import { readSse } from "../../utils/sse.js";
+import { ChatRequest, ChatChunk, Usage } from "../Provider.js";
+import { ModelRegistry } from "../../models/ModelRegistry.js";
+import { ToolCall } from "../../chat/Tool.js";
+import { addUsage } from "../../chat/SideUsage.js";
+import { AnthropicApi, DirectAnthropicApi } from "./Api.js";
+import { AnthropicContentBlock, AnthropicUsage } from "./types.js";
+import { buildMessageRequest, toUsage } from "./Utils.js";
+import { MAX_CONTINUATIONS, rememberSearch, sourcesOf, toCitation } from "./WebSearch.js";
 import { logger } from "../../utils/logger.js";
-import { fetchWithTimeout } from "../../utils/fetch.js";
 import { streamSignal } from "../../utils/abort.js";
 
 export class AnthropicStreaming {
   constructor(
-    private readonly baseUrl: string,
-    private readonly apiKey: string
+    baseUrl: string,
+    apiKey: string,
+    private readonly api: AnthropicApi = new DirectAnthropicApi(baseUrl, apiKey)
   ) {}
 
   async *execute(request: ChatRequest, controller?: AbortController): AsyncGenerator<ChatChunk> {
     const abortController = controller || new AbortController();
     const signal = streamSignal(request.signal, abortController.signal);
-    const model = request.model;
     const body = buildMessageRequest(request, true);
 
-    const headers: Record<string, string> = {
-      "x-api-key": this.apiKey,
-      "anthropic-version": "2023-06-01",
-      "content-type": "application/json",
-      ...request.headers
-    };
-
-    if (hasPdf(body)) {
-      headers["anthropic-beta"] = "pdfs-2024-09-25";
-    }
-
     let done = false;
-    // Track tool calls being built across chunks
-    const toolCallsMap = new Map<
-      number,
-      { id: string; type: string; function: { name: string; arguments: string } }
-    >();
-    let currentBlockIndex = -1;
+    let total: Usage | undefined;
+    // What the response streaming now has used; message_delta's counts replace message_start's.
+    let current: AnthropicUsage | undefined;
+    const usageSoFar = () => {
+      if (current) {
+        if (total) addUsage(total, toUsage(current));
+        else total = toUsage(current);
+        current = undefined;
+      }
+      return total && ModelRegistry.calculateCost(total, body.model, "anthropic");
+    };
+    const allBlocks: AnthropicContentBlock[] = [];
+    let answerLength = 0;
 
     try {
-      const url = `${this.baseUrl}/messages`;
-      logger.logRequest("Anthropic", "POST", url, body);
+      // A long search comes back paused: sending what came so far continues the turn.
+      for (let continued = 0; ; continued++) {
+        const response = await this.api.send(body, { ...request, signal });
+        logger.debug("Anthropic streaming started", {
+          status: response.status,
+          statusText: response.statusText
+        });
+        if (!response.body) {
+          throw new Error("No response body for streaming");
+        }
 
-      const response = await fetchWithTimeout(
-        url,
-        {
-          method: "POST",
-          headers: headers,
-          body: JSON.stringify(body),
-          signal
-        },
-        request.requestTimeout,
-        { coverBody: false }
-      );
+        const blocks = new Map<number, AnthropicContentBlock>();
+        const inputs = new Map<number, string>();
+        let blockStart = 0;
+        let paused = false;
 
-      if (!response.ok) {
-        await handleAnthropicError(response, model);
-      }
-
-      logger.debug("Anthropic streaming started", {
-        status: response.status,
-        statusText: response.statusText
-      });
-
-      if (!response.body) {
-        throw new Error("No response body for streaming");
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { value, done: readerDone } = await reader.read();
-        if (readerDone) break;
-
-        const chunk = decoder.decode(value, { stream: true });
-        buffer = appendSseChunk(buffer, chunk);
-
-        const lines = buffer.split("\n\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          let trimmed = line.trim();
-
-          // Handle carriage returns
-          if (trimmed.endsWith("\r")) {
-            trimmed = trimmed.substring(0, trimmed.length - 1);
+        for await (const { event, data: text } of readSse(response.body)) {
+          let data: any;
+          try {
+            data = JSON.parse(text);
+          } catch {
+            continue;
           }
 
-          if (!trimmed.startsWith("event: ")) continue;
-
-          // Format is:
-          // event: type
-          // data: json
-
-          const parts = trimmed.split("\n");
-          const eventLine = parts[0];
-          const dataLine = parts.find((p) => p.startsWith("data: "));
-
-          if (!dataLine || !eventLine) continue;
-
-          const eventType = eventLine.replace("event: ", "").trim();
-          const dataStr = dataLine.replace("data: ", "").trim();
-
-          try {
-            const data = JSON.parse(dataStr);
-
-            // Handle different event types from Anthropic
-            if (eventType === "content_block_start") {
-              // Track the block index for tool use
-              if (data.content_block?.type === "tool_use") {
-                currentBlockIndex = data.index;
-                toolCallsMap.set(currentBlockIndex, {
-                  id: data.content_block.id,
-                  type: "function",
-                  function: {
-                    name: data.content_block.name,
-                    arguments: ""
-                  }
-                });
-              }
-            } else if (eventType === "content_block_delta") {
-              if (data.delta && data.delta.type === "text_delta") {
-                yield { content: data.delta.text };
-              } else if (data.delta && data.delta.type === "thinking_delta") {
-                yield { content: "", thinking: { text: data.delta.thinking } };
-              } else if (data.delta && data.delta.type === "signature_delta") {
-                yield { content: "", thinking: { signature: data.delta.signature } };
-              } else if (data.delta && data.delta.type === "input_json_delta") {
-                // Accumulate tool arguments
-                const index = data.index;
-                if (toolCallsMap.has(index)) {
-                  const toolCall = toolCallsMap.get(index)!;
-                  toolCall.function.arguments += data.delta.partial_json;
-                }
-              }
-            } else if (eventType === "content_block_stop") {
-              // Block finished
-            } else if (eventType === "message_start") {
-              if (data.message?.usage) {
-                yield { content: "", usage: toUsage(data.message.usage) };
-              }
-            } else if (eventType === "message_delta") {
-              // Update usage
-              if (data.usage) {
-                const usage = {
-                  input_tokens: 0, // Delta usually only contains output
-                  output_tokens: data.usage.output_tokens,
-                  total_tokens: data.usage.output_tokens
-                };
-                yield { content: "", usage };
-              }
-
-              if (data.delta?.stop_reason) {
-                yield { content: "", finish_reason: data.delta.stop_reason };
-              }
-
-              if (data.delta?.stop_reason === "end_turn" && toolCallsMap.size > 0) {
-                // Yield accumulated tool calls
-                const toolCalls = Array.from(toolCallsMap.values()).map((tc) => ({
-                  id: tc.id,
-                  type: "function" as const,
-                  function: {
-                    name: tc.function.name,
-                    arguments: tc.function.arguments
-                  }
-                }));
-                yield { content: "", tool_calls: toolCalls, done: true };
-              }
-            } else if (eventType === "message_stop") {
-              done = true;
-            } else if (eventType === "error") {
-              throw new Error(`Stream error: ${data.error?.message}`);
+          if (event === "error") {
+            throw new Error(`Stream error: ${data.error?.message}`);
+          } else if (event === "message_start") {
+            current = data.message?.usage;
+            if (data.message?.container?.id) body.container = data.message.container.id;
+          } else if (event === "content_block_start" && data.content_block) {
+            const block: AnthropicContentBlock = { ...data.content_block };
+            blocks.set(data.index, block);
+            blockStart = answerLength;
+            const webSources = sourcesOf(block);
+            if (webSources.length) yield { content: "", webSources };
+          } else if (event === "content_block_delta" && data.delta) {
+            const { delta } = data;
+            const block = blocks.get(data.index);
+            if (delta.type === "text_delta") {
+              if (block) block.text = (block.text ?? "") + delta.text;
+              answerLength += delta.text.length;
+              yield { content: delta.text };
+            } else if (delta.type === "thinking_delta") {
+              if (block) block.thinking = (block.thinking ?? "") + delta.thinking;
+              yield { content: "", thinking: { text: delta.thinking } };
+            } else if (delta.type === "signature_delta") {
+              if (block) block.signature = delta.signature;
+              yield { content: "", thinking: { signature: delta.signature } };
+            } else if (delta.type === "input_json_delta") {
+              inputs.set(data.index, (inputs.get(data.index) ?? "") + delta.partial_json);
+            } else if (delta.type === "citations_delta" && block) {
+              block.citations = [...(block.citations ?? []), delta.citation];
             }
-          } catch (e) {
-            // Re-throw errors
-            if (e instanceof Error && e.message.startsWith("Stream error")) throw e;
-            // Ignore parse errors
+          } else if (event === "content_block_stop") {
+            const block = blocks.get(data.index);
+            // Sent once the block's text is complete, so each citation says which text it backs.
+            if (block?.type === "text" && block.citations?.length) {
+              const { citations, text = "" } = block;
+              yield {
+                content: "",
+                citations: citations.map((citation) => toCitation(citation, text, blockStart))
+              };
+            }
+          } else if (event === "message_delta") {
+            if (data.usage) current = mergeUsage(current, data.usage);
+            if (data.delta?.container?.id) body.container = data.delta.container.id;
+
+            const stopReason = data.delta?.stop_reason;
+            const content = finishedBlocks(blocks, inputs);
+            if (stopReason === "pause_turn" && continued < MAX_CONTINUATIONS) {
+              paused = true;
+              allBlocks.push(...content);
+              body.messages.push({ role: "assistant", content });
+              continue;
+            }
+
+            const usage = usageSoFar();
+            if (usage) yield { content: "", usage };
+            if (stopReason) yield { content: "", finish_reason: stopReason };
+
+            // A reply cut off at max_tokens may end inside a tool call's arguments, so its calls
+            // are left out.
+            const toolCalls = toolCallsOf(blocks, inputs);
+            if (toolCalls.length && (stopReason === "tool_use" || stopReason === "end_turn")) {
+              rememberSearch([...allBlocks, ...content], toolCalls);
+              yield { content: "", tool_calls: toolCalls, done: true };
+            }
           }
         }
+        if (!paused) break;
+        usageSoFar();
       }
+      if (current) yield { content: "", usage: usageSoFar() };
       done = true;
     } catch (e) {
       // Graceful exit on abort
       if (e instanceof Error && e.name === "AbortError") {
+        if (current) yield { content: "", usage: usageSoFar() };
         return;
       }
       throw e;
@@ -194,4 +146,45 @@ export class AnthropicStreaming {
       }
     }
   }
+}
+
+function mergeUsage(start: AnthropicUsage | undefined, delta: AnthropicUsage): AnthropicUsage {
+  const known = Object.entries(delta).filter(([, value]) => value !== null && value !== undefined);
+  return { input_tokens: 0, output_tokens: 0, ...start, ...Object.fromEntries(known) };
+}
+
+function toolCallsOf(
+  blocks: Map<number, AnthropicContentBlock>,
+  inputs: Map<number, string>
+): ToolCall[] {
+  return [...blocks].flatMap(([index, block]) =>
+    block.type === "tool_use"
+      ? [
+          {
+            id: block.id!,
+            type: "function" as const,
+            function: {
+              name: block.name!,
+              arguments: inputs.get(index) || JSON.stringify(block.input ?? {})
+            }
+          }
+        ]
+      : []
+  );
+}
+
+/** The blocks as a whole response would have them, with the streamed inputs read. */
+function finishedBlocks(
+  blocks: Map<number, AnthropicContentBlock>,
+  inputs: Map<number, string>
+): AnthropicContentBlock[] {
+  return [...blocks].map(([index, block]) => {
+    const input = inputs.get(index);
+    if (!input) return block;
+    try {
+      return { ...block, input: JSON.parse(input) };
+    } catch {
+      return block;
+    }
+  });
 }

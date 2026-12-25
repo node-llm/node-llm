@@ -75,6 +75,7 @@ export class GeminiProvider extends BaseProvider implements Provider {
     supportsReasoning: (_model: string) => false,
     supportsDeveloperRole: (_model: string) => true,
     supportsTemperature: (model: string) => Capabilities.supportsTemperature(model),
+    supportsWebSearch: (model: string) => Capabilities.supportsWebSearch(model),
     getContextWindow: (model: string) => Capabilities.getContextWindow(model)
   };
 

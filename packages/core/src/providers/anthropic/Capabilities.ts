@@ -39,6 +39,12 @@ export class Capabilities {
     );
   }
 
+  /** Whether the model can search the web: Claude 3.7, 3.5 (the latest ones) and later. */
+  static supportsWebSearch(modelId: string): boolean {
+    const id = modelId.replace(/^(?:[a-z]{2,4}\.)?anthropic\./, "");
+    return id.startsWith("claude-") && !/^claude-(?:[12]|instant|3-(?:opus|sonnet|haiku))/.test(id);
+  }
+
   static supportsVision(modelId: string): boolean {
     return ModelRegistry.supports(modelId, "vision", "anthropic");
   }

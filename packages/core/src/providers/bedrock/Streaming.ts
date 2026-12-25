@@ -9,11 +9,22 @@ import { ChatRequest, ChatChunk, Usage } from "../Provider.js";
 import { BedrockConfig, validateBedrockConfig, getBedrockEndpoint } from "./config.js";
 import { signRequest, AwsCredentials } from "../../utils/AwsSigV4.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
+import { searchUsage, sourcesFromCitations } from "../../chat/WebSearch.js";
+import { blockCitations, isGroundingCall } from "./WebSearch.js";
+import type { BedrockCitation } from "./types.js";
 import { streamSignal } from "../../utils/abort.js";
 import { handleBedrockError } from "./Errors.js";
 import { logger } from "../../utils/logger.js";
 import { buildConverseRequest } from "./mapper.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
+
+/** The searches Bedrock ran and the text each block has so far, for citing it */
+interface SearchProgress {
+  count: number;
+  /** How long the answer is so far */
+  length: number;
+  blocks: Map<number, { start: number; text: string; citations: BedrockCitation[] }>;
+}
 
 export class BedrockStreaming {
   private readonly config: BedrockConfig;
@@ -32,6 +43,7 @@ export class BedrockStreaming {
     const signal = streamSignal(request.signal, abortController.signal);
     const currentToolCalls: Map<number, { id: string; name: string; input: string }> = new Map();
     let currentReasoning = "";
+    const search: SearchProgress = { count: 0, length: 0, blocks: new Map() };
 
     const modelId = request.model;
 
@@ -52,7 +64,8 @@ export class BedrockStreaming {
       guardrail,
       toolChoice: request.tool_choice,
       additionalModelRequestFields: request.additionalModelRequestFields as Record<string, any>,
-      promptCache: request.promptCache
+      promptCache: request.promptCache,
+      webSearch: request.webSearch
     });
 
     const bodyJson = JSON.stringify(body);
@@ -131,6 +144,7 @@ export class BedrockStreaming {
             const chatChunk = this.parseEvent(
               event,
               currentToolCalls,
+              search,
               (text) => {
                 currentReasoning += text;
               },
@@ -159,6 +173,7 @@ export class BedrockStreaming {
   private parseEvent(
     event: any,
     toolCalls: Map<number, { id: string; name: string; input: string }>,
+    search: SearchProgress,
     onReasoning: (text: string) => void,
     modelId: string
   ): ChatChunk | null {
@@ -172,7 +187,9 @@ export class BedrockStreaming {
     // 1. Content Block Start (Initialize tools or reasoning)
     if (contentBlockStart) {
       const { contentBlockIndex, start } = contentBlockStart;
-      if (start?.toolUse) {
+      if (start?.toolUse && isGroundingCall(start.toolUse)) {
+        search.count++;
+      } else if (start?.toolUse) {
         toolCalls.set(contentBlockIndex, {
           id: start.toolUse.toolUseId,
           name: start.toolUse.name,
@@ -189,6 +206,17 @@ export class BedrockStreaming {
       const delta = contentBlockDelta.delta || contentBlockDelta;
       const contentBlockIndex = contentBlockDelta.contentBlockIndex ?? 0;
 
+      if (delta.text || delta.citation) {
+        const block = search.blocks.get(contentBlockIndex) ?? {
+          start: search.length,
+          text: "",
+          citations: []
+        };
+        search.blocks.set(contentBlockIndex, block);
+        block.text += delta.text ?? "";
+        search.length += delta.text?.length ?? 0;
+        if (delta.citation) block.citations.push(delta.citation);
+      }
       if (delta.text) {
         return { content: delta.text };
       }
@@ -214,6 +242,11 @@ export class BedrockStreaming {
     // 3. Content Block Stop (Finalize tool calls)
     if (contentBlockStop) {
       const { contentBlockIndex } = contentBlockStop;
+      const block = search.blocks.get(contentBlockIndex);
+      if (block?.citations.length) {
+        const citations = blockCitations(block.citations, block.text, block.start);
+        return { content: "", citations, webSources: sourcesFromCitations(citations) };
+      }
       const toolCall = toolCalls.get(contentBlockIndex);
       if (toolCall) {
         toolCalls.delete(contentBlockIndex);
@@ -253,7 +286,8 @@ export class BedrockStreaming {
         output_tokens: event.metadata.usage.outputTokens,
         total_tokens: event.metadata.usage.totalTokens,
         cached_tokens: event.metadata.usage.cacheReadInputTokens,
-        cache_creation_tokens: event.metadata.usage.cacheWriteInputTokens
+        cache_creation_tokens: event.metadata.usage.cacheWriteInputTokens,
+        ...searchUsage(search.count)
       };
 
       const usage = ModelRegistry.calculateCost(rawUsage, modelId, "bedrock");

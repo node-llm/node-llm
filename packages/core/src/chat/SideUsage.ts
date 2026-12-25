@@ -8,6 +8,8 @@ export function addUsage(total: Usage, usage: Usage): void {
   if (usage.cached_tokens) total.cached_tokens = (total.cached_tokens ?? 0) + usage.cached_tokens;
   if (usage.cache_creation_tokens)
     total.cache_creation_tokens = (total.cache_creation_tokens ?? 0) + usage.cache_creation_tokens;
+  if (usage.web_search_requests)
+    total.web_search_requests = (total.web_search_requests ?? 0) + usage.web_search_requests;
   if (usage.cost !== undefined) total.cost = (total.cost ?? 0) + usage.cost;
   if (usage.input_cost !== undefined) total.input_cost = (total.input_cost ?? 0) + usage.input_cost;
   if (usage.output_cost !== undefined)

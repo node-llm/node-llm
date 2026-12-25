@@ -15,6 +15,7 @@ import {
 } from "../Provider.js";
 import { BaseProvider } from "../BaseProvider.js";
 import { DEFAULT_MISTRAL_BASE_URL } from "../../constants.js";
+import { MistralConversations } from "./Conversations.js";
 import { MistralChat } from "./Chat.js";
 import { MistralModels } from "./Models.js";
 import { MistralStreaming } from "./Streaming.js";
@@ -33,6 +34,7 @@ export class MistralProvider extends BaseProvider implements Provider {
   private readonly baseUrl: string;
   private readonly chatHandler: MistralChat;
   private readonly streamingHandler: MistralStreaming;
+  private readonly conversationsHandler: MistralConversations;
   private readonly modelsHandler: MistralModels;
   private readonly embeddingHandler: MistralEmbedding;
   private readonly transcriptionHandler: MistralTranscription;
@@ -54,6 +56,7 @@ export class MistralProvider extends BaseProvider implements Provider {
     supportsReasoning: (model: string) => MistralCapabilities.supportsReasoning(model),
     supportsDeveloperRole: (_model: string) => false,
     supportsTemperature: (model: string) => MistralCapabilities.supportsTemperature(model),
+    supportsWebSearch: (model: string) => MistralCapabilities.supportsWebSearch(model),
     getContextWindow: (model: string) => MistralCapabilities.getContextWindow(model)
   };
 
@@ -62,6 +65,7 @@ export class MistralProvider extends BaseProvider implements Provider {
     this.baseUrl = options.baseUrl ?? DEFAULT_MISTRAL_BASE_URL;
     this.chatHandler = new MistralChat(this.baseUrl, options.apiKey);
     this.streamingHandler = new MistralStreaming(this.baseUrl, options.apiKey);
+    this.conversationsHandler = new MistralConversations(this.baseUrl, options.apiKey);
     this.modelsHandler = new MistralModels(this.baseUrl, options.apiKey);
     this.embeddingHandler = new MistralEmbedding(this.baseUrl, options.apiKey);
     this.transcriptionHandler = new MistralTranscription(this.baseUrl, options.apiKey);
@@ -94,11 +98,14 @@ export class MistralProvider extends BaseProvider implements Provider {
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {
+    if (request.webSearch) return this.conversationsHandler.execute(request);
     return this.chatHandler.execute(request);
   }
 
   async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
-    yield* this.streamingHandler.execute(request);
+    yield* request.webSearch
+      ? this.conversationsHandler.stream(request)
+      : this.streamingHandler.execute(request);
   }
 
   async listModels(): Promise<ModelInfo[]> {

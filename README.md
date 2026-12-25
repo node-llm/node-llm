@@ -243,6 +243,13 @@ const res = await chat.withSchema(Product).ask("Generate a gadget");
 console.log(res.parsed.name); // Full type-safety
 ```
 
+### 🔎 Web Search with Citations
+
+```ts
+const answer = await NodeLLM.chat().withWebSearch().ask("What is new in Node.js?");
+console.log(answer.webSources); // [{ url, title }, ...]
+```
+
 ### 🎨 Image Generation
 
 ```ts

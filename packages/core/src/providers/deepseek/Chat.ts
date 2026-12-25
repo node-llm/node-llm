@@ -1,4 +1,11 @@
 import { ChatRequest, ChatResponse, Usage } from "../Provider.js";
+import {
+  checkSearchOptions,
+  citationsFromAnnotations,
+  sourcesFromCitations,
+  UrlCitation,
+  WebSearchOptions
+} from "../../chat/WebSearch.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
 import { handleDeepSeekError } from "./Errors.js";
@@ -11,6 +18,7 @@ interface DeepSeekChatResponse {
     message: {
       content: string | null;
       reasoning_content?: string | null;
+      annotations?: UrlCitation[] | null;
       tool_calls?: DeepSeekToolCall[];
     };
     finish_reason: string;
@@ -32,6 +40,12 @@ interface DeepSeekToolCall {
   };
 }
 
+/** The search tool Chat Completions takes, which has no settings of its own */
+export function deepSeekSearchTool(options: WebSearchOptions): Record<string, unknown> {
+  checkSearchOptions("DeepSeek", options, []);
+  return { type: "deepseek_web_search", ...options.providerOptions };
+}
+
 export class DeepSeekChat {
   constructor(
     private readonly baseUrl: string,
@@ -49,6 +63,7 @@ export class DeepSeekChat {
       headers: _headers,
       requestTimeout,
       signal,
+      webSearch,
       ...rest
     } = request;
 
@@ -62,8 +77,7 @@ export class DeepSeekChat {
 
     if (max_tokens) body.max_tokens = max_tokens;
     if (tools && tools.length > 0) body.tools = tools;
-    if (max_tokens) body.max_tokens = max_tokens;
-    if (tools && tools.length > 0) body.tools = tools;
+    if (webSearch) body.tools = [...(tools ?? []), deepSeekSearchTool(webSearch)];
 
     // Handle structured output for DeepSeek
     if (response_format) {
@@ -146,6 +160,9 @@ export class DeepSeekChat {
     // deepseek cost calculation if needed, otherwise just return usage
     const calculatedUsage = ModelRegistry.calculateCost(usage, model, "deepseek");
 
+    const citations = citationsFromAnnotations(message?.annotations, content ?? "");
+    const webSources = sourcesFromCitations(citations);
+
     const thinkingResult = reasoning ? { text: reasoning } : undefined;
 
     return {
@@ -154,7 +171,9 @@ export class DeepSeekChat {
       usage: calculatedUsage,
       thinking: thinkingResult,
       tool_calls: toolCalls,
-      finish_reason: json.choices[0]?.finish_reason ?? null
+      finish_reason: json.choices[0]?.finish_reason ?? null,
+      ...(citations.length && { citations }),
+      ...(webSources && { webSources })
     };
   }
 }

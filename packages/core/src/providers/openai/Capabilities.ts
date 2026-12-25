@@ -65,6 +65,14 @@ export class Capabilities {
     return model?.modalities?.output?.includes("moderation") ?? modelId.includes("moderation");
   }
 
+  /** Whether the Responses API's web search takes the model: GPT-4o, 4.1, o3 and later. */
+  static supportsWebSearch(modelId: string): boolean {
+    return (
+      /^(ft:)?(gpt-(4o|4\.1|[5-9])|o[3-9])/.test(modelId) &&
+      !/^gpt-4\.1-nano|^o3-mini|-(audio|realtime|transcribe|tts|image)/.test(modelId)
+    );
+  }
+
   static supportsReasoning(modelId: string): boolean {
     return ModelRegistry.supports(modelId, "reasoning", "openai");
   }

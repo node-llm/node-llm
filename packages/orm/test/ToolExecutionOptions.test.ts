@@ -127,6 +127,16 @@ describe("ORM tool execution options", () => {
     );
   });
 
+  it("forwards web search to the underlying core chat, and turns it off", async () => {
+    const chat = await createChat(mockPrisma, mockLLM, { model: "gpt-4o-mini" });
+    await chat.withWebSearch({ maxUses: 2 }).ask("Hello");
+    expect(mockLLM.getCapturedOptions().webSearch).toEqual({ maxUses: 2 });
+    await chat.withWebSearch().ask("Hello");
+    expect(mockLLM.getCapturedOptions().webSearch).toEqual({});
+    await chat.withWebSearch(false).ask("Hello");
+    expect(mockLLM.getCapturedOptions().webSearch).toBeUndefined();
+  });
+
   it("forwards toolExecution mode to the underlying core chat", async () => {
     const chat = await createChat(mockPrisma, mockLLM, {
       model: "gpt-4o-mini",

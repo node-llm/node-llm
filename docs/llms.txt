@@ -38,6 +38,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 
 - **Tools**: `chat.withTool(tool)`; NodeLLM runs the tool loop automatically.
 - **Structured output**: `chat.withSchema(zodSchema)` returns validated, typed data.
+- **Web search**: `chat.withWebSearch()` uses the provider's own search; answers carry `citations` and `webSources`.
 - **Agents**: `class MyAgent extends Agent { static model = "gpt-5"; static instructions = "..."; }`, then `new MyAgent({ llm }).ask(...)`.
 - **Judgments**: `NodeLLM.judge(input, { questions: { urgent: probability("...") } })` returns typed probability, choice and score answers.
 - **Middlewares**: `PIIMaskMiddleware`, `CostGuardMiddleware`, `UsageLoggerMiddleware`, `SchemaSelfCorrection`, or your own. All are opt-in.
@@ -52,6 +53,7 @@ Zero-config: `NodeLLM.chat(model)` uses the provider from `NODELLM_PROVIDER` and
 - Configuration: https://nodellm.dev/getting-started/configuration
 - Chat: https://nodellm.dev/core-features/chat
 - Tools: https://nodellm.dev/core-features/tools
+- Web search: https://nodellm.dev/core-features/web-search
 - Structured output: https://nodellm.dev/core-features/structured_output.html
 - Agents: https://nodellm.dev/core-features/agents
 - Judgments: https://nodellm.dev/core-features/judgments.html

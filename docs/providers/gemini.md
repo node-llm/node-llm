@@ -75,6 +75,7 @@ const chat = llm.chat("gemini-pro-latest").withParams({
 - **Models**: `gemini-pro-latest`, `gemini-flash-latest`, `gemini-flash-lite-latest`.
 - **Multimodal**: Supports images, audio, and video files directly.
 - **Tools**: Supported.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Google Search. Google asks you to show the search suggestions in `answer.metadata.searchSuggestions`. See [Web Search](../core-features/web-search.md).
 - **System Instructions**: Supported.
 - **Structured Output**: Native JSON schema support.
 - **Embeddings**: Vector generation via `text-embedding-004`.

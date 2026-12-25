@@ -3,6 +3,16 @@ export interface AnthropicMessage {
   content: string | Array<AnthropicContentBlock>;
 }
 
+export interface AnthropicCitation {
+  type: string;
+  url?: string;
+  title?: string | null;
+  document_title?: string | null;
+  cited_text?: string;
+  /** Sent back as it came, to continue a turn */
+  encrypted_index?: string;
+}
+
 export interface AnthropicContentBlock {
   type:
     | "text"
@@ -12,7 +22,10 @@ export interface AnthropicContentBlock {
     | "document"
     | "thinking"
     | "redacted_thinking"
-    | "tool_reference";
+    | "tool_reference"
+    | "server_tool_use"
+    | "web_search_tool_result"
+    | "web_search_result";
   text?: string;
   source?: {
     type: "base64";
@@ -28,6 +41,10 @@ export interface AnthropicContentBlock {
   thinking?: string;
   signature?: string;
   tool_name?: string;
+  citations?: AnthropicCitation[] | null;
+  /** A web search result's page */
+  url?: string;
+  title?: string;
 }
 
 export interface AnthropicMessageRequest {
@@ -47,10 +64,15 @@ export interface AnthropicMessageRequest {
     description?: string;
     input_schema?: Record<string, unknown>;
     defer_loading?: boolean;
+    /** Tools the API runs itself, such as web search, name their type and take other fields */
+    type?: string;
+    [key: string]: unknown;
   }>;
   tool_choice?: { type: string; name?: string };
   cache_control?: { type: "ephemeral" };
   thinking?: AnthropicThinking;
+  /** The code execution container a paused turn goes on in */
+  container?: string;
   output_config?: {
     effort?: string;
     [key: string]: unknown;
@@ -67,6 +89,7 @@ export interface AnthropicUsage {
   output_tokens: number;
   cache_creation_input_tokens?: number;
   cache_read_input_tokens?: number;
+  server_tool_use?: { web_search_requests?: number } | null;
 }
 
 export interface AnthropicMessageResponse {
@@ -75,9 +98,10 @@ export interface AnthropicMessageResponse {
   role: "assistant";
   content: AnthropicContentBlock[];
   model: string;
-  stop_reason: "end_turn" | "max_tokens" | "stop_sequence" | "tool_use" | null;
+  stop_reason: "end_turn" | "max_tokens" | "stop_sequence" | "tool_use" | "pause_turn" | null;
   stop_sequence: string | null;
   usage: AnthropicUsage;
+  container?: { id: string } | null;
 }
 
 export interface AnthropicErrorResponse {

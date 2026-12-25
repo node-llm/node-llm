@@ -54,6 +54,7 @@ const llm = createLLM({
 - **Unified API**: Switch between models from OpenAI, Anthropic, Google, and Meta using a single configuration.
 - **Vision**: Supported for multimodal models.
 - **Tools**: Supported for models with function calling capabilities.
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, with OpenRouter's search tool, on every model. See [Web Search](../core-features/web-search.md).
 - **Reasoning**: Access chain-of-thought for reasoning-capable models (e.g., DeepSeek R1).
 - **Streaming**: Native streaming support with the advanced `Stream` utility.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.

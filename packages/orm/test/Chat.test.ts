@@ -369,6 +369,17 @@ describe("Chat ORM", () => {
       expect(tokens).toEqual(["Hello", " from", " streaming", "!"]);
     });
 
+    it("saves what a streamed web search answer cites", async () => {
+      const chat = await createChat(mockPrisma, mockLLM, { model: "gpt-4" });
+      mockLLM.chat().stream.mockImplementationOnce(async function* () {
+        yield { content: "Out", citations: [{ url: "https://a.example" }] };
+        yield { content: "", citations: [{ url: "https://b.example" }], webSources: [] };
+      });
+      for await (const _ of chat.askStream("Node?")) void _;
+      const saved = JSON.parse(mockPrisma._messages.at(-1).contentRaw);
+      expect(saved.citations).toHaveLength(2);
+    });
+
     it("should persist complete message after streaming", async () => {
       const chat = await createChat(mockPrisma, mockLLM, { model: "gpt-4" });
       const tokens: string[] = [];

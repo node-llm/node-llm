@@ -20,7 +20,9 @@ import {
   ToolCall,
   ModerationResult,
   MessageContent,
-  ThinkingResult
+  ThinkingResult,
+  Citation,
+  WebSource
 } from "@node-llm/core";
 import { isExecutionMethod, isStreamingExecutionMethod } from "./executionMethods.js";
 
@@ -31,6 +33,7 @@ export interface MockResponse {
     input_tokens: number;
     output_tokens: number;
     total_tokens: number;
+    web_search_requests?: number;
   };
   error?: Error;
   finish_reason?: string | null;
@@ -49,6 +52,10 @@ export interface MockResponse {
   model?: string;
   reasoning?: string | null;
   metadata?: Record<string, unknown>;
+  /** What a web search answer cites (chat mocks only). */
+  citations?: Citation[];
+  /** The pages a web search found (chat mocks only). */
+  webSources?: WebSource[];
   /** Media type of `data` (speak, generateVideo and generateMusic mocks only). */
   mime_type?: string;
   /** When each word is spoken (speak mocks only). */
@@ -497,7 +504,9 @@ export class Mocker {
                       usage: res.usage || { input_tokens: 10, output_tokens: 10, total_tokens: 20 },
                       finish_reason:
                         res.finish_reason || (res.tool_calls?.length ? "tool_calls" : "stop"),
-                      metadata: res.metadata
+                      metadata: res.metadata,
+                      citations: res.citations,
+                      webSources: res.webSources
                     } as ChatResponse;
                   }
                   case "embed": {

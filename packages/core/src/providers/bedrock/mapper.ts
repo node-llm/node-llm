@@ -14,6 +14,8 @@ import {
   BedrockContentBlock,
   BedrockConverseRequest
 } from "./types.js";
+import type { WebSearchOptions } from "../../chat/WebSearch.js";
+import { groundingTool } from "./WebSearch.js";
 import { ThinkingConfig, ToolChoice } from "../../providers/Provider.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -223,6 +225,7 @@ export function buildConverseRequest(
     toolChoice?: ToolChoice;
     additionalModelRequestFields?: Record<string, any>;
     promptCache?: boolean;
+    webSearch?: WebSearchOptions;
   }
 ): BedrockConverseRequest {
   const { messages: bedrockMessages, system } = convertMessages(messages);
@@ -245,6 +248,12 @@ export function buildConverseRequest(
   const toolConfig = convertTools(tools, options?.toolChoice);
   if (toolConfig) {
     request.toolConfig = toolConfig;
+  }
+  if (options?.webSearch && options.toolChoice !== "none") {
+    request.toolConfig = {
+      ...toolConfig,
+      tools: [...(toolConfig?.tools ?? []), groundingTool(options.webSearch)]
+    };
   }
 
   if (options?.guardrail) {
