@@ -155,4 +155,16 @@ Agents also have `onCompaction()`, `compaction`, `queuedMessages` and `takeQueue
 
 ## With the ORM
 
-`chat.withCompaction()` works on chats from `@node-llm/orm` 0.15.0, and agent sessions follow their agent's `compaction`. The database keeps every message, and each summary is recorded as a request. The summary itself lives in memory: save `chat.compaction`, and pass it as `compaction: { resume }` when you load the chat again. `queue()` is not available there yet.
+`chat.withCompaction()` works on chats from `@node-llm/orm` 0.15.0, and agent sessions follow their agent's `compaction`. The database keeps every message, and each summary is recorded as a request. The summary itself lives in memory: save `chat.compaction`, and pass it as `compaction: { resume }` when you load the chat again.
+
+`queue()`, `queuedMessages` and `takeQueued()` work on chats and agent sessions from `@node-llm/orm` 0.16.0:
+
+```ts
+const working = chat.ask("Research our three competitors and write a report");
+chat.queue("Leave out Acme, they closed last year");
+
+const last = await working; // the row of the last answer
+const rows = await chat.messages(); // every question and answer, in order
+```
+
+A queued message is saved when it joins, and until then it lives in memory. An answer it follows gets a row of its own. When it joins after tool results, the row before it holds the tool calls and may have no text. `images` and `files` go to the model, and only the text is saved, as with `ask()`.

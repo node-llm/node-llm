@@ -6,6 +6,7 @@ import {
   AgentConfig,
   Message,
   ChatChunk,
+  ContentPart,
   Usage,
   ToolCall
 } from "@node-llm/core";
@@ -20,6 +21,13 @@ import { toStore } from "./PrismaStore.js";
 import { storedHistory } from "../../history.js";
 import { StoppedByStoreError } from "../../errors.js";
 import { redactorFor, type StoreRedactor } from "../../redact.js";
+import {
+  answerFields,
+  StoredQueue,
+  StoredTurn,
+  type QueueSettings,
+  type StoredQueuedMessage
+} from "../../StoredTurn.js";
 
 /** What an agent's answers parse to: its schema's type, or unknown without one. */
 export type AgentData<T> = T extends Agent<any, infer S> ? S : unknown;
@@ -121,7 +129,9 @@ export class AgentSession<
   I extends Record<string, any> = Record<string, any>,
   T extends Agent<I, any> = Agent<I, any>
 > {
-  private currentMessageId: string | null = null;
+  /** The ask running now, or the last one */
+  private turn?: StoredTurn;
+  private messageQueue = new StoredQueue();
   /** Set when the store asks to stop; the next request throws it instead */
   private stopReason?: string;
   private store: ChatStore;
@@ -149,6 +159,11 @@ export class AgentSession<
     if (this.debug) {
       console.log(`[@node-llm/orm]`, ...args);
     }
+  }
+
+  /** The row of the answer being written now */
+  private get currentMessageId(): string | null {
+    return this.turn?.messageId ?? null;
   }
 
   /** Agent instance (for direct access if needed) */
@@ -223,6 +238,7 @@ export class AgentSession<
     });
 
     this.agent.beforeRequest(async () => {
+      await this.turn?.saveJoined();
       if (this.stopReason !== undefined) throw new StoppedByStoreError(this.stopReason);
     });
 
@@ -267,6 +283,7 @@ export class AgentSession<
     });
 
     this.agent.afterResponse(async (response) => {
+      this.turn?.answered(response);
       const recorded = await this.store.createRequest({
         chatId: this.chatId,
         messageId: this.currentMessageId,
@@ -312,83 +329,79 @@ export class AgentSession<
   }
 
   /**
-   * Send a message and persist the conversation.
+   * Adds a user message while the agent is working, from anywhere in the app. It joins after the
+   * next round of tool results, or after the answer, which then goes on to answer it too; with
+   * `steer: false`, or when nothing is running, it goes before the next ask's own message. It is
+   * saved when it joins. Needs @node-llm/core 1.31.0.
+   */
+  queue(content: string | ContentPart[], options?: QueueSettings): StoredQueuedMessage {
+    return this.messageQueue.add(content, options);
+  }
+
+  /** The messages still waiting, oldest first. They live in memory, not in the store. */
+  get queuedMessages(): readonly StoredQueuedMessage[] {
+    return this.messageQueue.waiting;
+  }
+
+  /** Takes the oldest waiting message out of the queue, to ask it on its own. */
+  takeQueued(): StoredQueuedMessage | undefined {
+    return this.messageQueue.take();
+  }
+
+  /**
+   * Send a message and persist the conversation. With messages queued while it runs, the record
+   * returned is the last answer's; `messages()` has the ones before.
    */
   async ask(message: string, options: AskOptions & { inputs?: I } = {}): Promise<AgentAnswer<T>> {
-    // Persist user message
-    await this.store.createMessage({ chatId: this.chatId, role: "user", content: message });
-
-    // Create placeholder for assistant message
-    const assistantMessage = await this.store.createMessage({
-      chatId: this.chatId,
-      role: "assistant",
-      content: null
-    });
-
-    this.currentMessageId = assistantMessage.id;
+    // Read before anything is awaited: what is queued from here on follows this message.
+    const queued = this.messageQueue.starting();
+    const turn = await StoredTurn.open(this.store, this.chatId, message, this.messageQueue, queued);
+    this.turn = turn;
 
     try {
       // Merge turn-level inputs with session metadata
       const inputs = { ...(this.record.metadata as I), ...options.inputs };
 
       // Get response from agent (uses code-defined config + injected history)
-      const response = await this.agent.ask(message, { ...options, inputs });
+      const response = await turn.run(this.agent as object, () =>
+        this.agent.ask(message, { ...options, inputs })
+      );
 
       // Update assistant message with response
-      const saved = (await this.store.updateMessage(assistantMessage.id, {
-        content: response.content,
-        contentRaw: JSON.stringify(response.meta),
-        inputTokens: response.usage?.input_tokens || 0,
-        outputTokens: response.usage?.output_tokens || 0,
-        thinkingText: response.thinking?.text || null,
-        thinkingSignature: response.thinking?.signature || null,
-        thinkingTokens: response.thinking?.tokens || null,
-        modelId: response.model || null,
-        provider: response.provider || null
+      const saved = (await turn.finish({
+        ...answerFields(response),
+        content: response.content
       })) as MessageRecord;
       return withData<T>(saved, response);
     } catch (error) {
       // Clean up placeholder on error
-      await this.store.deleteMessage(assistantMessage.id);
+      await turn.fail();
       throw error;
+    } finally {
+      turn.close();
     }
   }
 
   /**
    * Stream a response and persist the conversation.
    */
-  async *askStream(
+  askStream(
     message: string,
     options: AskOptions & { inputs?: I } = {}
   ): AsyncGenerator<ChatChunk, MessageRecord, undefined> {
-    // Persist user message
-    await this.store.createMessage({ chatId: this.chatId, role: "user", content: message });
+    return this.streamTurn(message, options, this.messageQueue.starting());
+  }
 
-    // Create placeholder for assistant message
-    const assistantMessage = await this.store.createMessage({
-      chatId: this.chatId,
-      role: "assistant",
-      content: null
-    });
-
-    this.currentMessageId = assistantMessage.id;
-
-    try {
-      // Merge turn-level inputs with session metadata
-      const inputs = { ...(this.record.metadata as I), ...options.inputs };
-      const stream = this.agent.stream(message, { ...options, inputs });
-
-      let fullContent = "";
-      let lastChunk: ChatChunk | null = null;
-
-      for await (const chunk of stream) {
-        fullContent += chunk.content;
-        lastChunk = chunk;
-        yield chunk;
-      }
-
-      // Final update with accumulated result
-      return (await this.store.updateMessage(assistantMessage.id, {
+  private async *streamTurn(
+    message: string,
+    options: AskOptions & { inputs?: I },
+    queued: ReturnType<StoredQueue["starting"]>
+  ): AsyncGenerator<ChatChunk, MessageRecord, undefined> {
+    let fullContent = "";
+    let lastChunk: ChatChunk | null = null;
+    /** The answer so far as its row, starting the next one */
+    const takeAnswer = () => {
+      const answer = {
         content: fullContent,
         inputTokens: lastChunk?.usage?.input_tokens || 0,
         outputTokens: lastChunk?.usage?.output_tokens || 0,
@@ -397,10 +410,41 @@ export class AgentSession<
         thinkingTokens: lastChunk?.thinking?.tokens || null,
         modelId: (lastChunk?.metadata?.model as string) || null,
         provider: (lastChunk?.metadata?.provider as string) || null
-      })) as MessageRecord;
+      };
+      fullContent = "";
+      lastChunk = null;
+      return answer;
+    };
+    const turn = await StoredTurn.open(
+      this.store,
+      this.chatId,
+      message,
+      this.messageQueue,
+      queued,
+      takeAnswer
+    );
+    this.turn = turn;
+
+    try {
+      // Merge turn-level inputs with session metadata
+      const inputs = { ...(this.record.metadata as I), ...options.inputs };
+      const stream = turn.run(this.agent as object, () =>
+        this.agent.stream(message, { ...options, inputs })
+      );
+
+      for await (const chunk of stream) {
+        fullContent += chunk.content;
+        lastChunk = chunk;
+        yield chunk;
+      }
+
+      // Final update with accumulated result
+      return (await turn.finish(takeAnswer())) as MessageRecord;
     } catch (error) {
-      await this.store.deleteMessage(assistantMessage.id);
+      await turn.fail();
       throw error;
+    } finally {
+      turn.close();
     }
   }
 
