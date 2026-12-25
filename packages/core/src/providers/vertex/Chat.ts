@@ -1,5 +1,5 @@
 import { ChatChunk, ChatRequest, ChatResponse } from "../Provider.js";
-import { UnsupportedFeatureError } from "../../errors/index.js";
+import { AuthenticationError, UnsupportedFeatureError } from "../../errors/index.js";
 import { AnthropicApi } from "../anthropic/Api.js";
 import { AnthropicChat } from "../anthropic/Chat.js";
 import { handleAnthropicError } from "../anthropic/Errors.js";
@@ -36,17 +36,17 @@ export class VertexChat {
   ) {}
 
   async execute(request: ChatRequest): Promise<ChatResponse> {
-    const { handler, forwarded } = await this.route(request);
+    const { handler, forwarded } = this.route(request);
     return handler.execute(forwarded);
   }
 
   async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
-    const { handler, forwarded } = await this.route(request);
+    const { handler, forwarded } = this.route(request);
     yield* handler.stream(forwarded);
   }
 
   async countTokens(request: ChatRequest): Promise<{ input_tokens: number }> {
-    const { handler, forwarded } = await this.route(request);
+    const { handler, forwarded } = this.route(request);
     if (!handler.countTokens) {
       throw new UnsupportedFeatureError("vertex", `countTokens with ${request.model}`);
     }
@@ -54,7 +54,7 @@ export class VertexChat {
   }
 
   /** The publisher's handler, and the request as it takes it. */
-  private async route(request: ChatRequest): Promise<{ handler: Handler; forwarded: ChatRequest }> {
+  private route(request: ChatRequest): { handler: Handler; forwarded: ChatRequest } {
     // `location` names where this request runs, as it does for pictures; it isn't sent.
     const { location: asked, ...forwarded } = request as ChatRequest & { location?: string };
     const location = asked ?? this.location;
@@ -67,9 +67,9 @@ export class VertexChat {
           forwarded: { ...forwarded, model: registryModel(request.model) }
         };
       case "mistralai":
-        return { handler: await this.mistral(asked ?? this.region, request.model), forwarded };
+        return { handler: this.mistral(asked ?? this.region, request.model), forwarded };
       default:
-        return { handler: await this.partner(location), forwarded };
+        return { handler: this.partner(location), forwarded };
     }
   }
 
@@ -130,27 +130,67 @@ export class VertexChat {
     };
   }
 
-  private async mistral(location: string, model: string): Promise<Handler> {
-    const token = await this.client.accessToken();
-    const url = (method: string) =>
-      this.client.modelUrl(location, model, method, { publisher: "mistralai" });
-    const chat = new MistralChat("", token, url("rawPredict"));
-    const streaming = new MistralStreaming("", token, url("streamRawPredict"));
+  /**
+   * A handler made for one token, which it signs its own requests with. When Vertex AI refuses the
+   * token (401), it signs in again once, as `VertexClient.open` does for the other handlers.
+   */
+  private signed(handlerFor: (token: string) => Handler): Handler {
+    const { client } = this;
+    const handler = async () => handlerFor(await client.accessToken());
+    const refused = (error: unknown) => {
+      if (!(error instanceof AuthenticationError) || error.status !== 401) return false;
+      client.forgetToken();
+      return true;
+    };
     return {
-      execute: (request) => chat.execute(request),
-      stream: (request) => streaming.execute(request)
+      async execute(request) {
+        const first = await handler();
+        try {
+          return await first.execute(request);
+        } catch (error) {
+          if (!refused(error)) throw error;
+        }
+        return (await handler()).execute(request);
+      },
+      async *stream(request) {
+        const first = await handler();
+        let started = false;
+        try {
+          for await (const chunk of first.stream(request)) {
+            started = true;
+            yield chunk;
+          }
+          return;
+        } catch (error) {
+          if (started || !refused(error)) throw error;
+        }
+        yield* (await handler()).stream(request);
+      }
     };
   }
 
-  private async partner(location: string): Promise<Handler> {
-    const provider = new VertexPartnerProvider({
-      apiKey: await this.client.accessToken(),
-      baseUrl: this.client.projectUrl(location, "endpoints/openapi", "v1beta1")
+  private mistral(location: string, model: string): Handler {
+    const url = (method: string) =>
+      this.client.modelUrl(location, model, method, { publisher: "mistralai" });
+    return this.signed((token) => {
+      const chat = new MistralChat("", token, url("rawPredict"));
+      const streaming = new MistralStreaming("", token, url("streamRawPredict"));
+      return {
+        execute: (request) => chat.execute(request),
+        stream: (request) => streaming.execute(request)
+      };
     });
-    return {
-      execute: (request) => provider.chat(request),
-      stream: (request) => provider.stream(request)
-    };
+  }
+
+  private partner(location: string): Handler {
+    const baseUrl = this.client.projectUrl(location, "endpoints/openapi", "v1beta1");
+    return this.signed((apiKey) => {
+      const provider = new VertexPartnerProvider({ apiKey, baseUrl });
+      return {
+        execute: (request) => provider.chat(request),
+        stream: (request) => provider.stream(request)
+      };
+    });
   }
 }
 

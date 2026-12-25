@@ -57,6 +57,11 @@ export class VertexClient implements GoogleMediaClient {
     return this.auth.accessToken();
   }
 
+  /** Forgets the token in use, so that the next request signs in again. */
+  forgetToken(): void {
+    this.auth.reset();
+  }
+
   /**
    * Sends a chat request and returns its successful response, to read whole or as a stream. Unlike
    * `send`, it doesn't retry rate limits: the chat's own retries and fallbacks do that.

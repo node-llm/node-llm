@@ -210,6 +210,30 @@ describe("other publishers on Vertex AI", () => {
     expect(calls(mock)[1]![0]).toContain(`${GLOBAL}/v1beta1/${ROOT}/global/endpoints/openapi`);
   });
 
+  it.each(["mistral-medium-3", "meta/llama-4-maverick-17b-128e-instruct-maas"])(
+    "signs in again once when the token is refused, with %s",
+    async (model) => {
+      const expired = () => json({ error: { message: "expired" } }, 401);
+      let mock = mockGoogle(() => (calls(mock).length === 1 ? expired() : json(answer)));
+      expect((await vertex().chat(model).ask("Hi")).content).toBe("Hello");
+      expect(callsTo(mock, "oauth2")).toHaveLength(2);
+
+      mock = mockGoogle(() => (calls(mock).length === 1 ? expired() : chunks()));
+      let text = "";
+      for await (const chunk of vertex().chat(model).stream("Hi")) text += chunk.content;
+      expect(text).toBe("Hello");
+      expect(callsTo(mock, "oauth2")).toHaveLength(2);
+
+      // Refused again, or refused for another reason: the error reaches the caller.
+      mock = mockGoogle(expired);
+      await expect(vertex().chat(model).ask("Hi")).rejects.toBeInstanceOf(AuthenticationError);
+      expect(calls(mock)).toHaveLength(2);
+      mock = mockGoogle(() => json({ error: { message: "no access" } }, 403));
+      await expect(vertex().chat(model).ask("Hi")).rejects.toBeInstanceOf(AuthenticationError);
+      expect(calls(mock)).toHaveLength(1);
+    }
+  );
+
   it("says what these models can't do", async () => {
     const mock = mockGoogle(() => json(answer));
     const chat = vertex().chat("mistral-medium-3");

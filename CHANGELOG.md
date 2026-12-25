@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.31.1] - 2026-12-25 (@node-llm/core)
+
+### Fixes
+
+- **Vertex AI**: Mistral and partner models sign in again once when Vertex refuses the access token (401), in `ask()` and `stream()`, as Gemini and Claude already did.
+
 ## [1.31.0] - 2026-12-25 (@node-llm/core)
 
 ### Features
