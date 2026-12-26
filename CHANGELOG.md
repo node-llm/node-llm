@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [1.31.2] - 2026-12-26 (@node-llm/core)
+## [1.31.4] - 2026-12-26 (@node-llm/core)
 
 ### Fixes
 
