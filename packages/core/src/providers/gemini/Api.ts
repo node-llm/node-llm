@@ -9,6 +9,8 @@ export type GeminiMethod = "generateContent" | "streamGenerateContent" | "countT
  * Where Gemini requests go and how they are signed: the Gemini API with a key, or Vertex AI.
  */
 export interface GeminiApi {
+  /** The provider its errors name; "gemini" when left out */
+  readonly provider?: string;
   /** Whether searches can leave out sites, which only Vertex AI does */
   readonly searchExcludesDomains?: boolean;
   /** The body `countTokens` takes for a request */

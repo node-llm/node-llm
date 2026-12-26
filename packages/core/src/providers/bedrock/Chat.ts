@@ -150,6 +150,7 @@ export class BedrockChat {
     const message = response.output.message;
     let content: string | null = null;
     let thinkingText: string | null = null;
+    let signature: string | undefined;
     const toolCalls: ToolCall[] = [];
     const citations: Citation[] = [];
     let searches = 0;
@@ -167,11 +168,9 @@ export class BedrockChat {
         citations.push(...blockCitations(block.citationsContent.citations, text, start));
       }
 
-      if (block.reasoningContent?.text) {
-        thinkingText = thinkingText
-          ? thinkingText + block.reasoningContent.text
-          : block.reasoningContent.text;
-      }
+      const reasoning = block.reasoningContent?.reasoningText ?? block.reasoningContent;
+      if (reasoning?.text) thinkingText = (thinkingText ?? "") + reasoning.text;
+      if (reasoning?.signature) signature = reasoning.signature;
 
       if (block.toolUse && isGroundingCall(block.toolUse)) {
         searches++;
@@ -205,7 +204,7 @@ export class BedrockChat {
 
     return {
       content,
-      thinking: thinkingText ? { text: thinkingText } : undefined,
+      thinking: thinkingText ? { text: thinkingText, ...(signature && { signature }) } : undefined,
       reasoning: thinkingText || undefined, // Keep deprecated field for compat
       tool_calls: toolCalls.length > 0 ? toolCalls : undefined,
       usage,

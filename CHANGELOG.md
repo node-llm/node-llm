@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.31.2] - 2026-12-26 (@node-llm/core)
+
+### Fixes
+
+- **Bedrock streams**: tool calls, the finish reason, usage and cost are read from the format Bedrock sends, which names each event in the message's headers. Before, only text and thinking came through. Two or more tool calls in one turn all run, and an error in the stream (throttling, a model failure) is thrown instead of ending the answer early. Aborting ends the stream quietly, and leaving the loop stops the request, as with other providers.
+- **Bedrock thinking**: `response.thinking` has the text and signature of a whole answer. Earlier thinking is no longer sent back without its signature, which Bedrock refuses.
+- **Gemini usage**: `output_tokens` and `cost` include thinking tokens, which Google bills as output; `reasoning_tokens` has them on their own. They were left out, so costs of thinking models were too low.
+- **Gemini streams**: usage is counted once. Every chunk has the count so far, and adding them up broke `maxCost`, which never stopped a streamed ask.
+- **Mistral streams**: tool calls and the finish reason are read when they come in the same chunk as the usage. Magistral's thinking arrives as `chunk.thinking`, not mixed into the text.
+- **Errors in a stream**: an error a provider reports after its stream has started is the same class the request would have failed with, such as `RateLimitError` or `ServiceUnavailableError`, with the provider's message. If nothing was streamed yet, fallbacks now apply. OpenAI, DeepSeek and xAI errors had the provider's name as their message; Gemini and Mistral errors were ignored.
+- **OpenAI-compatible streams**: tool calls and citations are kept when a server ends the stream without `[DONE]`, numbers every call alike or leaves the number out. Events with no space after `data:` are read.
+- **Thinking** from OpenRouter and Ollama (`reasoning`) and xAI (`reasoning_content`) is read, in `ask()` and `stream()`.
+- A streamed tool call without arguments runs with `{}` instead of failing as invalid JSON.
+- A chunk with both text and thinking is passed on once, not twice.
+
 ## [0.16.0] - 2026-12-25 (@node-llm/orm)
 
 ### Features

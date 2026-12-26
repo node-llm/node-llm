@@ -33,8 +33,11 @@ export interface BedrockContentBlock {
     };
   };
   reasoningContent?: {
-    text?: string;
+    reasoningText?: { text?: string; signature?: string };
     redactedContent?: string;
+    /** Not in Bedrock's own answers, which have them under reasoningText */
+    text?: string;
+    signature?: string;
   };
   toolUse?: {
     /** "server_tool_use" for a tool Bedrock runs itself */
@@ -164,6 +167,7 @@ export interface BedrockStreamEvent {
       text?: string;
       reasoningContent?: {
         text?: string;
+        signature?: string;
       };
       toolUse?: {
         input: string; // JSON string fragment
