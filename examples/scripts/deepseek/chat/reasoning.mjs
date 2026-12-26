@@ -6,16 +6,16 @@ async function main() {
     provider: "deepseek",
     deepseekApiKey: process.env.DEEPSEEK_API_KEY
   });
-  const chat = llm.chat("deepseek-reasoner");
+  const chat = llm.chat("deepseek-v4-pro");
 
   console.log("--- Reasoning (Non-Streaming) ---");
   const response = await chat.ask(
     "What is heavier: 1kg of feathers or 1kg of lead? Explain your reasoning."
   );
 
-  if (response.reasoning) {
+  if (response.thinking?.text) {
     console.log("\x1b[33m[REASONING]\x1b[0m");
-    console.log(response.reasoning);
+    console.log(response.thinking?.text);
     console.log("\x1b[33m--- end of reasoning ---\x1b[0m\n");
   }
 
@@ -30,9 +30,9 @@ async function main() {
   for await (const chunk of chat.stream(
     "If I have 3 oranges and eat 1, how many do I have left?"
   )) {
-    if (chunk.reasoning) {
-      process.stdout.write(`\x1b[33m${chunk.reasoning}\x1b[0m`);
-      fullReasoning += chunk.reasoning;
+    if (chunk.thinking?.text) {
+      process.stdout.write(`\x1b[33m${chunk.thinking.text}\x1b[0m`);
+      fullReasoning += chunk.thinking.text;
     }
     if (chunk.content) {
       if (fullReasoning && !fullContent) {

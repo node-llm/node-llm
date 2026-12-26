@@ -42,6 +42,14 @@ NODELLM_PROVIDER=xai
 XAI_API_KEY=xai-...
 ```
 
+Then there is nothing to configure in code:
+
+```ts
+import { NodeLLM } from "@node-llm/core";
+
+const chat = NodeLLM.chat("grok-4.7");
+```
+
 ### Custom Endpoint
 
 To route requests through a proxy, override the base URL via `xaiApiBase` (or the `XAI_API_BASE` environment variable):
@@ -53,24 +61,14 @@ const llm = createLLM({
 });
 ```
 
-Then use zero-config:
-
-```ts
-import { NodeLLM } from "@node-llm/core";
-
-const chat = NodeLLM.chat("grok-3");
-```
-
 ---
 
 ## Available Models
 
 | Model                  | Features                                        |
 | :--------------------- | :---------------------------------------------- |
-| `grok-3`               | Chat, Streaming, Tools, Structured Output        |
-| `grok-3-mini`          | Chat, Streaming, Tools, **Reasoning**            |
-| `grok-2-1212`          | Chat, Streaming, Tools, Structured Output        |
-| `grok-2-vision-1212`   | Chat, Streaming, **Vision**, Structured Output   |
+| `grok-4.7`             | Chat, Streaming, Tools, Vision, Structured Output, Web Search, **Reasoning** |
+| `grok-4.20-0309-non-reasoning` | The same, without reasoning             |
 | `grok-imagine-image`   | **Image Generation**                            |
 | `grok-imagine-video-1.5` | **Video Generation**                          |
 
@@ -87,7 +85,7 @@ const models = await llm.listModels();
 ### 💬 Chat
 
 ```ts
-const chat = llm.chat("grok-3");
+const chat = llm.chat("grok-4.7");
 const response = await chat.ask("Explain event-driven architecture.");
 console.log(response.content);
 ```
@@ -102,15 +100,14 @@ for await (const chunk of chat.stream("Tell me about Node.js")) {
 
 ### 👁️ Vision
 
-Use `grok-2-vision-1212` to analyze images by passing mixed content arrays:
+Pass pictures by path or URL:
 
 ```ts
-const chat = llm.chat("grok-2-vision-1212");
+const chat = llm.chat("grok-4.7");
 
-const response = await chat.ask([
-  { type: "text", text: "What is in this image?" },
-  { type: "image_url", image_url: { url: "https://example.com/image.jpg" } }
-]);
+const response = await chat.ask("What is in this image?", {
+  images: ["https://example.com/image.jpg"]
+});
 ```
 
 ### ✨ Structured Output
@@ -125,19 +122,19 @@ const Schema = z.object({
 });
 
 const response = await chat.withSchema(Schema).ask("Create a fictional user profile.");
-console.log(response.parsed); // Fully typed
+console.log(response.data); // typed from the schema
 ```
 
 ### 🧠 Reasoning
 
-`grok-3-mini` is a reasoning model. Reasoning tokens are tracked automatically.
+`grok-4.7` reasons before it answers. Its reasoning tokens are counted in the usage.
 
 ```ts
-const chat = llm.chat("grok-3-mini");
+const chat = llm.chat("grok-4.7");
 const response = await chat.ask("Solve this logic puzzle: ...");
 
 console.log(response.content);    // Final answer
-console.log(response.usage);      // Includes reasoning_tokens
+console.log(response.usage);      // Includes the reasoning tokens
 ```
 
 ### 🎨 Image Generation

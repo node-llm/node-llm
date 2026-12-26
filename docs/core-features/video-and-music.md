@@ -22,8 +22,8 @@ description: Generate videos from a prompt and a first frame, and music tracks f
 
 | Feature | Providers |
 | :------ | :-------- |
-| `generateVideo()` | [Google Vertex AI](../providers/vertex.md) (Veo, Gemini Omni), [OpenRouter](../providers/openrouter.md#video-generation), and from v1.27.0 [Gemini](../providers/gemini.md#video-generation) (Omni), [xAI](../providers/xai.md) (Grok Imagine) and [Bedrock](../providers/bedrock.md#video-generation) (Luma Ray2) |
-| `generateMusic()` | [Google Vertex AI](../providers/vertex.md) (Lyria), and from v1.27.0 [Gemini](../providers/gemini.md#music-generation) (Lyria) |
+| `generateVideo()` | [Google Vertex AI](../providers/vertex.md) (Veo, Gemini Omni), [OpenRouter](../providers/openrouter.md#video-generation), and from v1.27.0 [Gemini](../providers/gemini.md#video-generation-v1270) (Omni), [xAI](../providers/xai.md) (Grok Imagine) and [Bedrock](../providers/bedrock.md#video-generation-v1270) (Luma Ray2) |
+| `generateMusic()` | [Google Vertex AI](../providers/vertex.md) (Lyria), and from v1.27.0 [Gemini](../providers/gemini.md#music-generation-v1270) (Lyria) |
 
 Other providers throw `UnsupportedFeatureError`. OpenAI and Azure have no video model to call since Sora was shut down.
 

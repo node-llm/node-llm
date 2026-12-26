@@ -3,7 +3,7 @@ layout: default
 title: Ollama
 parent: Providers
 nav_order: 5
-description: Run Large Language Models locally on your machine with full support for vision, tools, and embeddings while maintaining total data sovereignty.
+description: Run models on your own machine, with vision, tools and embeddings. Nothing leaves it.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v0.8.0+</span>
@@ -53,11 +53,15 @@ const llm = createLLM({
 You can pass Ollama/OpenAI-compatible parameters using `.withParams()`.
 
 ```javascript
-const chat = llm.chat("llama3").withParams({
-  temperature: 0.7,
-  seed: 42,
-  num_ctx: 8192 // Ollama specific context size
+const chat = llm.chat("llama3.2").withTemperature(0.7).withParams({
+  seed: 42
 });
+```
+
+Ollama's OpenAI-compatible API takes no context size. Set it in a Modelfile (`PARAMETER num_ctx 8192`) or with `OLLAMA_CONTEXT_LENGTH`.
+
+```bash
+OLLAMA_CONTEXT_LENGTH=8192 ollama serve
 ```
 
 ---
@@ -66,8 +70,8 @@ const chat = llm.chat("llama3").withParams({
 
 - **Models**: Supports any model pulled via `ollama pull`.
 - **Vision**: Use vision-capable models like `llama3.2-vision` or `llava`.
-- **Tools**: Fully supported for models with tool-calling capabilities (e.g., `llama3.1`).
-- **Embeddings**: High-performance local vector generation.
+- **Tools**: Fully supported for models with tool-calling capabilities (e.g., `llama3.2`).
+- **Embeddings**: With a local embedding model.
 - **Model Discovery**: Inspect your local library and model metadata via `llm.listModels()`.
 
 ### Multimodal (Vision)
@@ -83,7 +87,7 @@ const response = await chat.ask("Describe this image", {
 List all models currently pulled in your Ollama library to inspect their context windows and features:
 
 ```javascript
-const models = await NodeLLM.listModels();
+const models = await llm.listModels();
 console.table(models);
 ```
 
@@ -104,13 +108,13 @@ Pass the model, since there is no default. Ollama makes `wav` and `pcm` only. Se
 
 ## Limitations
 
-The following features are **not** supported natively by Ollama's OpenAI-compatible API:
+These don't work with the Ollama provider:
 
-- **Transcription** (Whisper): Not available via the `/v1/audio` endpoint.
-- **Image Generation**: Not available via the `/v1/images` endpoint.
+- **Transcription**: Not available.
+- **Image Generation**: Not supported by NodeLLM on Ollama.
 - **Moderation**: Not supported.
 
-For full feature parity locally, consider using [LocalAI](https://localai.io/) and connecting via the [OpenAI Provider](/providers/openai.html) with a custom `openaiApiBase`.
+To do these locally, use [LocalAI](https://localai.io/) and connecting via the [OpenAI Provider](/providers/openai.html) with a custom `openaiApiBase`.
 
 ---
 
@@ -121,6 +125,6 @@ Ollama is free and runs entirely on your machine — no API key required.
 Download and install it from [ollama.com](https://ollama.com), then pull a model:
 
 ```bash
-ollama pull llama3
+ollama pull llama3.2
 ollama pull llama3.2-vision  # for vision support
 ```

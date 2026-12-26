@@ -21,7 +21,7 @@ async function main() {
     provider: "openai",
     openaiApiKey: process.env.OPENAI_API_KEY
   });
-  const chat = llm.chat("gpt-4o-mini").withTool(WeatherTool);
+  const chat = llm.chat("gpt-6-luna").withTool(WeatherTool);
 
   console.log("User: What is the weather in Tokyo, London, and New York?");
 
@@ -33,7 +33,7 @@ async function main() {
 
   // Example 2: Disabling parallel calls for strictly sequential logic
   console.log("=== Disabling Parallel Calls (calls: 'one') ===");
-  const chat2 = llm.chat("gpt-4o-mini")
+  const chat2 = llm.chat("gpt-6-luna")
     .withTool(WeatherTool)
     .withToolCalls("one");
 

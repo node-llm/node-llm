@@ -66,7 +66,7 @@ class WorkspaceSearchTool extends Tool {
  * @extends {Agent<{ userName: string, workspace: string }>}
  */
 class WorkAssistant extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
 
   // Declare expected inputs (optional, for introspection)
   static inputs = ["userName", "workspace"];

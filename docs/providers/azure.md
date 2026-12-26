@@ -80,7 +80,7 @@ The token is used as given; get a new one before it expires.
 
 ## Deployment names
 
-On Azure you choose each deployment's name. When it is the model's own name, such as `gpt-5` or `DeepSeek-V3.2`, NodeLLM knows the model's capabilities and price. When it isn't, say which model each deployment runs:
+On Azure you choose each deployment's name. When it is the model's own name, such as `gpt-6.2-sol` or `DeepSeek-V3.2`, NodeLLM knows the model's capabilities and price. When it isn't, say which model each deployment runs:
 
 ```ts
 const llm = createLLM({
@@ -103,9 +103,9 @@ A deployment NodeLLM doesn't know is assumed able to chat, call tools and return
 - **Models**: every model a resource deploys, OpenAI's (GPT, o-series) and others' (Llama, DeepSeek, Mistral, Grok, Phi, Kimi).
 - **Chat and streaming**: on every chat model.
 - **Tools**: on models that call tools. GPT-5.6 and GPT-6 take function tools only through the Responses API; as on [OpenAI](openai.md), NodeLLM sends those requests, and only those, to the resource's `/openai/v1/responses`, naming your deployment.
-- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on OpenAI deployments, through the resource's `/openai/v1/responses`. Name the model behind each deployment in `deployments` so NodeLLM can tell whether it searches. See [Web Search](../core-features/web-search.md).
+- **Web Search** (v1.29.0+): `chat.withWebSearch()`, on OpenAI deployments, through the resource's `/openai/v1/responses`. Name the model behind each deployment in `azureDeployments` so NodeLLM can tell whether it searches. See [Web Search](../core-features/web-search.md).
 - **Structured output**: JSON schema and JSON mode, where the model supports them.
-- **Vision**: images on vision models such as `gpt-4.1` and `gpt-5`.
+- **Vision**: images on vision models such as `gpt-6.2-sol` and `gpt-6-luna`.
 - **Image generation** (v1.30.0+): `paint()` on a GPT Image or FLUX deployment, and edits with `images` and `mask`.
 - **Embeddings**: through an embedding deployment, such as `text-embedding-3-small`.
 - **Listing models**: `llm.listModels()` lists the models the resource's region offers, which you can deploy.

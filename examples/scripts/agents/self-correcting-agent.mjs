@@ -20,7 +20,7 @@ class PaymentTool extends Tool {
 // 2. Define a Robust Agent
 // We use SchemaSelfCorrection to handle hallucinations in tool arguments
 class BillingAgent extends Agent {
-  static model = "gpt-4o-mini"; // Works with any provider: claude, gemini, etc.
+  static model = "gpt-6-luna"; // Works with any provider: claude, gemini, etc.
   static instructions = "You are a billing assistant. Always use the process_payment tool.";
   static tools = [PaymentTool];
   static middlewares = [

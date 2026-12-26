@@ -20,20 +20,20 @@ description: Generate high-dimensional vector representations for semantic searc
 
 ---
 
-Embeddings are vector representations of text used for semantic search, clustering, and similarity comparisons. \`NodeLLM\` provides a unified interface for generating embeddings across different providers.
+Embeddings are vector representations of text used for semantic search, clustering, and similarity comparisons. `NodeLLM` provides a unified interface for generating embeddings across different providers.
 
 ## Basic Usage
 
 ### Single Text
 
 ```ts
-import { createLLM } from "@node-llm/core";
+import { NodeLLM } from "@node-llm/core";
 
 const embedding = await NodeLLM.embed("Ruby is a programmer's best friend");
 
 console.log(embedding.vector); // number[] (e.g., 1536 dimensions)
 console.log(embedding.dimensions); // 1536
-console.log(embedding.model); // "text-embedding-3-small" (default)
+console.log(embedding.model); // "text-embedding-3-small" (OpenAI's default)
 console.log(embedding.input_tokens); // Token count
 ```
 
@@ -50,12 +50,15 @@ console.log(embeddings.vectors[0]); // Vector for "First text"
 
 ## Configuring Models
 
-By default, `NodeLLM` uses `text-embedding-3-small`. You can change this globally or per request.
+Each provider has its own default, such as `text-embedding-3-small` on OpenAI and `gemini-embedding-001` on Gemini. You can change it for an instance or per request.
+
+Vectors from different models can't be compared, so embed everything you search with the same model.
 
 ### Global Configuration
 
 ```ts
 const llm = createLLM({
+  provider: "openai",
   defaultEmbeddingModel: "text-embedding-3-large"
 });
 ```
@@ -63,8 +66,8 @@ const llm = createLLM({
 ### Per-Request
 
 ```ts
-const embedding = await NodeLLM.embed("Text", {
-  model: "text-embedding-004" // Google Gemini model
+const embedding = await NodeLLM.withProvider("gemini").embed("Text", {
+  model: "gemini-embedding-001"
 });
 ```
 
@@ -97,7 +100,7 @@ console.log(embedding.vector.length); // 256
 ## Best Practices
 
 1.  **Batching**: Use `NodeLLM.embed(["text1", "text2"])` instead of serial calls.
-2.  **Caching**: Embeddings are deterministic for a given model and text. Cache them in your database to save costs.
+2.  **Caching**: The same model and text give practically the same vector each time. Save vectors in your database instead of asking for them again.
 3.  **Cosine Similarity**: To compare two vectors, calculate the cosine similarity. `NodeLLM` does not include math utilities to keep the core light, but you can implement it easily:
 
     ```ts
@@ -117,6 +120,6 @@ Wrap calls in try/catch blocks to handle API outages or rate limits.
 try {
   await NodeLLM.embed("Text");
 } catch (error) {
-  console.error("Embedding failed:", error.message);
+  console.error("Embedding failed:", error instanceof Error ? error.message : error);
 }
 ```

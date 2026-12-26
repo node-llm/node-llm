@@ -27,7 +27,7 @@ description: Learn how to configure NodeLLM with API keys, custom base URLs, sec
 
 ## 1. Zero-Config (The "Direct" Pattern)
 
-The simplest way to use NodeLLM is by relying on environment variables. NodeLLM will automatically snapshot your environment at load time.
+The simplest way to use NodeLLM is by relying on environment variables. NodeLLM reads them on first use.
 
 **Environment variables (`.env`):**
 
@@ -81,9 +81,12 @@ const llm = createLLM({
   mistralApiKey: process.env.MISTRAL_API_KEY,
   falApiKey: process.env.FAL_KEY,
   elevenlabsApiKey: process.env.ELEVENLABS_API_KEY,
-  azureApiKey: process.env.AZURE_API_KEY
+  azureApiKey: process.env.AZURE_API_KEY,
+  typesafeApiKey: process.env.TYPESAFE_API_KEY
 });
 ```
+
+Amazon Bedrock and Google Vertex AI sign in with cloud credentials instead: see [AWS Bedrock](#aws-bedrock) below and [Vertex AI](/providers/vertex.html).
 
 #### Custom Base URLs
 
@@ -144,14 +147,14 @@ Prevent runaway costs, infinite loops, and hanging requests by setting execution
 
 ```typescript
 const llm = createLLM({
-  maxToolCalls: 5, // Stop after 5 sequential tool execution turns
+  maxToolCalls: 5, // Stop after 5 rounds of tool calls
   maxRetries: 2, // Retry network/server errors 2 times
   requestTimeout: 30000, // Timeout requests after 30 seconds (default)
   maxTokens: 4096 // Limit output to 4K tokens (default)
 });
 
 // maxCorrections is set per chat, not on createLLM
-const chat = llm.chat("gpt-5", {
+const chat = llm.chat("gpt-6.2-sol", {
   maxCorrections: 5 // Stop after 5 middleware-driven self-correction retries
 });
 ```
@@ -204,30 +207,41 @@ const chat = llm.chat("gpt-5", {
 | `apiBaseSecurity`           | Rules for custom base URLs, e.g. `{ blockPrivateNetwork: true }` | -                                 |
 | `bedrockGuardrailIdentifier`| Bedrock Guardrail ID                | `process.env.AWS_GUARDRAIL_ID`    |
 | `bedrockGuardrailVersion`   | Bedrock Guardrail version           | `process.env.AWS_GUARDRAIL_VERSION` |
+| `bedrockVideoS3Uri`         | S3 folder Bedrock writes videos to  | -                                 |
+| `vertexCredentials`         | Service account key: a file path or its JSON text | `process.env.GOOGLE_APPLICATION_CREDENTIALS` |
+| `vertexAccessToken`         | Google access token, instead of a key file | -                          |
+| `vertexProject`             | Google Cloud project                | `process.env.GOOGLE_CLOUD_PROJECT` |
+| `vertexLocation`            | Location for Vertex models          | `process.env.GOOGLE_CLOUD_LOCATION` (`global`) |
+| `vertexRegion`              | Region for Vertex models that need one (see [Vertex AI](/providers/vertex.html)) | See the guide |
+| `mediaRetry`                | Retries for image, video, music and speech requests (see [Video and Music](/core-features/video-and-music.html)) | See the guide |
+| `mediaConcurrency`          | How many media requests run at once | See the guide                     |
+| `fileSecurity`              | Rules for the files and URLs chats may load ([see Security](/advanced/security.html)) | Safe defaults |
+| `envFallback`               | Read settings that aren't passed in code from the environment | `true`  |
 | `provider`                  | Active provider name (Zero-Config)  | `process.env.NODELLM_PROVIDER`    |
 | `debug`                     | Verbose request/response logging    | `process.env.NODELLM_DEBUG === "true"` |
 | `defaultChatModel`          | Default model for `.chat()`         | Provider default                  |
 | `defaultTranscriptionModel` | Default model for `.transcribe()`   | Provider default                  |
 | `defaultModerationModel`    | Default model for `.moderate()`     | Provider default                  |
 | `defaultEmbeddingModel`     | Default model for `.embed()`        | Provider default                  |
+| `defaultJudgmentModel`      | Default model for `.judge()`        | `jev-latest`                      |
+| `middlewares`               | [Middlewares](/core-features/middlewares) for every request | -         |
 | `maxToolCalls`              | Max rounds of tool calls per ask (`ToolCallLimitError` beyond) | `5`    |
-| `maxCorrections`            | Max middleware-driven self-correction retries | `5`                     |
 | `maxRetries`                | Max retries for provider errors (exponential backoff + jitter, honors `Retry-After`) | `2` |
 | `requestTimeout`            | Request timeout in milliseconds     | `30000` (30s)                     |
 | `maxTokens`                 | Max output tokens per request       | `4096`                            |
 | `toolExecution`             | Tool execution mode (`auto`/`confirm`/`dry-run`) | `auto`               |
 | `toolConcurrency`           | Run independent tool calls in the same turn concurrently; a number caps how many run at once ([see Tools guide](/core-features/tools.html#concurrent-tool-execution)) | `false` |
-| `contextBudget`             | Shares of the context window tool results may take: `{ perResult, perRequest }` ([see Tools guide](/core-features/tools.html#context-budgets)) | off |
-| `retry`                     | Retry configuration (legacy)        | `{ attempts: 1, delayMs: 0 }`     |
+| `contextBudget`             | Shares of the context window tool results may take: `{ perResult, perRequest }` ([see Tools guide](/core-features/tools.html#context-budgets-v1220)) | off |
+| `retry`                     | Older form of `maxRetries`: total attempts, and the first delay | `{ attempts: 3, delayMs: 1500 }` |
 
 ---
 
 ## Inspecting Configuration
 
-You can inspect the current internal configuration at any time.
+You can read the settings of an instance at any time. Don't log its API keys.
 
 ```typescript
-console.log(NodeLLM.config.openaiApiKey);
+console.log(NodeLLM.config.requestTimeout); // 30000
 ```
 
 ---
@@ -239,7 +253,7 @@ Attempting to use an unconfigured provider will raise a clear error:
 ```typescript
 // If API key is not set
 const llm = createLLM({ provider: "openai" });
-// Error: openaiApiKey is not set in config...
+// Error: openaiApiKey is not set in config or OPENAI_API_KEY environment variable
 ```
 
 ### Snapshotting & Instance Initialization
@@ -305,8 +319,8 @@ Run multiple providers in parallel safely without any side effects:
 
 ```ts
 const [gpt, claude] = await Promise.all([
-  NodeLLM.withProvider("openai").chat("gpt-5").ask(prompt),
-  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5").ask(prompt)
+  NodeLLM.withProvider("openai").chat("gpt-6.2-sol").ask(prompt),
+  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5-6").ask(prompt)
 ]);
 ```
 

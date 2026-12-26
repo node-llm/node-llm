@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { NodeLLM } from "../../../../packages/core/dist/index.js";
 
-const deployment = process.env.AZURE_MODEL || "gpt-4o";
+const deployment = process.env.AZURE_MODEL || "gpt-6.2-sol";
 
 async function main() {
   const llm = NodeLLM.withProvider("azure");

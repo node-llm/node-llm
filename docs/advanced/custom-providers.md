@@ -20,7 +20,7 @@ description: Extend NodeLLM with support for proprietary models, internal APIs, 
 
 ---
 
-One of the core design goals of \`NodeLLM\` is provider-agnosticism. While we ship with support for major providers, you can easily add your own custom provider for internal APIs, proprietary models, or legacy systems.
+One of the core design goals of `NodeLLM` is provider-agnosticism. While we ship with support for major providers, you can easily add your own custom provider for internal APIs, proprietary models, or legacy systems.
 
 The **recommended** way to create a custom provider is by extending the `BaseProvider` class.
 
@@ -39,7 +39,7 @@ To create a new provider, extend `BaseProvider` and implement the abstract metho
 > **Note**: The examples below use TypeScript. If you are using plain JavaScript (`.js` or `.mjs`), remember to remove access modifiers like `public` and `protected`.
 
 ```ts
-import { NodeLLM, BaseProvider, ChatRequest, ChatResponse } from "@node-llm/core";
+import { BaseProvider, type ChatRequest, type ChatResponse } from "@node-llm/core";
 
 class MyCustomProvider extends BaseProvider {
   private apiKey: string;
@@ -117,10 +117,15 @@ Notably, if `supportsDeveloperRole` is true, NodeLLM will automatically map isol
 Register your provider with `NodeLLM` during your application's initialization.
 
 ```ts
-// 1. Register the factory function
-NodeLLM.registerProvider("my-service", () => new MyCustomProvider());
+import { NodeLLM, createLLM } from "@node-llm/core";
 
-// 2. Use it globally
+// 1. Register a function that makes the provider
+NodeLLM.registerProvider(
+  "my-service",
+  () => new MyCustomProvider({ apiKey: process.env.MY_SERVICE_KEY!, region: "eu" })
+);
+
+// 2. Use it by name
 const llm = createLLM({ provider: "my-service" });
 
 const response = await llm.chat().ask("Hi!");
@@ -133,7 +138,7 @@ const response = await llm.chat().ask("Hi!");
 If your provider supports streaming, override the `stream` generator:
 
 ```ts
-async *stream(request: ChatRequest) {
+async *stream(request: ChatRequest): AsyncGenerator<ChatChunk> {
   // Simulated streaming
   const words = ["This", "is", "a", "stream"];
   for (const word of words) {
@@ -160,7 +165,7 @@ NodeLLM.registerProvider("internal-llm", (config) => {
 End-users might want to pass provider-specific parameters that aren't part of the standard `NodeLLM` API. These can be sent using `.withParams()` and will be available in the `request` object passed to your `chat` method.
 
 ```ts
-async chat(request) {
+async chat(request: ChatRequest): Promise<ChatResponse> {
   // Destructure to separate standard fields from custom ones
   const { model, messages, ...customParams } = request;
 
@@ -207,14 +212,15 @@ async chat(request: ChatRequest): Promise<ChatResponse> {
 
 ## High-Fidelity Error Handling
 
-To make your custom provider feel like a "first-class citizen," you should map your API errors to NodeLLM's specialized error classes. This ensures that features like **automatic retries** and **smart recovery** work as expected.
+Throw NodeLLM's error classes for your API's errors. **Automatic retries** and **model fallbacks** depend on them.
 
 ### Recommended Error Mapping
 
 | Status | Standard Class | Specialized Class (Preferred) | Behavior |
 | :--- | :--- | :--- | :--- |
 | **400** | `BadRequestError` | `ContextWindowExceededError` | Fatal (No Retry) |
-| **401** | `UnauthorizedError` | - | Fatal (No Retry) |
+| **401** | `AuthenticationError` | - | Fatal (No Retry) |
+| **403** | `AuthenticationError` | `ForbiddenError` | Fatal (No Retry) |
 | **404** | `NotFoundError` | `InvalidModelError` | Fatal (No Retry) |
 | **429** | `RateLimitError` | `InsufficientQuotaError` | **Retryable** (except Quota) |
 | **5xx** | `ServerError` | `ServiceUnavailableError` | **Retryable** |
@@ -224,11 +230,13 @@ To make your custom provider feel like a "first-class citizen," you should map y
 The most robust way to handle errors is to create a dedicated error handler function:
 
 ```ts
-import { 
-  BadRequestError, 
-  ContextWindowExceededError, 
-  RateLimitError, 
-  ServerError 
+import {
+  APIError,
+  AuthenticationError,
+  BadRequestError,
+  ContextWindowExceededError,
+  RateLimitError,
+  ServerError
 } from "@node-llm/core";
 
 async function myErrorHandler(response: Response, modelId: string): Promise<never> {
@@ -243,6 +251,10 @@ async function myErrorHandler(response: Response, modelId: string): Promise<neve
     throw new BadRequestError(message, body, "my-service", modelId);
   }
 
+  if (status === 401 || status === 403) {
+    throw new AuthenticationError(message, status, body, "my-service");
+  }
+
   if (status === 429) {
     throw new RateLimitError(message, body, "my-service", modelId);
   }
@@ -251,7 +263,7 @@ async function myErrorHandler(response: Response, modelId: string): Promise<neve
     throw new ServerError(message, status, body, "my-service", modelId);
   }
 
-  throw new Error(`Technical failure (${status}): ${message}`);
+  throw new APIError(message, status, body, "my-service", modelId);
 }
 ```
 

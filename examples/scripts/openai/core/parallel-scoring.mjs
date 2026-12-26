@@ -19,9 +19,9 @@ async function scoreAnswerParallel(question, answer) {
   const prompt = createPrompt(question, answer);
   const results = await Promise.all([
     // Each of these returns a scoped instance of NodeLLM
-    NodeLLM.withProvider("openai").chat("gpt-4o-mini").ask(prompt),
-    NodeLLM.withProvider("anthropic").chat("claude-3-haiku-20240307").ask(prompt),
-    NodeLLM.withProvider("gemini").chat("gemini-2.0-flash").ask(prompt)
+    NodeLLM.withProvider("openai").chat("gpt-6-luna").ask(prompt),
+    NodeLLM.withProvider("anthropic").chat("claude-haiku-5-5").ask(prompt),
+    NodeLLM.withProvider("gemini").chat("gemini-flash-latest").ask(prompt)
   ]);
 
   return results;

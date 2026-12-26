@@ -4,7 +4,7 @@ title: OpenTelemetry
 parent: Monitor & Observability
 nav_order: 3
 permalink: /monitor/otel
-description: Zero-code instrumentation for AI observability. Extract AI metrics from Vercel AI SDK and other OTel-compliant libraries.
+description: Record AI calls made with the Vercel AI SDK and other libraries that use OpenTelemetry.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">@node-llm/monitor-otel</span>
@@ -60,7 +60,7 @@ import { generateText } from "ai";
 import { openai } from "@ai-sdk/openai";
 
 const result = await generateText({
-  model: openai("gpt-5"),
+  model: openai("gpt-6.2-sol"),
   prompt: "Write a haiku about monitoring.",
   experimental_telemetry: {
     isEnabled: true,
@@ -70,7 +70,7 @@ const result = await generateText({
 ```
 
 The spans emitted by the AI SDK will be automatically converted into NodeLLM Monitor events, including:
-- **Model Name**: (e.g., `gpt-5`)
+- **Model Name**: (e.g., `gpt-6.2-sol`)
 - **Usage**: Input/Output/Total tokens
 - **Cost**: Calculated based on the detected model
 - **TTFT**: Time-to-First-Token for streaming requests
@@ -129,4 +129,4 @@ The processor automatically handles spans from various AI SDK providers:
 - **Mistral**
 - **Azure OpenAI**
 
-It maps standard OTel attributes (e.g., `gen_ai.usage.input_tokens`) to NodeLLM Monitor metrics seamlessly.
+It maps standard OTel attributes (e.g., `gen_ai.usage.input_tokens`) to NodeLLM Monitor's metrics.

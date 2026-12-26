@@ -29,7 +29,7 @@ For real-time interactions, `NodeLLM` supports streaming responses via standard 
 Use the `stream()` method on a chat instance to get an iterator.
 
 ```ts
-const chat = NodeLLM.chat("gpt-5");
+const chat = NodeLLM.chat("gpt-6.2-sol");
 
 process.stdout.write("Assistant: ");
 
@@ -50,16 +50,19 @@ for await (const chunk of chat.stream("Write a haiku about code.")) {
 
 Each chunk passed to your loop contains partial information about the response.
 
-- `content`: The text fragment for this specific chunk. Can be empty contextually.
-- `role`: Usually "assistant".
-- `model`: The model ID.
-- `usage`: (Optional) Token usage stats. Usually only present in the final chunk (provider dependent).
+- `content`: The new text. Empty on chunks that carry something else.
+- `thinking`: (Optional) New thinking text, in `thinking.text`, from models that return it.
+- `tool_calls`: (Optional) The tools the model is calling.
+- `usage`: (Optional) Token usage. Usually on the last chunk only.
+- `finish_reason`: (Optional) Why the model stopped.
+- `citations`, `webSources`: (Optional) What a [web search](web-search.md) answer cites and found.
 
 ```ts
 for await (const chunk of chat.stream("Hello")) {
   console.log(chunk);
-  // { content: "He", role: "assistant", ... }
-  // { content: "llo", role: "assistant", ... }
+  // { content: "He" }
+  // { content: "llo" }
+  // { content: "", usage: { input_tokens: 8, output_tokens: 2, total_tokens: 10 } }
 }
 ```
 
@@ -68,13 +71,13 @@ for await (const chunk of chat.stream("Hello")) {
 ## Streaming with Tools <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.2.0+</span>
 {: #streaming-with-tools }
 
-Tools now work seamlessly with streaming! When a model decides to call a tool during streaming, `NodeLLM` automatically:
+When a model calls a tool during a stream, `NodeLLM`:
 
 1. **Executes the tool** with the provided arguments
 2. **Adds the result** to the conversation history
 3. **Continues streaming** the model's final response
 
-This all happens transparently—you just iterate over chunks as usual!
+Your loop stays the same.
 
 ```ts
 class WeatherTool extends Tool {
@@ -89,7 +92,7 @@ class WeatherTool extends Tool {
   }
 }
 
-const chat = NodeLLM.chat("gpt-5").withTool(WeatherTool);
+const chat = NodeLLM.chat("gpt-6.2-sol").withTool(WeatherTool);
 
 // Tool is automatically executed during streaming!
 for await (const chunk of chat.stream("What's the weather in Paris?")) {
@@ -103,12 +106,12 @@ for await (const chunk of chat.stream("What's the weather in Paris?")) {
 You can also listen to tool execution events:
 
 ```ts
-const chat = NodeLLM.chat("gpt-5")
+const chat = NodeLLM.chat("gpt-6.2-sol")
   .withTool(WeatherTool)
-  .onToolCall((call) => {
+  .onToolCallStart((call) => {
     console.log(`\n[Tool Called: ${call.function.name}]`);
   })
-  .onToolResult((result) => {
+  .onToolCallEnd((call, result) => {
     console.log(`[Tool Result: ${JSON.stringify(result)}]\n`);
   });
 
@@ -117,20 +120,22 @@ for await (const chunk of chat.stream("Weather in Tokyo?")) {
 }
 ```
 
-**Supported Providers:** OpenAI, Anthropic, Gemini, DeepSeek, Mistral, Bedrock, xAI, Ollama, OpenRouter, Azure AI Foundry
+`onToolCall` and `onToolResult` are older names for these hooks. They still work.
+
+**Supported Providers:** OpenAI, Anthropic, Gemini, Vertex AI, DeepSeek, Mistral, Bedrock, xAI, Ollama, OpenRouter, Azure AI Foundry
 
 ---
 
 ## Multimodal & Structured Streaming <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.2.0+</span>
 
-`chat.stream()` now supports the same advanced features as `chat.ask()`.
+`chat.stream()` takes the same options as `chat.ask()`.
 
 ### Multimodal Streaming
 
 Pass images, audio, or documents just like you would with a standard request.
 
 ```ts
-const chat = NodeLLM.chat("gpt-5");
+const chat = NodeLLM.chat("gpt-6.2-sol");
 
 for await (const chunk of chat.stream("What's in this image?", {
   images: ["./analysis.png"]
@@ -139,9 +144,9 @@ for await (const chunk of chat.stream("What's in this image?", {
 }
 ```
 
-### Structured Streaming (Validated JSON)
+### Structured Streaming (JSON)
 
-Get streaming JSON that is automatically validated against a Zod schema.
+With a schema, the text streams as JSON. The chunks are parts of one JSON document, so parse and check it once the stream has ended:
 
 ```ts
 const personSchema = z.object({
@@ -149,11 +154,12 @@ const personSchema = z.object({
   hobbies: z.array(z.string())
 });
 
+let json = "";
 for await (const chunk of chat.withSchema(personSchema).stream("Generate a person profile")) {
-  // Chunks will contain partial content that cumulatively forms valid JSON
-  // Once the stream completes, history will contain the validated object
-  process.stdout.write(chunk.content || "");
+  json += chunk.content || "";
 }
+
+const person = personSchema.parse(JSON.parse(json));
 ```
 
 ---
@@ -165,10 +171,10 @@ Stream interruptions (network failure, rate limits) will throw an error within t
 ```ts
 try {
   for await (const chunk of chat.stream("Generate a long story...")) {
-    process.stdout.write(chunk.content);
+    process.stdout.write(chunk.content || "");
   }
 } catch (error) {
-  console.error("\n[Stream Error]", error.message);
+  console.error("\n[Stream Error]", error instanceof Error ? error.message : error);
 }
 ```
 

@@ -21,7 +21,7 @@ description: Build intelligent agents with a declarative class-based DSL for mod
 
 ---
 
-The `Agent` class provides a declarative way to define reusable agents with static configuration. This is inspired by Ruby on Rails' class macros and provides a clean DSL for agent definition.
+The `Agent` class provides a declarative way to define reusable agents with static configuration. The settings sit at the top of the class, much like class macros in Ruby on Rails.
 
 ```bash
 npm install @node-llm/core
@@ -38,9 +38,9 @@ import { Agent, createLLM } from "@node-llm/core";
 
 // Define an agent with static properties
 class AssistantAgent extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   static instructions = "You are a helpful assistant. Be concise.";
-  static temperature = 0.7;
+  static maxTokens = 2000;
 }
 
 // Create and use
@@ -64,7 +64,11 @@ const response = await agent.ask("What is the capital of France?");
 | `use(tool)` | Alias for `withTools([tool])` |
 | `history` (getter) | The conversation history of the underlying chat |
 | `modelId` (getter) | The resolved model ID in use |
-| `totalUsage` (getter) | Aggregate token usage across the conversation |
+| `totalUsage` (getter) | Aggregate token usage across the conversation, subagents included |
+| `queue(message, opts?)` | Add a user message while an ask is running (see [Long Conversations](long-conversations.md#adding-messages-while-it-works)) |
+| `queuedMessages` (getter), `takeQueued()` | See or take the messages still waiting |
+| `compaction` (getter), `onCompaction(fn)` | The summary in use, and a hook for each new one |
+| `countUsage(usage)` | Count a model call your tool made itself |
 | `underlyingChat` (getter) | Access the raw `Chat` instance for advanced operations |
 
 **Static Methods** <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.11.0+</span>
@@ -87,12 +91,12 @@ const reply = await agent.ask("What is TypeScript?");
 
 | Property | Type | Description |
 |:---------|:-----|:------------|
-| `model` | `string` | The model ID to use (e.g., "gpt-5") |
+| `model` | `string` | The model ID to use (e.g., "gpt-6.2-sol") |
 | `provider` | `string` | Force a specific provider (e.g., "openai") |
 | `instructions` | `string` | System prompt for the agent |
 | `tools` | `Tool[]` | Array of Tool classes to register |
 | `temperature` | `number` | Sampling temperature (0-2); left out for models that reject one |
-| `thinking` | `boolean \| object` | Enable extended thinking (Claude) |
+| `thinking` | `boolean \| object` | Reasoning settings, such as `{ effort: "high" }` (see [Reasoning](reasoning.md)) |
 | `schema` | `ZodSchema` | Output schema for structured responses |
 | `params` | `Record<string, unknown>` | Provider-specific request parameters |
 | `headers` | `Record<string, string>` | Custom headers for requests |
@@ -120,7 +124,7 @@ When validation fails, the agent will catch the error, provide feedback to the m
 import { Agent, SchemaSelfCorrection, z } from "@node-llm/core";
 
 class ReliableAgent extends Agent {
-  static model = "claude-sonnet-5";
+  static model = "claude-sonnet-5-6";
   
   // Use a Zod schema for structured answers
   static schema = z.object({
@@ -160,10 +164,9 @@ class CalculatorTool extends Tool {
 }
 
 class MathAgent extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   static instructions = "Use the calculator tool to solve math problems.";
   static tools = [CalculatorTool];
-  static temperature = 0;
 }
 
 const llm = createLLM({ provider: "openai" });
@@ -187,7 +190,7 @@ class ClassifierTool extends Tool {
 
   async execute({ query }: { query: string }) {
     const response = await createLLM({ provider: "openai" })
-      .chat("gpt-5-mini")
+      .chat("gpt-6-luna")
       .system("Classify as: code, creative, or factual. One word only.")
       .ask(query);
     return { taskType: response.content.toLowerCase().trim() };
@@ -195,7 +198,7 @@ class ClassifierTool extends Tool {
 }
 
 class SmartRouter extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   static instructions = "Classify the task, then route to the appropriate specialist.";
   static tools = [ClassifierTool];
 }
@@ -215,7 +218,7 @@ An agent can send routine steps to an economical model and keep its main model f
 const ROUTINE = new Set(["click", "fill", "select"]);
 
 class Explorer extends Agent {
-  static model = "claude-opus-5-5";
+  static model = "claude-opus-5-6";
   static promptCache = true;
   static tools = [Click, Fill, Select, Check, Finish];
   static routeModel = ({ toolCalls }) =>
@@ -252,12 +255,12 @@ class KnowledgeSearchTool extends Tool {
       SELECT title, content FROM documents
       ORDER BY embedding <-> ${embedding.vector}::vector LIMIT 3
     `;
-    return docs.map(d => `[${d.title}]: ${d.content}`).join("\n\n");
+    return docs.map((d: { title: string; content: string }) => `[${d.title}]: ${d.content}`).join("\n\n");
   }
 }
 
 class RAGAgent extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   static instructions = "Answer questions using the knowledge search tool. Cite sources.";
   static tools = [KnowledgeSearchTool];
 }
@@ -279,14 +282,14 @@ An agent class goes wherever a tool goes. Give it a `description` so the calling
 
 ```typescript
 class ResearchAgent extends Agent {
-  static model = "gpt-4.1-mini";
+  static model = "gpt-6-luna";
   static description = "Researches a question across the help center and reports back with links";
   static instructions = "Read every relevant article before you answer. Cite each one.";
   static tools = [SearchDocs];
 }
 
 class SupportAgent extends Agent {
-  static model = "gpt-4.1";
+  static model = "gpt-6.2-sol";
   static tools = [LookupOrder, ResearchAgent];
 }
 ```
@@ -301,7 +304,7 @@ static tools = (inputs) => [BillingAgent.toTool({ customer: inputs.customer })];
 
 - **Instance:** a subagent runs on the calling agent's `llm` instance, so it uses the same keys and settings. Pass `{ llm }` as the second argument to `toTool()` to choose another.
 - **Plain chats:** `chat.withTool(ResearchAgent)` works too, on the default `NodeLLM` instance.
-- **Usage:** the subagent's tokens and cost are its own; they are not added to the calling chat's `totalUsage`.
+- **Usage:** the subagent's tokens and cost count toward the calling ask's `usage` and `maxCost`, and the calling chat's `totalUsage`.
 
 ---
 
@@ -322,7 +325,7 @@ class LookAgent extends Agent {
 }
 
 class LeadAgent extends Agent {
-  static model = "claude-opus-5-5";
+  static model = "claude-opus-5-6";
   static maxCost = 2; // covers the lead and every worker
   static tools = [agentsTool({ agents: { look: LookAgent }, concurrency: 3, maxTasks: 4 })];
 }
@@ -383,7 +386,7 @@ class ResearchAgent extends Agent {
 }
 
 class WriterAgent extends Agent {
-  static model = "claude-sonnet-5";
+  static model = "claude-sonnet-5-6";
   static instructions = "Write a compelling article from the provided research notes.";
 }
 
@@ -405,7 +408,7 @@ async function researchAndWrite(topic: string) {
 }
 
 // Usage
-const result = await researchAndWrite("TypeScript 5.4 features");
+const result = await researchAndWrite("TypeScript 6 features");
 console.log(result);
 ```
 
@@ -428,7 +431,7 @@ const SentimentSchema = z.object({
 
 // Agent<Inputs, Output>: the schema's type is the second type argument.
 class SentimentAnalyzer extends Agent<Record<string, any>, z.infer<typeof SentimentSchema>> {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   static instructions = "Analyze the sentiment of the given text.";
   static schema = SentimentSchema;
 }
@@ -443,7 +446,7 @@ A class's `static schema` can't type `result.data` by itself, because TypeScript
 
 ```typescript
 const SentimentAgent = defineAgent({
-  model: "gpt-5",
+  model: "gpt-6.2-sol",
   instructions: "Analyze the sentiment of the given text.",
   schema: SentimentSchema
 });
@@ -462,9 +465,8 @@ For quick one-off agents without creating a class:
 import { defineAgent, createLLM } from "@node-llm/core";
 
 const QuickAgent = defineAgent({
-  model: "gpt-5-mini",
-  instructions: "You are a helpful assistant.",
-  temperature: 0
+  model: "gpt-6-luna",
+  instructions: "You are a helpful assistant."
 });
 
 const llm = createLLM({ provider: "openai" });
@@ -480,8 +482,8 @@ Agents support class inheritance for specialization:
 
 ```typescript
 class BaseAgent extends Agent {
-  static model = "gpt-5";
-  static temperature = 0;
+  static model = "gpt-6.2-sol";
+  static thinking = { effort: "high" } as const;
 }
 
 class CodeReviewer extends BaseAgent {
@@ -502,8 +504,8 @@ Override static properties at instantiation:
 ```typescript
 const agent = new AssistantAgent({
   llm,
-  temperature: 0.9,    // Override static temperature
-  maxTokens: 500       // Add runtime options
+  model: "gpt-6-luna", // Override the static model
+  maxTokens: 500       // Override the static limit
 });
 ```
 
@@ -511,7 +513,7 @@ const agent = new AssistantAgent({
 
 ## Lazy Configuration & Dynamic Inputs <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.12.0+</span>
 
-For agents that need to adapt based on runtime context (e.g., current user, workspace, or environment), `Agent` support **Lazy Evaluation** for instructions and tools.
+For agents that need to adapt based on runtime context (e.g., current user, workspace, or environment), `Agent` supports **lazy evaluation** of instructions and tools.
 
 ### Defining Lazy Behavior
 
@@ -524,7 +526,7 @@ interface WorkContext {
 }
 
 class WorkAssistant extends Agent<WorkContext> {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
 
   // Dynamic instructions resolved at runtime
   static instructions = (inputs: WorkContext) => 
@@ -572,7 +574,7 @@ Agent telemetry hooks provide declarative observability for production agents. T
 | Hook | When Fired | Use Cases |
 |:-----|:-----------|:----------|
 | `onStart(context)` | Agent session begins | Request logging, session initialization |
-| `onThinking(thinking, result)` | Model generates reasoning trace | Debug extended thinking (o1, Claude) |
+| `onThinking(thinking, result)` | Model generates reasoning trace | Debug extended thinking (Claude, Gemini, DeepSeek) |
 | `onToolStart(toolCall)` | Tool execution starts | Latency tracking, audit trails |
 | `onToolEnd(toolCall, result)` | Tool execution completes | Performance metrics, result logging |
 | `onToolError(toolCall, error)` | Tool execution fails | Error tracking, alerting |
@@ -594,7 +596,7 @@ class WeatherTool extends Tool {
 }
 
 class ObservableAgent extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   static tools = [WeatherTool];
   
   static onStart(context) {
@@ -625,7 +627,7 @@ import { Agent } from "@node-llm/core";
 import { metrics } from "./monitoring";
 
 class ProductionAgent extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   
   static onStart(context) {
     metrics.increment("agent.requests");
@@ -645,11 +647,11 @@ class ProductionAgent extends Agent {
 
 ### Debug Extended Thinking
 
-For models with extended thinking (o1, Claude):
+For models that return their thinking as text, such as Claude, Gemini and DeepSeek. OpenAI's models return only a token count:
 
 ```typescript
 class ThinkingAgent extends Agent {
-  static model = "o3";
+  static model = "claude-sonnet-5-6";
   static thinking = { effort: "high" } as const;
   
   static onThinking(thinking, result) {
@@ -665,7 +667,7 @@ All hooks support async operations:
 
 ```typescript
 class AuditedAgent extends Agent {
-  static model = "gpt-5";
+  static model = "gpt-6.2-sol";
   
   static async onComplete(result) {
     await db.metrics.create({
@@ -701,7 +703,7 @@ const llm = createLLM({ provider: "openai" });
 // Define agent (configuration lives in code). The session metadata is the
 // agent's input type.
 class SupportAgent extends Agent<{ userId: string; ticketId: string }> {
-  static model = "gpt-4.1";
+  static model = "gpt-6.2-sol";
   static instructions = "You are a helpful support agent.";
   static tools = [LookupOrderTool, CancelOrderTool];
 }

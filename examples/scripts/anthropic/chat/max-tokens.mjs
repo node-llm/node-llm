@@ -11,7 +11,7 @@ async function main() {
   console.log("Creating chat with Max Tokens limit...");
 
   // Set max tokens in options
-  const chat = llm.chat("claude-3-haiku-20240307");
+  const chat = llm.chat("claude-haiku-5-5");
 
   console.log("Asking for a long story but limiting to 20 tokens...");
   const response = await chat.ask("Write a very long story about a space adventure.", {

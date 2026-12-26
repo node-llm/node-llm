@@ -43,15 +43,16 @@ await chat.ask("Describe this", { files: ["https://example.com/image.png"] });
 
 ## Provider Support
 
-| File Type | Gemini | OpenAI | Anthropic | Bedrock <span style="background-color: #0d9488; color: white; padding: 1px 4px; border-radius: 3px; font-size: 0.6em;">v1.8.0+</span> | Mistral <span style="background-color: #0d9488; color: white; padding: 1px 4px; border-radius: 3px; font-size: 0.6em;">v1.14.0+</span> | Azure AI Foundry <span style="background-color: #0d9488; color: white; padding: 1px 4px; border-radius: 3px; font-size: 0.6em;">v1.19.0+</span> |
-|-----------|--------|--------|-----------|---------|----------|----------|
-| **Images** | ✅ | ✅ | ✅ | ✅ | ✅ (Pixtral) | ✅ (vision models) |
-| **PDFs** | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **Audio** | ✅ | ✅ | ❌ | ❌ | ✅ (Voxtral) | ❌ |
-| **Video** | ✅ | ⚠️ | ❌ | ❌ | ❌ | ❌ |
-| **Code/Text** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Provider | Images | PDFs | Audio | Video |
+| :--- | :--- | :--- | :--- | :--- |
+| **Gemini**, **Vertex AI** (Gemini models) | ✅ | ✅ | ✅ | ✅ |
+| **Anthropic**, **Vertex AI** (Claude models) | ✅ | ✅ | ❌ | ❌ |
+| **OpenAI** | ✅ | ❌ | ✅ on `gpt-6.3-astra` and the `gpt-audio` models | ❌ |
+| **Amazon Bedrock** | ✅ | ❌ | ❌ | ❌ |
+| **Mistral** | ✅ on `mistral-5-flash` and the Ministral models | ❌ | ✅ on Voxtral models | ❌ |
+| **xAI**, **DeepSeek** (`deepseek-flash`), **OpenRouter**, **Ollama**, **Azure AI Foundry** | ✅ on vision models | ❌ | ❌ | ❌ |
 
-_⚠️ = Limited support (e.g., frame extraction)_
+Text and code files work everywhere, since NodeLLM sends them as text. The table is what NodeLLM can send today: some providers take PDFs in a format it doesn't use yet. For those, extract the text first.
 
 ---
 
@@ -71,10 +72,10 @@ You can pass local paths or URLs directly to the `ask` or `stream` method using 
 
 ## Working with Images (Vision)
 
-Vision-capable models (like `gpt-5`, `claude-sonnet-5`, `gemini-pro-latest`) can analyze images.
+Vision-capable models (like `gpt-6.2-sol`, `claude-sonnet-5-6`, `gemini-pro-latest`) can analyze images.
 
 ```ts
-const chat = NodeLLM.chat("gpt-5");
+const chat = NodeLLM.chat("gpt-6.2-sol");
 
 // Analyze a local image
 await chat.ask("What's in this image?", {
@@ -118,7 +119,7 @@ _Note: For pure transcription without chat, see [Audio Transcription](/core-feat
 
 ## Working with Videos
 
-Video analysis is currently supported primarily by Google Gemini and limited OpenAI models. `NodeLLM` handles the upload and reference process seamlessly.
+Gemini models can watch a video and answer questions about it. The file is sent inside the request, so keep it small.
 
 ```ts
 const chat = NodeLLM.chat("gemini-pro-latest");
@@ -139,7 +140,7 @@ You can provide full documents for analysis.
 For text-based files, `NodeLLM` reads the content and passes it as text context to the model.
 
 ```ts
-const chat = NodeLLM.chat("claude-sonnet-5");
+const chat = NodeLLM.chat("claude-sonnet-5-6");
 
 // Analyze code
 await chat.ask("Explain potential bugs in this code", {
@@ -149,13 +150,11 @@ await chat.ask("Explain potential bugs in this code", {
 
 ### PDFs
 
-For PDFs, providers handled differently:
-
-- **Anthropic**: Supports native PDF blocks (up to 10MB). `NodeLLM` handles the base64 encoding.
-- **Gemini**: Supports PDF via File API.
-- **OpenAI**: Often requires text extraction first (unless using Assistants API).
+Claude and Gemini models read PDFs, including their pictures and tables. NodeLLM encodes the file and sends it inside the request.
 
 ```ts
+const chat = NodeLLM.chat("claude-sonnet-5-6");
+
 await chat.ask("Summarize this contract", {
   files: ["./contract.pdf"]
 });
@@ -168,7 +167,9 @@ await chat.ask("Summarize this contract", {
 You don't need to specify the file type; `NodeLLM` infers it from the extension.
 
 ```ts
-// Mix and match types
+// Gemini takes all of these in one message
+const chat = NodeLLM.chat("gemini-flash-latest");
+
 await chat.ask("Analyze these project resources", {
   files: [
     "diagram.png", // Image
@@ -183,13 +184,13 @@ await chat.ask("Analyze these project resources", {
 
 ## Receiving Model-Generated Data (Attachments) <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.16.0+</span>
 
-Some advanced models (like Google's Gemini 2.5 Flash Image) can return images or other binary data directly within the chat response. These are surfaced as **Attachments**.
+Some models, such as Gemini's image models (Nano Banana), can return pictures or other files in a chat answer. They are in the answer's `attachments`.
 
 ```ts
 const reply = await chat.ask("Sketch a quick logo for a coffee shop.");
 
-if (reply.attachments?.length > 0) {
-  const image = reply.attachments[0];
+const image = reply.attachments?.[0];
+if (image) {
   console.log(`Received ${image.mimeType}`);
   
   // binary is base64 encoded
@@ -197,5 +198,5 @@ if (reply.attachments?.length > 0) {
 }
 ```
 
-This provides a unified way to handle generative output without needing separate image generation workflows for every interaction.
+To make pictures without a chat, use [`paint()`](image-generation.md).
 

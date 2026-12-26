@@ -6,10 +6,10 @@ async function main() {
   const imageUrl =
     "https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png";
 
-  console.log("Analyzing image from URL using Pixtral...");
+  console.log("Analyzing image from URL...");
 
-  // Use pixtral-large-latest for vision capabilities
-  const response = await llm.chat("pixtral-large-latest").ask("What is in this image?", {
+  // mistral-5-flash takes images
+  const response = await llm.chat("mistral-5-flash").ask("What is in this image?", {
     files: [imageUrl]
   });
 
@@ -17,7 +17,7 @@ async function main() {
 
   // Example 2: Describe multiple aspects
   console.log("\n--- Detailed Analysis ---");
-  const detailed = await llm.chat("pixtral-large-latest").ask(
+  const detailed = await llm.chat("mistral-5-flash").ask(
     "Describe this image in detail: the colors, shapes, and any text you can see.",
     { files: [imageUrl] }
   );

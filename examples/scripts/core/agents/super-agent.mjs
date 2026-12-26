@@ -238,7 +238,7 @@ class DateTimeTool extends Tool {
 // ============================================================================
 
 class SuperAgent extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
   static instructions = `You are a versatile AI assistant with access to multiple powerful tools.
 You can help with:
 - 📊 Math and calculations (use calculator)

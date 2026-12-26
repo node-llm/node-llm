@@ -31,7 +31,7 @@ async function main() {
     provider: "deepseek",
     deepseekApiKey: process.env.DEEPSEEK_API_KEY
   });
-  const chat = llm.chat("deepseek-chat").withTool(weatherTool);
+  const chat = llm.chat("deepseek-flash").withTool(weatherTool);
 
   console.log("Asking DeepSeek: What's the weather in Paris?");
   const response = await chat.ask("What's the weather in Paris?");

@@ -3,7 +3,7 @@ import { NodeLLM } from "../../../../packages/core/dist/index.js";
 
 async function main() {
   // Using NodeLLM directly - requires OPENAI_API_KEY and NODELLM_PROVIDER=openai
-  const chat = NodeLLM.chat("gpt-4o-mini");
+  const chat = NodeLLM.chat("gpt-6-luna");
 
   // Example 1: Basic streaming
   console.log("=== Example 1: Basic Streaming ===");
@@ -50,7 +50,7 @@ async function main() {
 
   // Example 4: Streaming with conversation history
   console.log("=== Example 4: Streaming with History ===");
-  const chatWithHistory = NodeLLM.chat("gpt-4o-mini");
+  const chatWithHistory = NodeLLM.chat("gpt-6-luna");
 
   // First message
   await chatWithHistory.ask("My name is Alice.");
@@ -64,7 +64,7 @@ async function main() {
 
   // Example 5: Streaming with system instructions
   console.log("=== Example 5: Streaming with System Instructions ===");
-  const chatWithSystem = NodeLLM.chat("gpt-4o-mini").withInstructions(
+  const chatWithSystem = NodeLLM.chat("gpt-6-luna").withInstructions(
     "You are a pirate. Always respond in pirate speak."
   );
 
@@ -73,11 +73,11 @@ async function main() {
   }
   console.log("\n");
 
-  // Example 6: Streaming with temperature control
-  console.log("=== Example 6: Streaming with High Temperature (Creative) ===");
-  const creativeChat = NodeLLM.chat("gpt-4o-mini").withTemperature(1.5);
+  // Example 6: Streaming with a reasoning effort
+  console.log("=== Example 6: Streaming with Low Effort ===");
+  const quickChat = NodeLLM.chat("gpt-6-luna").withEffort("low");
 
-  for await (const chunk of creativeChat.stream("Invent a new word.")) {
+  for await (const chunk of quickChat.stream("Invent a new word.")) {
     process.stdout.write(chunk.content || "");
   }
   console.log("\n");

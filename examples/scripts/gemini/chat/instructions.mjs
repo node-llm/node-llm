@@ -9,7 +9,7 @@ async function main() {
   // 1. Behavior Tuning with System Prompts
   console.log("--- System Instructions ---");
   const chat = llm
-    .chat("gemini-2.0-flash")
+    .chat("gemini-flash-latest")
     .withInstructions("You are a poetic assistant. Reply in rhymes.");
 
   const response1 = await chat.ask("Hello!");
@@ -17,7 +17,7 @@ async function main() {
 
   // 2. Creativity Control with Temperature
   console.log("\n--- Creative vs Deterministic ---");
-  const factual = llm.chat("gemini-2.0-flash").withTemperature(0.1);
+  const factual = llm.chat("gemini-flash-latest").withTemperature(0.1);
   console.log("Factual (Temp 0.1):");
   console.log((await factual.ask("What is the capital of France?")).content);
 }

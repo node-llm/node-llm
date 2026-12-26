@@ -26,28 +26,36 @@ NodeLLM provides a descriptive exception hierarchy to help you handle failures g
 All errors raised by NodeLLM inherit from `LLMError`. Specific errors map to HTTP status codes or library-specific issues:
 
 ```
-LLMError                        # Base error class
-├── APIError                    # Base for all provider API issues
-│   ├── BadRequestError         # 400: Invalid request parameters
-│   │   └── ContextWindowExceededError # 400: Prompt/output exceeds token limits
-│   ├── UnauthorizedError       # 401: Invalid or missing API key
-│   ├── PaymentRequiredError    # 402: Billing issues
-│   ├── ForbiddenError          # 403: Permission denied
-│   ├── RateLimitError          # 429: Rate limit exceeded
-│   │   └── InsufficientQuotaError     # 429: Out of credits or monthly quota
-│   ├── ServerError             # 500+: Provider server error
-│   │   └── ServiceUnavailableError  # 502/503/529: Overloaded
-│   └── AuthenticationError     # 401/403 (deprecated, use specific classes)
-├── NetworkError                # Provider unreachable: connection failed, refused or reset (has `host`, `cause`)
-├── ConfigurationError          # Missing API key or invalid config
-├── NotFoundError               # Model or provider not found
-│   └── InvalidModelError       # 404: Requested model ID is unknown
-├── CapabilityError             # Model doesn't support feature (e.g. vision)
-├── ToolError                   # Tool execution failed (has `fatal` property)
-├── ToolCallLimitError          # Model still calling tools after `maxToolCalls` rounds (has `limit`, `usage`)
-├── ProviderNotConfiguredError  # No provider set
-├── UnsupportedFeatureError     # Provider doesn't support feature
-└── ModelCapabilityError        # Model doesn't support capability
+LLMError                              # Base error class
+├── APIError                          # The provider answered with an error
+│   ├── BadRequestError               # 400: Invalid request
+│   │   ├── ContextWindowExceededError  # 400: Prompt or output too long
+│   │   └── UnsupportedParameterError   # 400: The model rejects a parameter (has `parameter`)
+│   ├── AuthenticationError           # 401/403: Key missing, invalid or not allowed
+│   ├── UnauthorizedError             # 401, for custom providers
+│   ├── ForbiddenError                # 403: Permission denied (Bedrock)
+│   ├── PaymentRequiredError          # 402: Billing issues
+│   ├── NotFoundError                 # 404
+│   │   └── InvalidModelError         # 404: The provider doesn't know the model
+│   ├── RateLimitError                # 429: Rate limit exceeded
+│   │   └── InsufficientQuotaError    # 429: Out of credits or monthly quota
+│   └── ServerError                   # 500+: Provider server error
+│       └── ServiceUnavailableError   # 502/503/529: Overloaded
+├── NetworkError                      # Provider unreachable: connection failed, refused or reset (has `host`, `cause`)
+├── ApiBaseRefusedError               # A custom base URL points somewhere that isn't allowed (has `host`)
+├── FileAccessError                   # A file or URL the security rules refuse
+├── ConfigurationError                # Invalid setting
+├── ProviderNotConfiguredError        # No provider set
+├── UnsupportedFeatureError           # The provider doesn't have the feature
+├── ModelCapabilityError              # The model can't do it, such as paint() with a chat model
+├── CapabilityError                   # Your own capability checks
+├── MediaJobError, MediaTimeoutError  # A video or music job failed or took too long
+├── ToolError                         # Tool execution failed (has `fatal`)
+├── ToolCallLimitError                # Still calling tools after `maxToolCalls` rounds (has `limit`, `usage`)
+├── CostLimitError                    # The ask reached its `maxCost` (has `limit`, `usage`)
+├── StalledError                      # The stall guard stopped a tool loop
+├── EndToolNotCalledError             # The turn ended without the `endWith` tool
+└── AgentDepthError                   # Subagents nested too deep
 ```
 
 ---
@@ -76,34 +84,31 @@ try {
 
 ## Handling Specific Errors
 
-For granular control, catch specific error classes:
+To treat errors differently, catch their classes. Put a class before the one it extends: `InsufficientQuotaError` is a `RateLimitError` too.
 
 ```typescript
 import {
-  UnauthorizedError,
+  AuthenticationError,
   PaymentRequiredError,
-  ForbiddenError,
+  InsufficientQuotaError,
   RateLimitError,
-  ServerError,
-  CapabilityError
+  InvalidModelError,
+  ServerError
 } from "@node-llm/core";
 
 try {
   await chat.ask("Analyze this image", { files: ["image.png"] });
 } catch (error) {
-  if (error instanceof UnauthorizedError) {
-    console.error("Invalid API key. Check your configuration.");
-  } else if (error instanceof PaymentRequiredError) {
-    console.error("Billing issue. Check your provider account.");
-  } else if (error instanceof ForbiddenError) {
-    console.error("Permission denied. Check API key scopes.");
+  if (error instanceof AuthenticationError) {
+    console.error("The API key is missing, invalid or not allowed to do this.");
+  } else if (error instanceof PaymentRequiredError || error instanceof InsufficientQuotaError) {
+    console.error("Out of credit. Check your provider account.");
   } else if (error instanceof RateLimitError) {
-    console.warn("Rate limited. Waiting before retry...");
-    await sleep(5000);
-  } else if (error instanceof CapabilityError) {
-    console.error("This model doesn't support images. Try gpt-5.");
+    console.warn("Still rate limited after the automatic retries. Try again later.");
+  } else if (error instanceof InvalidModelError) {
+    console.error("The provider doesn't know this model.");
   } else if (error instanceof ServerError) {
-    console.error("Provider is having issues. Try again later.");
+    console.error("The provider is having issues. Try again later.");
   } else {
     throw error;
   }
@@ -125,7 +130,7 @@ try {
   if (error instanceof APIError) {
     console.log(`Status: ${error.status}`);       // e.g. 429
     console.log(`Provider: ${error.provider}`);   // e.g. "openai"
-    console.log(`Model: ${error.model}`);         // e.g. "gpt-5"
+    console.log(`Model: ${error.model}`);         // e.g. "gpt-6.2-sol"
     console.log(`Body:`, error.body);             // Raw error response
   }
 }
@@ -135,7 +140,7 @@ try {
 
 ## Error Handling During Streaming
 
-When streaming, errors can occur after some chunks have been received. NodeLLM will throw after the stream ends or is interrupted:
+When streaming, errors can occur after some chunks have been received. The error is thrown inside your loop:
 
 ```typescript
 let accumulated = "";
@@ -146,7 +151,7 @@ try {
     process.stdout.write(chunk.content || "");
   }
 } catch (error) {
-  console.error("\nStream failed:", error.message);
+  console.error("\nStream failed:", error instanceof Error ? error.message : error);
   console.log("Partial content received:", accumulated);
 }
 ```
@@ -210,12 +215,12 @@ See [Tool Error Handling](../core-features/tools.html#error-handling--flow-contr
 NodeLLM automatically retries transient errors:
 
 - **Retried**: `RateLimitError` (429), `ServerError` (500+, including its subclass `ServiceUnavailableError`) and `NetworkError` (the provider couldn't be reached, such as `fetch failed` with `ECONNRESET`)
-- **Not retried**: `InsufficientQuotaError` (429 for an account out of credit: waiting won't help), `BadRequestError` (400), `ContextWindowExceededError`, `UnauthorizedError` (401), `ForbiddenError` (403), timeouts and cancellations
+- **Not retried**: `InsufficientQuotaError` (429 for an account out of credit: waiting won't help), `BadRequestError` (400), `ContextWindowExceededError`, `AuthenticationError` (401/403), timeouts and cancellations
 
 `NetworkError` names the `host` that couldn't be reached, and its `cause` is the error `fetch()` threw. Its message says why, such as `Could not reach api.anthropic.com: fetch failed (ECONNRESET)`.
 
 > **Why not retry on Context Window Overflows?**
-> A `ContextWindowExceededError` (400) is considered a client-side logic error. Retrying with the same payload would consistently fail. By identifying this specific error, developers can implement smarter recovery logic, such as trimming chat history or summarizing previous turns before retrying manually.
+> A `ContextWindowExceededError` (400) is considered a client-side logic error. Retrying with the same payload would consistently fail. Catch it to shorten the conversation and ask again, or avoid it with [`withCompaction()`](/core-features/long-conversations).
 
 Configure retry behavior:
 
@@ -234,8 +239,8 @@ Use `withFallbacks` to try other models when the chat's model keeps failing. A s
 
 ```ts
 const chat = llm
-  .chat("gpt-5")
-  .withFallbacks("gpt-5-mini", { model: "claude-haiku-4-5", provider: "anthropic" });
+  .chat("gpt-6.2-sol")
+  .withFallbacks("gpt-6-luna", { model: "claude-haiku-5-5", provider: "anthropic" });
 
 const reply = await chat.ask("Summarize this ticket");
 console.log(reply.model, reply.provider); // the model that answered
@@ -260,18 +265,18 @@ Pick fallback models that support what the request needs, such as tools, vision 
 
 ## Dropping Unsupported Parameters <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.25.0+</span>
 
-Some models reject a parameter others take, for example a reasoning model that only takes the default `temperature`. OpenAI's rejection now throws `UnsupportedParameterError`, with `parameter` naming what was rejected. It is a `BadRequestError`, with the same name, message and status as before, so existing error handling still matches.
+Some models reject a parameter others take, for example a reasoning model that takes no `presence_penalty`. NodeLLM leaves out a temperature it knows the model rejects; this covers the rest. OpenAI's rejection throws `UnsupportedParameterError`, with `parameter` naming what was rejected. It is a `BadRequestError`, with the same name, message and status as before, so existing error handling still matches.
 
 Opt in, and the chat sends the request again without that parameter instead of failing:
 
 ```ts
-const chat = NodeLLM.chat("o3")
-  .withTemperature(0.2)
+const chat = NodeLLM.chat("gpt-6.2-sol")
+  .withParams({ presence_penalty: 0.5 })
   .withDropUnsupported()
-  .withFallbacks("gpt-4.1-mini");
+  .withFallbacks("gpt-6-luna");
 ```
 
-- Each model, fallbacks included, drops parameters on its own, so `gpt-4.1-mini` above still gets the temperature.
+- Each model, fallbacks included, drops parameters on its own, so a fallback that takes the parameter still gets it.
 - Up to five parameters are dropped per request, one per rejection.
 - A parameter set with `withParams()` is dropped the same way.
 - It works for `ask()` and `stream()`. Agents take `static dropUnsupported = true`.
@@ -283,7 +288,7 @@ import { UnsupportedParameterError } from "@node-llm/core";
 try {
   await chat.ask("Hi");
 } catch (error) {
-  if (error instanceof UnsupportedParameterError) console.log(error.parameter); // "temperature"
+  if (error instanceof UnsupportedParameterError) console.log(error.parameter); // "presence_penalty"
 }
 ```
 

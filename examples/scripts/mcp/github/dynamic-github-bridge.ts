@@ -26,7 +26,7 @@ async function run() {
     const tools = await mcp.discoverTools({ filter: ["list_issues"] });
 
     const llm = createLLM({ provider: "openai" });
-    const chat = llm.chat("gpt-4o-mini").withTools(tools);
+    const chat = llm.chat("gpt-6-luna").withTools(tools);
 
     console.log("\nScenario: Dynamic discovery with minimal boilerplate.");
     

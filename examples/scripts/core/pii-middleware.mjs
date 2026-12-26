@@ -99,7 +99,7 @@ async function demonstratePIIProtection() {
   console.log("Input: 'My email is john.doe@example.com, please help me'");
   
   const response1 = await llm
-    .chat("gpt-4o-mini", { middlewares: [piiMiddleware] })
+    .chat("gpt-6-luna", { middlewares: [piiMiddleware] })
     .ask("My email is john.doe@example.com, please help me reset my password");
   
   console.log("\n💬 Response:", response1.content?.substring(0, 100) + "...");
@@ -109,7 +109,7 @@ async function demonstratePIIProtection() {
   console.log("Input: 'Call me at 555-123-4567'");
   
   const response2 = await llm
-    .chat("gpt-4o-mini", { middlewares: [piiMiddleware] })
+    .chat("gpt-6-luna", { middlewares: [piiMiddleware] })
     .ask("Call me at 555-123-4567 for support");
   
   console.log("\n💬 Response:", response2.content?.substring(0, 100) + "...");
@@ -119,7 +119,7 @@ async function demonstratePIIProtection() {
   console.log("Input: Contains SSN, email, and phone");
   
   const response3 = await llm
-    .chat("gpt-4o-mini", { middlewares: [piiMiddleware] })
+    .chat("gpt-6-luna", { middlewares: [piiMiddleware] })
     .ask(
       "My SSN is 123-45-6789, email is alice@example.com, " +
       "and phone is (555) 987-6543. Help me with my account."
@@ -132,7 +132,7 @@ async function demonstratePIIProtection() {
   console.log("Input: 'What is the capital of France?'");
   
   const response4 = await llm
-    .chat("gpt-4o-mini", { middlewares: [piiMiddleware] })
+    .chat("gpt-6-luna", { middlewares: [piiMiddleware] })
     .ask("What is the capital of France?");
   
   console.log("\n💬 Response:", response4.content);

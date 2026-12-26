@@ -23,10 +23,10 @@ In a production environment, you rarely want to call an LLM directly without add
 
 - **Observability**: Log requests, responses, and errors to external systems.
 - **Cost Tracking**: Calculate and record the token usage and cost of every request.
-- **Security & Compliance**: Redact PII (Personally Identifiable Information) before it segments to the LLM.
+- **Security & Compliance**: Redact PII (Personally Identifiable Information) before it is sent to the LLM.
 - **Auditing**: Maintain a permanent audit trail of all AI interactions.
 - **Performance**: Track latency and success rates across different models.
-- **Quality**: Automatically verify the integrity of the response.
+- **Quality**: Check each response, and ask the model again when it falls short.
 
 ---
 
@@ -50,7 +50,7 @@ const myMiddleware: Middleware = {
   }
 };
 
-const chat = NodeLLM.chat("gpt-5", {
+const chat = NodeLLM.chat("gpt-6.2-sol", {
   middlewares: [myMiddleware]
 });
 
@@ -60,39 +60,44 @@ await chat.ask("Hello world");
 ---
 
 ## The Middleware Interface (v1.10.0+)
- 
- A middleware consists of a unique name and several optional hooks that cover the entire lifecycle of an LLM request, including tool execution.
- 
- ```typescript
- interface Middleware {
-   name: string;
-   onRequest?: (context: MiddlewareContext) => Promise<void>;
-   onResponse?: (context: MiddlewareContext, result: NodeLLMResponse) => Promise<RequestDirective>;
-   onError?: (context: MiddlewareContext, error: Error) => Promise<RequestDirective>;
-   
-   // Tool Execution Hooks
-   onToolCallStart?: (context: MiddlewareContext, tool: ToolCall) => Promise<void>;
-   onToolCallEnd?: (context: MiddlewareContext, tool: ToolCall, result: unknown) => Promise<void>;
-   onToolCallError?: (context: MiddlewareContext, tool: ToolCall, error: Error) => Promise<ToolErrorDirective>;
 
-   // Model fallbacks (v1.21.0+)
-   onFallback?: (context: MiddlewareContext, event: FallbackEvent) => Promise<void>;
- }
- ```
+A middleware has a unique name and any of these hooks. They cover the whole life of a request, including tool calls.
 
- > **Warning**: Since `v1.10.0`, the `onResponse` hook receives a `NodeLLMResponse` union. You must use a type guard (like `instanceof ChatResponseString`) before accessing chat-specific properties like `usage` or `content`.
- 
- ### MiddlewareContext
- The `context` object is persistent across the lifecycle of a single request and provides deep access to the execution state:
- 
- - `requestId`: A unique UUID for tracing the request.
- - `provider`: The provider name (e.g., "openai", "anthropic").
- - `model`: The model identifier.
- - `messages`: The conversation history (mutable in `onRequest`).
- - `options`: The `ChatOptions` for the request (mutable in `onRequest`).
- - `state`: A record for sharing data between hooks in the same middleware (e.g., storing a timer).
- - `metadata`: Custom metadata passed to the request.
- - **Operation Specifics**: `input` (Embeddings), `imageOptions` (Paint), etc.
+```typescript
+interface Middleware {
+  name: string;
+  onRequest?: (context: MiddlewareContext) => Promise<void>;
+  onResponse?: (context: MiddlewareContext, result: NodeLLMResponse) => Promise<RequestDirective>;
+  onError?: (context: MiddlewareContext, error: Error) => Promise<RequestDirective>;
+
+  // Tool calls
+  onToolCallStart?: (context: MiddlewareContext, tool: ToolCall) => Promise<void>;
+  onToolCallEnd?: (context: MiddlewareContext, tool: ToolCall, result: unknown) => Promise<void | { content: string }>;
+  onToolResult?: (context: MiddlewareContext, tool: ToolCall, content: string, info: { isError: boolean }) => Promise<void | { content: string }>;
+  onToolCallError?: (context: MiddlewareContext, tool: ToolCall, error: Error) => Promise<ToolErrorDirective>;
+
+  // A message added with chat.queue() (v1.31.0+)
+  onQueuedMessage?: (context: MiddlewareContext, message: Message) => Promise<void>;
+
+  // Model fallbacks (v1.21.0+)
+  onFallback?: (context: MiddlewareContext, event: FallbackEvent) => Promise<void>;
+}
+```
+
+> **Note**: `onResponse` runs for every kind of request, so its result is a `NodeLLMResponse` union. Check it with `instanceof ChatResponseString` before you read chat properties such as `usage` or `content`.
+
+### MiddlewareContext
+
+One `context` object lasts for the whole request:
+
+- `requestId`: A unique UUID for tracing the request.
+- `provider`: The provider name (e.g., "openai", "anthropic").
+- `model`: The model identifier.
+- `messages`: The conversation history (mutable in `onRequest`).
+- `options`: The `ChatOptions` for the request (mutable in `onRequest`).
+- `state`: A record for sharing data between hooks (e.g., storing a start time).
+- `metadata`: Custom metadata passed to the request.
+- **For other operations**: `input` (embeddings), `imageOptions`, `videoOptions`, `musicOptions`, `speechOptions`, `transcriptionOptions`, `moderationOptions` and `judgmentOptions`.
 
 ---
 
@@ -102,21 +107,26 @@ await chat.ask("Hello world");
 Redact sensitive information before it reaches the provider.
 
 ```typescript
-const piiMiddleware = {
+const piiMiddleware: Middleware = {
   name: "PIIRedactor",
   onRequest: async (context) => {
-    context.messages.forEach(msg => {
-      msg.content = msg.content.replace(/\b\d{4}-\d{4}-\d{4}-\d{4}\b/g, "[REDACTED_CC]");
-    });
+    // messages is set for chat requests only
+    for (const msg of context.messages ?? []) {
+      if (typeof msg.content === "string") {
+        msg.content = msg.content.replace(/\b\d{4}-\d{4}-\d{4}-\d{4}\b/g, "[REDACTED_CC]");
+      }
+    }
   }
-}
+};
 ```
 
+The built-in [`PIIMaskMiddleware`](#1-piimaskmiddleware) covers more formats, and tool results too.
+
 ### 2. Cost & Performance Tracking
-Use standard telemetry patterns to track your infrastructure.
+Record how long each request took and what it cost.
 
 ```typescript
-const perfMiddleware = {
+const perfMiddleware: Middleware = {
   name: "PerformanceTracker",
   onRequest: async (context) => {
     context.state.startTime = Date.now();
@@ -124,13 +134,12 @@ const perfMiddleware = {
   onResponse: async (context, result) => {
     const latency = Date.now() - (context.state.startTime as number);
     
-    // Safety check for usage metrics
     if (result instanceof ChatResponseString) {
-      const cost = calculateCost(context.model, result.usage);
-      await db.metrics.create({ model: context.model, latency, cost });
+      // cost is in US dollars, and undefined for a model without a known price
+      await db.metrics.create({ model: context.model, latency, cost: result.usage.cost });
     }
   }
-}
+};
 ```
 
 ---
@@ -178,7 +187,7 @@ If you have two middlewares: `[Logger, Security]`, the execution order for a suc
 
 ## Lifecycle Directives (RETRY | REPLACE | STOP) <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.15.0+</span>
 
-`onResponse` and `onError` aren't limited to observing — they can return a `RequestDirective` to control what happens next:
+`onResponse` and `onError` can also return a `RequestDirective` to control what happens next:
 
 ```typescript
 type RequestDirective =
@@ -191,7 +200,7 @@ type RequestDirective =
 
 This is what powers the [Schema Self-Correction Middleware](/core-features/structured_output): when the response fails schema validation, its `onResponse` hook returns `{ action: "RETRY", message: "..." }` with the Zod error, which appends that message to the conversation and re-asks the model — all without your application code needing a manual retry loop.
 
-`RETRY` directives are bounded by the `maxCorrections` limit (default `5`). If a middleware keeps returning `RETRY` past that limit, the request throws instead of looping — a safety net against a misbehaving middleware retrying (and billing) indefinitely. Raise or lower it per-request via `chat.ask(prompt, { maxCorrections })` or globally in [configuration](/getting-started/configuration).
+`RETRY` directives are bounded by the `maxCorrections` limit (default `5`). If a middleware keeps returning `RETRY` past that limit, the request throws instead of looping — a safety net against a misbehaving middleware retrying (and billing) indefinitely. Raise or lower it for a chat with `llm.chat(model, { maxCorrections })`.
 
 ```typescript
 const validatingMiddleware: Middleware = {
@@ -216,7 +225,7 @@ When multiple middlewares are registered, the **first non-void directive wins** 
 
 ## Standard Middleware Library <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.10.0+</span>
 
-NodeLLM includes a set of pre-built, production-ready middlewares that you can use out of the box.
+NodeLLM comes with these middlewares.
 
 ### 1. PIIMaskMiddleware
 Automatically redacts emails, phone numbers (US-style and international with a `+` country code), card numbers, US social security numbers and IBANs: in the conversation before it is sent to the LLM, and in each tool result before the model sees it. With `redactOutput: true`, it also masks the answer `ask()` returns; streamed text is sent as it arrives, so it isn't masked.
@@ -224,7 +233,7 @@ Automatically redacts emails, phone numbers (US-style and international with a `
 ```typescript
 import { NodeLLM, PIIMaskMiddleware } from "@node-llm/core";
 
-const chat = NodeLLM.chat("gpt-5", {
+const chat = NodeLLM.chat("gpt-6.2-sol", {
   middlewares: [new PIIMaskMiddleware({ mask: "[SECRET]", redactOutput: true })]
 });
 ```
@@ -241,7 +250,7 @@ Monitors accumulated cost during a session (especially useful for multi-turn too
 ```typescript
 import { NodeLLM, CostGuardMiddleware } from "@node-llm/core";
 
-const chat = NodeLLM.chat("gpt-5", {
+const chat = NodeLLM.chat("gpt-6.2-sol", {
   middlewares: [
     new CostGuardMiddleware({ 
       maxCost: 0.05, // $0.05 budget
@@ -257,7 +266,7 @@ Standardizes telemetry by logging token usage, request IDs, and calculated costs
 ```typescript
 import { NodeLLM, UsageLoggerMiddleware } from "@node-llm/core";
 
-const chat = NodeLLM.chat("gpt-5", {
+const chat = NodeLLM.chat("gpt-6.2-sol", {
   middlewares: [new UsageLoggerMiddleware({ prefix: "MY-APP" })]
 });
 ```
@@ -295,7 +304,7 @@ const llm = createLLM({
 });
 
 // This chat will automatically use the global UsageLoggerMiddleware
-const chat = llm.chat("gpt-5");
+const chat = llm.chat("gpt-6.2-sol");
 ```
 
 ---
@@ -308,7 +317,7 @@ When using the ORM, you can pass middlewares directly to the `createChat` call. 
 import { createChat } from "@node-llm/orm/prisma";
 
 const chat = await createChat(prisma, llm, {
-  model: "gpt-5",
+  model: "gpt-6.2-sol",
   middlewares: [new UsageLoggerMiddleware()]
 });
 ```

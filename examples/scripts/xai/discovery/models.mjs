@@ -3,7 +3,7 @@ import { NodeLLM } from "../../../../packages/core/dist/index.js";
 
 async function main() {
   const llm = NodeLLM.withProvider("xai");
-  const chat = llm.chat("grok-3");
+  const chat = llm.chat("grok-4.7");
 
   console.log("=== xAI Model Discovery ===\n");
 

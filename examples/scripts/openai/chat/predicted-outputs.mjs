@@ -7,7 +7,8 @@ async function main() {
     openaiApiKey: process.env.OPENAI_API_KEY
   });
 
-  const chat = llm.chat("gpt-4o-mini");
+  // Only GPT-4o and GPT-4.1 models take a prediction. OpenAI shuts them down on 2027-01-14.
+  const chat = llm.chat("gpt-4.1-mini");
 
   const originalCode = `function calculateTotal(items) {
   let total = 0;

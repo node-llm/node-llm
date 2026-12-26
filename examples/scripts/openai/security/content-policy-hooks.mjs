@@ -17,7 +17,7 @@ async function main() {
     provider: "openai",
     openaiApiKey: process.env.OPENAI_API_KEY
   });
-  const chat = llm.chat("gpt-4o-mini");
+  const chat = llm.chat("gpt-6-luna");
 
   // --- 1. Input Policy (PII Redaction) ---
   chat.beforeRequest(async (messages) => {

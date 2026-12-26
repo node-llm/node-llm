@@ -16,7 +16,8 @@
 - ✅ **Provider Agnostic** - Works with any NodeLLM provider (OpenAI, Anthropic, Gemini, OpenRouter, etc.)
 - ✅ **Type Safe** - Full TypeScript support with Prisma
 - ✅ **Audit Trail** - Complete history of tool executions and API calls
-- ✅ **Flexible** - Prisma adapter included, other ORMs can be added
+- ✅ **Everything core chats do** - Tools, web search, summaries of older messages (`withCompaction()`) and messages added mid-answer (`queue()`)
+- ✅ **Flexible** - Prisma adapter included, or bring your own store
 
 ## Installation
 
@@ -73,8 +74,8 @@ model LlmChat {
   id           String       @id @default(uuid())
   model        String?
   provider     String?
-  instructions String?      @db.Text
-  metadata     String?      @db.Text
+  instructions String?
+  metadata     Json?
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
@@ -86,7 +87,7 @@ model LlmMessage {
   id           String        @id @default(uuid())
   chatId       String
   role         String
-  content      String?       @db.Text
+  content      String?
   // ... see schema.prisma for full definition
 }
 
@@ -95,7 +96,7 @@ model LlmToolCall {
   messageId  String
   toolCallId String
   name       String
-  arguments  String   @db.Text
+  arguments  String
   // ... see schema.prisma for full definition
 }
 
@@ -109,14 +110,14 @@ model LlmRequest {
 }
 ```
 
-### 2. Run Migration
+Then create the tables:
 
 ```bash
 npx prisma migrate dev --name init
 npx prisma generate
 ```
 
-### 3. Use the ORM
+### Use the ORM
 
 ```typescript
 import { PrismaClient } from "@prisma/client";
@@ -128,7 +129,7 @@ const llm = createLLM({ provider: "openai" });
 
 // Create a new chat
 const chat = await createChat(prisma, llm, {
-  model: "gpt-4",
+  model: "gpt-6.2-sol",
   instructions: "You are a helpful assistant."
 });
 
@@ -143,7 +144,7 @@ console.log(messages); // [{ role: 'user', content: '...' }, { role: 'assistant'
 
 ## Architecture
 
-The ORM tracks five core entities:
+The ORM keeps five kinds of records:
 
 | Model               | Purpose              | Example                                    |
 | ------------------- | -------------------- | ------------------------------------------ |
@@ -197,7 +198,7 @@ class LookupOrderTool extends Tool<{ orderId: string }> {
 
 // The session metadata is the agent's input type.
 class SupportAgent extends Agent<{ userId: string; ticketId: string }> {
-  static model = "gpt-4.1";
+  static model = "gpt-6.2-sol";
   static instructions = "You are a helpful support agent.";
   static tools = [LookupOrderTool];
 }
@@ -268,12 +269,12 @@ For real-time UX, use `askStream()` to yield tokens as they arrive:
 import { createChat } from "@node-llm/orm/prisma";
 
 const chat = await createChat(prisma, llm, {
-  model: "gpt-4"
+  model: "gpt-6.2-sol"
 });
 
 // Stream tokens in real-time
 for await (const chunk of chat.askStream("Tell me a story")) {
-  process.stdout.write(chunk.content); // Print each token immediately
+  process.stdout.write(chunk.content || "");
 }
 
 // Message is automatically persisted after streaming completes
@@ -285,19 +286,22 @@ console.log(messages[messages.length - 1].content); // Full story
 
 ```typescript
 // app/api/chat/route.ts
-import { createChat } from "@node-llm/orm/prisma";
+import { createChat, loadChat } from "@node-llm/orm/prisma";
+import { llm, prisma } from "@/lib/ai"; // your own instances
 
 export async function POST(req: Request) {
   const { message, chatId } = await req.json();
 
   const chat = chatId
     ? await loadChat(prisma, llm, chatId)
-    : await createChat(prisma, llm, { model: "gpt-4" });
+    : await createChat(prisma, llm, { model: "gpt-6.2-sol" });
+  if (!chat) return new Response("Chat not found", { status: 404 });
 
+  const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
-      for await (const token of chat.askStream(message)) {
-        controller.enqueue(new TextEncoder().encode(token));
+      for await (const chunk of chat.askStream(message)) {
+        if (chunk.content) controller.enqueue(encoder.encode(chunk.content));
       }
       controller.close();
     }
@@ -312,7 +316,7 @@ export async function POST(req: Request) {
 If you have existing tables with different names (e.g., `AssistantChat` instead of `Chat`), you can specify custom table names:
 
 ```typescript
-import { createChat } from "@node-llm/orm/prisma";
+import { createChat, loadChat } from "@node-llm/orm/prisma";
 
 const tableNames = {
   chat: "assistantChat",
@@ -322,18 +326,18 @@ const tableNames = {
 };
 
 // Create chat with custom table names
-const chat = await createChat(prisma, llm, { model: "gpt-4", tableNames });
+const chat = await createChat(prisma, llm, { model: "gpt-6.2-sol", tableNames });
 
 // Load chat (must use same table names)
 const loaded = await loadChat(prisma, llm, chatId, { tableNames });
 ```
 
-**Note**: Your Prisma schema model names must match the table names you specify. For example:
+**Note**: These are the names on the Prisma client, which are your model names with a small first letter: `AssistantChat` is `prisma.assistantChat`.
 
 ```prisma
 model AssistantChat {
   // ... fields
-  @@map("assistantChat") // Optional: map to different database table name
+  @@map("assistant_chats") // Optional: the table's name in the database
 }
 ```
 
@@ -368,12 +372,12 @@ import { createChat } from "@node-llm/orm/prisma";
 import { searchTool } from "./tools/search";
 
 const chat = await createChat(prisma, llm, {
-  model: "gpt-4",
+  model: "gpt-6.2-sol",
   tools: [searchTool]
 });
 
 await chat.ask("Search for NodeLLM documentation");
-// Tool calls are automatically persisted to ToolCall table
+// Tool calls are automatically persisted to the LlmToolCall table
 ```
 
 ### Loading Existing Chats
@@ -391,7 +395,7 @@ if (chat) {
 
 ```typescript
 // Get all API requests for a chat
-const requests = await prisma.request.findMany({
+const requests = await prisma.llmRequest.findMany({
   where: { chatId: chat.id },
   orderBy: { createdAt: "desc" }
 });
@@ -421,8 +425,8 @@ model LlmChat {
 
 ```typescript
 const chat = await createChat(prisma, llm, {
-  model: "gpt-4",
-  instructions: "You are consistent.",
+  model: "gpt-6.2-sol",
+  instructions: "You are a helpful assistant.",
   // Custom fields passed directly
   userId: "user_123",
   projectId: "proj_abc",
@@ -440,7 +444,7 @@ By default, the ORM persists everything: messages, tool calls, and API requests.
 
 ```typescript
 const chat = await createChat(prisma, llm, {
-  model: "gpt-4",
+  model: "gpt-6.2-sol",
   persistence: {
     toolCalls: false, // Skip LlmToolCall table
     requests: false // Skip LlmRequest table
@@ -458,17 +462,15 @@ const chat = await createChat(prisma, llm, {
 
 ## Environment Variables
 
-The ORM respects NodeLLM's provider configuration:
+The provider and its key come from NodeLLM's own settings, and the database's address from Prisma's:
 
 ```bash
-# Chat Provider
 NODELLM_PROVIDER="openrouter"
-NODELLM_MODEL="google/gemini-2.0-flash-001"
-
-# Embedding Provider (optional, for RAG apps)
-NODELLM_EMBEDDING_PROVIDER="openai"
-NODELLM_EMBEDDING_MODEL="text-embedding-3-small"
+OPENROUTER_API_KEY="..."
+DATABASE_URL="postgresql://..."
 ```
+
+See [Configuration](https://nodellm.dev/getting-started/configuration) for every setting.
 
 ## Roadmap
 

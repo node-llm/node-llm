@@ -30,7 +30,7 @@ async function main() {
     openaiApiKey: process.env.OPENAI_API_KEY
   });
 
-  const chat = llm.chat("gpt-4o-mini");
+  const chat = llm.chat("gpt-6-luna");
 
   // 2. Set strict instructions
   chat.withInstructions(`
@@ -62,7 +62,7 @@ async function main() {
     .withSchema(LogSchema)
     .ask("Generate a short summary for our internal CRM log based on this interaction.");
 
-  console.log(JSON.stringify(crmLog.parsed, null, 2));
+  console.log(JSON.stringify(crmLog.data, null, 2));
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

@@ -28,7 +28,7 @@ async function main() {
   });
   // Example 1: Streaming with tool calling
   console.log("=== Example 1: Anthropic Streaming with Tool Calling ===\n");
-  const chat1 = llm.chat("claude-3-haiku-20240307").withTool(WeatherTool);
+  const chat1 = llm.chat("claude-haiku-5-5").withTool(WeatherTool);
 
   console.log("Question: What's the weather in Paris?\n");
   console.log("Streaming response:");
@@ -42,7 +42,7 @@ async function main() {
 
   // Example 2: Streaming with multiple tool calls
   console.log("\n=== Example 2: Streaming with Multiple Cities ===\n");
-  const chat2 = llm.chat("claude-3-haiku-20240307").withTool(WeatherTool);
+  const chat2 = llm.chat("claude-haiku-5-5").withTool(WeatherTool);
 
   console.log("Question: Compare weather in London and Tokyo\n");
   console.log("Streaming response:");
@@ -57,12 +57,12 @@ async function main() {
   // Example 3: Streaming with tool events
   console.log("\n=== Example 3: Streaming with Tool Event Handlers ===\n");
   const chat3 = llm
-    .chat("claude-3-haiku-20240307")
+    .chat("claude-haiku-5-5")
     .withTool(WeatherTool)
-    .onToolCall((toolCall) => {
+    .onToolCallStart((toolCall) => {
       console.log(`\n[Event] Tool called: ${toolCall.function.name}`);
     })
-    .onToolResult((result) => {
+    .onToolCallEnd((_call, result) => {
       console.log(`[Event] Tool result: ${JSON.stringify(result)}\n`);
     });
 

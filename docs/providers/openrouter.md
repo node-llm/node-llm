@@ -20,7 +20,7 @@ description: Access hundreds of open-source and proprietary models through a sin
 
 ---
 
-The OpenRouter provider acts as a unified gateway to AI models from multiple providers. `NodeLLM` leverages OpenRouter's standardized API while providing additional capabilities like integrated tool calling and vision.
+The OpenRouter provider acts as a unified gateway to AI models from multiple providers. One key and one bill cover all of them.
 
 ---
 
@@ -55,8 +55,8 @@ const llm = createLLM({
 - **Vision**: Supported for multimodal models.
 - **Tools**: Supported for models with function calling capabilities.
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, with OpenRouter's search tool, on every model. See [Web Search](../core-features/web-search.md).
-- **Reasoning**: Access chain-of-thought for reasoning-capable models (e.g., DeepSeek R1).
-- **Streaming**: Native streaming support with the advanced `Stream` utility.
+- **Reasoning**: The text of a model's reasoning, where it gives one, is in `response.thinking.text`.
+- **Streaming**: Supported on every chat model.
 - **Embeddings**: Supported for embedding-capable models routed through OpenRouter.
 - **Video Generation** (v1.26.0+): `generateVideo()` with OpenRouter's video models.
 - **Text to Speech** (v1.28.0+): `speak()` with OpenRouter's speech models.
@@ -65,12 +65,12 @@ const llm = createLLM({
 
 ## Specific Parameters
 
-OpenRouter supports various unique parameters that can be passed via `.withParams()`:
+Pass OpenRouter's own parameters with `.withParams()`:
 
 ```ts
-const chat = llm.chat("google/gemini-2.5-flash").withParams({
-  transforms: ["middle-out"], // OpenRouter specific compression
-  route: "fallback"
+const chat = llm.chat("google/gemini-3.8-flash").withParams({
+  models: ["openai/gpt-6-luna"], // tried when the first model fails
+  provider: { sort: "price" } // choose the cheapest host
 });
 ```
 

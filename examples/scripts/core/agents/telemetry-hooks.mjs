@@ -39,7 +39,7 @@ class WeatherTool extends Tool {
 // ============================================================================
 
 class ObservabilityAgent extends Agent {
-  static model = "gpt-4o-mini"; // Fast, cheap model for example
+  static model = "gpt-6-luna"; // Fast, cheap model for example
   static instructions = "You are a helpful weather assistant.";
   static tools = [WeatherTool];
   static temperature = 0;

@@ -10,7 +10,7 @@ async function main() {
     "https://upload.wikimedia.org/wikipedia/commons/thumb/d/dd/Gnome-face-smile.svg/1200px-Gnome-face-smile.svg.png";
 
   console.log("Gemini analyzing image...");
-  const response = await llm.chat("gemini-2.0-flash").ask("Describe this image.", {
+  const response = await llm.chat("gemini-flash-latest").ask("Describe this image.", {
     files: [imageUrl]
   });
 

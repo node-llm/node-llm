@@ -45,11 +45,11 @@ async function main() {
   const prompt = "What is the weather in Tokyo, London, and New York?";
 
   console.log("=== Sequential (default) ===");
-  const sequentialChat = llm.chat("gpt-4o-mini").withTool(WeatherTool);
+  const sequentialChat = llm.chat("gpt-6-luna").withTool(WeatherTool);
   await timedAsk(sequentialChat, prompt);
 
   console.log("=== Concurrent (toolConcurrency: true) ===");
-  const concurrentChat = llm.chat("gpt-4o-mini").withTool(WeatherTool).withToolConcurrency(true);
+  const concurrentChat = llm.chat("gpt-6-luna").withTool(WeatherTool).withToolConcurrency(true);
   await timedAsk(concurrentChat, prompt);
 }
 

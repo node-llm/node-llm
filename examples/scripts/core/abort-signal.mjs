@@ -15,7 +15,7 @@ async function main() {
   }, 2000);
 
   try {
-    const chat = llm.chat("gpt-4o");
+    const chat = llm.chat("gpt-6.2-sol");
     console.log("Sending long-running request...");
 
     const response = await chat.ask(

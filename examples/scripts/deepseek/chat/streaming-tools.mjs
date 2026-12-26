@@ -28,7 +28,7 @@ async function main() {
   });
   // Example 1: Streaming with tool calling
   console.log("=== Example 1: DeepSeek Streaming with Tool Calling ===\n");
-  const chat1 = llm.chat("deepseek-chat").withTool(WeatherTool);
+  const chat1 = llm.chat("deepseek-flash").withTool(WeatherTool);
 
   console.log("Question: What's the weather in Paris?\n");
   console.log("Streaming response:");
@@ -42,7 +42,7 @@ async function main() {
 
   // Example 2: Streaming with multiple tool calls
   console.log("\n=== Example 2: Streaming with Multiple Cities ===\n");
-  const chat2 = llm.chat("deepseek-chat").withTool(WeatherTool);
+  const chat2 = llm.chat("deepseek-flash").withTool(WeatherTool);
 
   console.log("Question: Compare weather in London and Tokyo\n");
   console.log("Streaming response:");

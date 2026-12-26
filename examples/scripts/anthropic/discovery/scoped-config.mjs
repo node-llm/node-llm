@@ -27,7 +27,7 @@ async function main() {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY, // Could be different key
     anthropicApiBase: process.env.ANTHROPIC_API_BASE || "https://api.anthropic.com/v1"
   });
-  const chat2 = anthropic2.chat("claude-3-5-haiku");
+  const chat2 = anthropic2.chat("claude-haiku-5-5");
   console.log(`   Model: ${chat2.modelId}`);
   console.log(`   Config is isolated: ${anthropic1.config !== anthropic2.config}\n`);
 
@@ -38,11 +38,11 @@ async function main() {
 
   try {
     const [response1, response2] = await Promise.all([
-      NodeLLM.withProvider("anthropic").chat("claude-3-5-haiku").ask(prompt),
+      NodeLLM.withProvider("anthropic").chat("claude-haiku-5-5").ask(prompt),
       NodeLLM.withProvider("anthropic", {
         anthropicApiKey: process.env.ANTHROPIC_API_KEY
       })
-        .chat("claude-3-5-haiku")
+        .chat("claude-haiku-5-5")
         .ask(prompt)
     ]);
 

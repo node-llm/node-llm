@@ -8,8 +8,8 @@ async function main() {
   // You need to setup xai explicitly if not set in defaults
   const llm = NodeLLM.withProvider("xai");
 
-  // No model specified - defaults to grok-2 for xAI provider
-  const chat = llm.chat("grok-3");
+  // No model specified - defaults to grok-4.7 for xAI provider
+  const chat = llm.chat("grok-4.7");
   console.log(`Using provider: xAI`);
   console.log(`Using model: ${chat.modelId}`);
 

@@ -3,7 +3,7 @@ layout: default
 title: Amazon Bedrock
 parent: Providers
 nav_order: 7
-description: Access models from Amazon Titan, Anthropic, Meta, and Stability AI through a secure, zero-dependency AWS implementation.
+description: Use Claude, Amazon Nova, Llama, Mistral and other models through your AWS account, without the AWS SDK.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.8.0+</span>
@@ -20,7 +20,7 @@ description: Access models from Amazon Titan, Anthropic, Meta, and Stability AI 
 
 ---
 
-The Amazon Bedrock provider uses a **zero-dependency** implementation of the AWS SigV4 signing process. This means you do **not** need to install the heavy `@aws-sdk/client-bedrock-runtime` package. NodeLLM handles all authentication and request signing natively.
+The Amazon Bedrock provider uses a **zero-dependency** implementation of the AWS SigV4 signing process. You don't need `@aws-sdk/client-bedrock-runtime`: NodeLLM signs the requests itself.
 
 ---
 
@@ -84,14 +84,14 @@ const llm = createLLM({
 
 ## Features <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.8.0+</span>
 
-- **Models**: Access to `amazon.titan`, `anthropic.claude`, `meta.llama3`, `mistral`, `cohere`, and `amazon.nova`.
-- **Cross-Region Inference**: Natively supports inference profiles (e.g., `us.anthropic.claude-sonnet-5...`) for higher throughput.
-- **Image Generation**: First-class support for **Titan Image Generator** and **Stable Diffusion**.
+- **Models**: Access to Claude, Amazon Nova and Titan, Llama, Mistral, DeepSeek and others.
+- **Cross-Region Inference**: Inference profiles, such as `us.anthropic.claude-sonnet-5-6`, for higher throughput.
+- **Image Generation**: **Titan Image Generator** and Stability's models.
 - **Video Generation**: **Luma Ray2**, written to your S3 bucket.
 - **Prompt Caching**: Save up to 90% on costs with Claude and Nova models.
-- **Multimodal**: Send images to Claude and Nova models easily.
+- **Multimodal**: Send images to Claude and Nova models.
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, on Amazon Nova 2, with Nova Web Grounding. It needs the `bedrock:InvokeTool` permission and a US region. See [Web Search](../core-features/web-search.md).
-- **Extended Thinking (Reasoning)**: Native support for Claude 3.7 and DeepSeek R1 thinking budgets.
+- **Extended Thinking (Reasoning)**: `withThinking({ budget: 4096 })` on Claude models that take a budget in tokens: Haiku 4.5, Opus 4.5 and 4.6, and Sonnet 4.6. An `effort` is not sent to Bedrock yet.
 - **Guardrail Visibility**: Access raw Guardrail trace assessments via response metadata.
 
 ---
@@ -102,7 +102,7 @@ Use the `paint()` method to generate images using Bedrock's specialized models.
 
 ```ts
 const response = await llm.paint("A futuristic city on Mars, high quality, 4k", {
-  model: "amazon.titan-image-generator-v2:0", // or "stability.stable-diffusion-xl-v1:0"
+  model: "amazon.titan-image-generator-v2:0",
   size: "1024x1024"
 });
 
@@ -150,7 +150,7 @@ Call `withPromptCache()` (or set `static promptCache = true` on an Agent) to cac
 
 ```ts
 // System Prompt Caching
-const chat = llm.chat("anthropic.claude-sonnet-5");
+const chat = llm.chat("us.anthropic.claude-sonnet-5-6");
 
 // Automatically creates a Bedrock 'cachePoint'
 chat.add("system", [
@@ -170,13 +170,13 @@ const res = await chat.ask("Design a house based on these guidelines.");
 
 ## Cross-Region Inference
 
-To improve resilience and throughput, you can use Bedrock's **Inference Profiles** directly. NodeLLM automatically detects capabilities for these profiles.
+To improve resilience and throughput, you can use Bedrock's **Inference Profiles** directly. The newest Claude models are offered only through one.
 
 ```ts
 // Use a US Cross-Region inference profile
-const chat = llm.chat("us.anthropic.claude-sonnet-5");
+const chat = llm.chat("us.anthropic.claude-sonnet-5-6");
 
-const response = await chat.ask("Hello from global infrastructure!");
+const response = await chat.ask("Hello!");
 ```
 
 ---

@@ -18,7 +18,7 @@ async function main() {
     }
   };
 
-  const chat = llm.chat("openai/gpt-4o-mini").withTool(weatherTool);
+  const chat = llm.chat("openai/gpt-6-luna").withTool(weatherTool);
 
   console.log("--- Tool Calling Request ---");
   const response = await chat.ask("What is the weather in London?");

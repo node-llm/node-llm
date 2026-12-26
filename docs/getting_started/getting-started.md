@@ -37,22 +37,31 @@ pnpm add @node-llm/core
 
 ## Configuration
 
-The fastest way to start is using **Zero-Config**. NodeLLM automatically reads your API keys and the active provider from environment variables.
+Put your provider and its API key in the environment, for example in a `.env` file:
+
+```env
+NODELLM_PROVIDER=openai
+OPENAI_API_KEY=sk-...
+```
+
+The ready-made `NodeLLM` instance reads them on first use:
 
 ```ts
 import "dotenv/config";
+import { NodeLLM } from "@node-llm/core";
+
+const llm = NodeLLM;
+```
+
+For production apps, or to use several providers at once, create your own instance:
+
+```ts
 import { createLLM } from "@node-llm/core";
 
-// Explicit initialization is recommended for production apps
 const llm = createLLM({ provider: "openai" });
 ```
 
-Alternatively, use the **Zero-Config** singleton for rapid prototyping. NodeLLM automatically reads your API keys and the active provider from environment variables:
-
-```ts
-import { NodeLLM } from "@node-llm/core";
-const llm = NodeLLM; // Exported singleton
-```
+See [Configuration](/getting-started/configuration) for every setting.
 
 ---
 
@@ -87,7 +96,7 @@ Real-time responses are essential for good UX.
 
 ```ts
 for await (const chunk of chat.stream("Write a poem")) {
-  process.stdout.write(chunk.content);
+  process.stdout.write(chunk.content || "");
 }
 ```
 
@@ -95,7 +104,7 @@ for await (const chunk of chat.stream("Write a poem")) {
 
 ## Next Steps
 
-- [Chat Features](/core-features/chat.html): Learn about history, system prompts, and JSON mode.
+- [Chat Features](/core-features/chat.html): Learn about history, system prompts, and more.
 - [Multimodal](/core-features/multimodal.html): Send images, audio, and documents.
-- [Tool Calling](/core-features/tools.html): Give your AI ability to execute code.
-- [Deterministic Testing](/core-features/testing): Setup reliable, zero-cost integration tests.
+- [Tool Calling](/core-features/tools.html): Let the model call your code.
+- [Deterministic Testing](/core-features/testing): Set up reliable tests that don't call a model.

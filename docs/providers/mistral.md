@@ -3,7 +3,7 @@ layout: default
 title: Mistral AI
 parent: Providers
 nav_order: 10
-description: Access Mistral AI's powerful language models including Mistral Large, Mistral Small, Codestral, and Pixtral for vision tasks.
+description: Use Mistral's models for chat, code, images, embeddings, transcription, speech and moderation.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.14.0+</span>
@@ -20,7 +20,7 @@ description: Access Mistral AI's powerful language models including Mistral Larg
 
 ---
 
-The Mistral provider offers access to Mistral AI's range of language models, from efficient small models to powerful large models with vision and code capabilities.
+The Mistral provider gives access to Mistral AI's models, from small and cheap to large, with vision, audio and code models.
 
 ---
 
@@ -35,6 +35,17 @@ const llm = createLLM({
 });
 ```
 
+### Custom Endpoint
+
+To route requests through a proxy, set `mistralApiBase` (or the `MISTRAL_API_BASE` environment variable):
+
+```ts
+const llm = createLLM({
+  provider: "mistral",
+  mistralApiBase: "https://my-proxy.example.com/v1"
+});
+```
+
 ---
 
 ## Specific Parameters
@@ -42,8 +53,7 @@ const llm = createLLM({
 You can pass Mistral-specific parameters using `.withParams()`.
 
 ```ts
-const chat = llm.chat("mistral-large-latest").withParams({
-  temperature: 0.7,
+const chat = llm.chat("mistral-large-latest").withTemperature(0.7).withParams({
   top_p: 0.9,
   safe_prompt: true
 });
@@ -57,12 +67,12 @@ const chat = llm.chat("mistral-large-latest").withParams({
   - `mistral-large-latest`: Most capable model for complex tasks.
   - `mistral-medium-latest`: Balanced performance and efficiency.
   - `mistral-small-latest`: Fast and cost-effective for simpler tasks.
-  - `codestral-latest`: Optimized for code generation and understanding.
-  - `pixtral-large-latest`: Vision-capable multimodal model.
+  - `mistral-5-flash`: Fast, and takes images.
+  - `codestral-latest`: For code. Mistral retires it on 2026-12-31.
   - `mistral-embed`: Text embedding model for semantic search.
 - **Tools**: Supported on all chat models.
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Conversations API, with nothing stored. See [Web Search](../core-features/web-search.md).
-- **Vision**: Supported via `pixtral-large-latest` model.
+- **Vision**: Images, on `mistral-5-flash` and `ministral-14b-latest`.
 - **Streaming**: Full streaming support for all chat models.
 - **Structured Output**: Supported via JSON schema definitions.
 - **Embeddings**: Supported via `mistral-embed` model.
@@ -80,7 +90,7 @@ import { createLLM } from "@node-llm/core";
 const llm = createLLM({ provider: "mistral" });
 
 const response = await llm
-  .chat("pixtral-large-latest")
+  .chat("mistral-5-flash")
   .ask("What's in this image?", { files: ["https://example.com/photo.jpg"] });
 
 console.log(response.content);

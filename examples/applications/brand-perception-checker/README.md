@@ -15,7 +15,7 @@ This application helps you see if AI models have the right impression of a brand
 
 ### Built with NodeLLM
 Using NodeLLM makes this much easier by handling the repetitive parts:
-- **Switch effortlessly**: Running GPT-4 and Claude-3 side-by-side with the same code.
+- **Switch effortlessly**: Running GPT and Claude side by side with the same code.
 - **Search tools**: A simple tool to fetch Google results without complex loops.
 - **Clean data**: Using Zod schemas to make sure the results are always ready for the dashboard.
 

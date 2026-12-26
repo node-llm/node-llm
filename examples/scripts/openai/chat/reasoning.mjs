@@ -7,10 +7,9 @@ async function main() {
     openaiApiKey: process.env.OPENAI_API_KEY
   });
 
-  // Use the o3-mini or o1 model
-  // Note: OpenAI reasoning models (o1/o3) do not currently return the full thinking text
-  // via the API. Instead, they provide "reasoning tokens" in the usage metadata.
-  const model = "o3-mini";
+  // OpenAI doesn't return the text of a model's reasoning here, only how many
+  // tokens it took, in the usage.
+  const model = "gpt-6.2-sol";
   const chat = llm.chat(model);
 
   console.log(`--- Reasoning with ${model} ---`);

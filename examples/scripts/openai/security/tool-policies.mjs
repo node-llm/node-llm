@@ -28,7 +28,7 @@ async function runExample() {
   });
 
   console.log("--- 🕵️ Scenario 1: Dry-Run Mode (Pre-flight Check) ---");
-  const dryRunChat = llm.chat("gpt-4o-mini").withTool(AdminDBTool).withToolExecution("dry-run");
+  const dryRunChat = llm.chat("gpt-6-luna").withTool(AdminDBTool).withToolExecution("dry-run");
 
   const plan = await dryRunChat.ask("Delete user #123 from the database");
   console.log("Model Intent:", plan.content);
@@ -37,7 +37,7 @@ async function runExample() {
 
   console.log("--- 🚦 Scenario 2: Confirm Mode (Human-in-the-loop) ---");
   const secureChat = llm
-    .chat("gpt-4o-mini")
+    .chat("gpt-6-luna")
     .withTool(AdminDBTool)
     .withToolExecution("confirm")
     .onConfirmToolCall(async (call) => {

@@ -31,7 +31,7 @@ async function main() {
     provider: "gemini",
     geminiApiKey: process.env.GEMINI_API_KEY
   });
-  const chat = llm.chat("gemini-1.5-flash").withTool(weatherTool);
+  const chat = llm.chat("gemini-flash-latest").withTool(weatherTool);
 
   console.log("Asking Gemini: What's the weather in Paris?");
   const response = await chat.ask("What's the weather in Paris?");

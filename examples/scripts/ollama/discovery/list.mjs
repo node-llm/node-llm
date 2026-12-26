@@ -23,7 +23,7 @@ async function main() {
 
     if (models.length === 0) {
       console.log("⚠️ No models found in your Ollama library.");
-      console.log("Run `ollama pull llama3` to get started.");
+      console.log("Run `ollama pull llama3.2` to get started.");
       return;
     }
 

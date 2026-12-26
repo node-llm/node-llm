@@ -5,9 +5,9 @@
 -- Run this if you're upgrading from a previous version of @node-llm/orm.
 --
 -- Usage:
---   1. Copy this file to your prisma/migrations/<timestamp>_add_agent_session/ folder
---   2. Run: npx prisma migrate resolve --applied <timestamp>_add_agent_session
---   Or simply run: npx prisma migrate dev --name add_agent_session
+--   1. Copy this file to prisma/migrations/<timestamp>_add_agent_session/migration.sql
+--   2. Run: npx prisma migrate deploy
+--   Or add the fields to schema.prisma and run: npx prisma migrate dev --name add_agent_session
 
 -- Create the AgentSession table
 CREATE TABLE IF NOT EXISTS "LlmAgentSession" (

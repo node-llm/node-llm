@@ -33,7 +33,7 @@ async function run() {
       args: [path.join(__dirname, "sampling-server.mjs")]
     },
     {
-      sampling: createLLMSamplingHandler(llm, "gpt-4o-mini")
+      sampling: createLLMSamplingHandler(llm, "gpt-6-luna")
     }
   );
 

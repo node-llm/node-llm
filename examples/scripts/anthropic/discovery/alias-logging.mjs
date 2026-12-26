@@ -8,16 +8,16 @@ async function main() {
   });
   console.log("=== Model Alias Resolution Logging ===\n");
 
-  console.log("1. Using alias 'claude-3-5-haiku':");
-  const chat1 = llm.chat("claude-3-5-haiku");
+  console.log("1. Using alias 'claude-haiku-5.5':");
+  const chat1 = llm.chat("claude-haiku-5.5");
   console.log(`   Resolved to: ${chat1.modelId}\n`);
 
-  console.log("2. Using alias 'claude-sonnet-4-5':");
-  const chat2 = llm.chat("claude-sonnet-4-5");
+  console.log("2. Using alias 'claude-sonnet-5.6':");
+  const chat2 = llm.chat("claude-sonnet-5.6");
   console.log(`   Resolved to: ${chat2.modelId}\n`);
 
-  console.log("3. Using direct model ID 'claude-3-haiku-20240307':");
-  const chat3 = llm.chat("claude-3-haiku-20240307");
+  console.log("3. Using direct model ID 'claude-opus-5-6':");
+  const chat3 = llm.chat("claude-opus-5-6");
   console.log(`   Resolved to: ${chat3.modelId}\n`);
 
   console.log("4. Using unknown alias 'my-custom-model':");

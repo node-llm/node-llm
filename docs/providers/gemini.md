@@ -3,7 +3,7 @@ layout: default
 title: Gemini
 parent: Providers
 nav_order: 2
-description: Leverage Google's powerful multimodal capabilities with native support for image, audio, and video processing alongside long-context reasoning.
+description: Use Google's Gemini models with text, images, PDFs, audio and video, and make pictures, video, music and speech.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.0.0+</span>
@@ -73,21 +73,22 @@ const chat = llm.chat("gemini-pro-latest").withParams({
 ## Features
 
 - **Models**: `gemini-pro-latest`, `gemini-flash-latest`, `gemini-flash-lite-latest`.
-- **Multimodal**: Supports images, audio, and video files directly.
+- **Multimodal**: Takes images, PDFs, audio and video files.
 - **Tools**: Supported.
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Google Search. Google asks you to show the search suggestions in `answer.metadata.searchSuggestions`. See [Web Search](../core-features/web-search.md).
 - **System Instructions**: Supported.
 - **Structured Output**: Native JSON schema support.
-- **Embeddings**: Vector generation via `text-embedding-004`.
+- **Embeddings**: Vector generation via `gemini-embedding-001`.
 - **Image Generation**: Nano Banana (Gemini image models) via `llm.paint()`.
 - **Video and Music Generation**: Gemini Omni via `llm.generateVideo()` and Lyria via `llm.generateMusic()`.
+- **Text to Speech** (v1.28.0+): Gemini TTS via `llm.speak()`.
 - **Transcription**: Audio transcription via Gemini's multimodal `generateContent` endpoint.
 
 ---
 
 ## Video Support
 
-Gemini is unique in its ability to natively process video files.
+Gemini takes video files as they are.
 
 ```ts
 await chat.ask("What happens in this video?", {
@@ -103,7 +104,7 @@ Generate vector embeddings using Gemini's embedding models.
 
 ```ts
 const embedding = await llm.embed("The concept of general relativity", {
-  model: "text-embedding-004"
+  model: "gemini-embedding-001"
 });
 
 console.log(embedding.vector); // number[]

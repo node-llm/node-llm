@@ -10,7 +10,7 @@ import { createLLM } from "../../../../packages/core/dist/index.js";
 async function main() {
   const llm = createLLM({
     provider: "bedrock",
-    region: process.env.AWS_REGION || "us-east-1",
+    bedrockRegion: process.env.AWS_REGION || "us-east-1",
   });
 
   const modelId = "amazon.nova-lite-v1:0";
