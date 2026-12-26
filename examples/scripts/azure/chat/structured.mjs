@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { NodeLLM, z } from "../../../../packages/core/dist/index.js";
 
-const deployment = process.env.AZURE_MODEL || "gpt-4o";
+const deployment = process.env.AZURE_MODEL || "gpt-6.2-sol";
 
 async function main() {
   const llm = NodeLLM.withProvider("azure");
@@ -18,8 +18,8 @@ async function main() {
     .chat(deployment)
     .withSchema(recipe)
     .ask("Give me a simple recipe for a peanut butter sandwich.");
-  console.log("Recipe:", response.parsed.name);
-  console.log(JSON.stringify(response.parsed, null, 2));
+  console.log("Recipe:", response.data.name);
+  console.log(JSON.stringify(response.data, null, 2));
 
   console.log("\n--- JSON mode ---");
   const json = await llm

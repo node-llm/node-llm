@@ -101,8 +101,8 @@ Resolve server-side prompt templates with arguments:
 
 ```typescript
 const prompts = await mcp.discoverPrompts({ filter: ["analyze-code"] });
-const resolved = await prompts[0].get({ path: "src/index.ts" });
-console.log(resolved.messages[0].content.text);
+const messages = await prompts[0].getMessages({ path: "src/index.ts" });
+await llm.chat().addMessages(messages).ask("Go ahead.");
 ```
 
 ### 📂 Resources

@@ -69,28 +69,28 @@ async function main() {
   });
   // Example 1: Single tool
   console.log("=== Example 1: Single Tool ===");
-  const chat1 = llm.chat("gpt-4o-mini").withTool(WeatherTool);
+  const chat1 = llm.chat("gpt-6-luna").withTool(WeatherTool);
   const response1 = await chat1.ask("What's the weather in Paris?");
   console.log("\nFinal Answer:", response1.content);
   console.log("\n");
 
   // Example 2: Multiple tools
   console.log("=== Example 2: Multiple Tools ===");
-  const chat2 = llm.chat("gpt-4o-mini").withTools([WeatherTool, TimeTool]);
+  const chat2 = llm.chat("gpt-6-luna").withTools([WeatherTool, TimeTool]);
   const response2 = await chat2.ask("What's the weather and current time in Tokyo?");
   console.log("\nFinal Answer:", response2.content);
   console.log("\n");
 
   // Example 3: Tool with different parameters
   console.log("=== Example 3: Tool with Unit Parameter ===");
-  const chat3 = llm.chat("gpt-4o-mini").withTool(WeatherTool);
+  const chat3 = llm.chat("gpt-6-luna").withTool(WeatherTool);
   const response3 = await chat3.ask("What's the weather in New York in Fahrenheit?");
   console.log("\nFinal Answer:", response3.content);
   console.log("\n");
 
   // Example 4: Sequential Tool Calls
   console.log("=== Example 4: Sequential Tool Calls ===");
-  const chat4 = llm.chat("gpt-4o-mini").withTools([WeatherTool, TimeTool]);
+  const chat4 = llm.chat("gpt-6-luna").withTools([WeatherTool, TimeTool]);
   const response4 = await chat4.ask(
     "Compare the weather in London and Berlin, and tell me the time in both cities."
   );
@@ -99,14 +99,14 @@ async function main() {
 
   // Example 5: Calculator Tool
   console.log("=== Example 5: Calculator Tool ===");
-  const chat5 = llm.chat("gpt-4o-mini").withTool(CalculatorTool);
+  const chat5 = llm.chat("gpt-6-luna").withTool(CalculatorTool);
   const response5 = await chat5.ask("What is (15 * 8) + (100 / 4)?");
   console.log("\nFinal Answer:", response5.content);
   console.log("\n");
 
   // Example 6: Tool with conversation context
   console.log("=== Example 6: Tool with Conversation Context ===");
-  const chat6 = llm.chat("gpt-4o-mini").withTool(WeatherTool);
+  const chat6 = llm.chat("gpt-6-luna").withTool(WeatherTool);
 
   await chat6.ask("I'm planning a trip to Rome.");
   const response6 = await chat6.ask("What's the weather like there?");

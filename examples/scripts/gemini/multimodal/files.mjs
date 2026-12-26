@@ -10,7 +10,7 @@ async function main() {
     provider: "gemini",
     geminiApiKey: process.env.GEMINI_API_KEY
   });
-  const chat = llm.chat("gemini-2.0-flash");
+  const chat = llm.chat("gemini-flash-latest");
 
   console.log("Analyzing local project files with Gemini context...");
   const response = await chat.ask("Summarize these files.", {

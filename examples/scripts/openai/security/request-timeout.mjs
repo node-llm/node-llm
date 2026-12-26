@@ -17,7 +17,7 @@ async function main() {
     requestTimeout: 45000 // 45 seconds for all requests
   });
 
-  const chat = llm.chat("gpt-4o-mini");
+  const chat = llm.chat("gpt-6-luna");
 
   console.log("Example 1: Using global timeout (45s)");
   try {
@@ -34,7 +34,7 @@ async function main() {
   // ============================================
 
   // Override timeout for a specific chat instance
-  const longRunningChat = llm.chat("gpt-4o-mini", {
+  const longRunningChat = llm.chat("gpt-6-luna", {
     requestTimeout: 120000 // 2 minutes for this chat
   });
 

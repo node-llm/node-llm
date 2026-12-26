@@ -129,7 +129,7 @@ async function run() {
     console.log(`[Tools] Discovered ${tools.length} database tools\n`);
 
     const llm = createLLM({ provider: "openai" });
-    const chat = llm.chat("gpt-4o-mini").withTools(tools);
+    const chat = llm.chat("gpt-6-luna").withTools(tools);
 
     const agent = new SimpleAgent();
 

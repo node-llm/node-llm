@@ -10,7 +10,7 @@ async function main() {
     anthropicApiKey: process.env.ANTHROPIC_API_KEY
   });
   console.log("Creating chat with Streaming...");
-  const chat = llm.chat("claude-3-haiku-20240307");
+  const chat = llm.chat("claude-haiku-5-5");
 
   console.log("Streaming response for: 'Write a haiku about code'");
   console.log("\n--- Start of Stream ---\n");

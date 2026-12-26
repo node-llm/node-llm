@@ -32,7 +32,7 @@ async function main() {
   // ============================================
 
   console.log("\n=== Example 1: Using Global Limits ===");
-  const chat = llm.chat("gpt-4o-mini");
+  const chat = llm.chat("gpt-6-luna");
 
   try {
     const response = await chat.ask("Explain quantum computing briefly");

@@ -21,8 +21,8 @@ async function main() {
   );
 
   // 2. Inspect Specific Model
-  console.log("\n--- Checking 'gemini-2.0-flash' ---");
-  const model = llm.models.find("gemini-2.0-flash");
+  console.log("\n--- Checking 'gemini-flash-latest' ---");
+  const model = llm.models.find("gemini-flash-latest");
 
   if (model) {
     console.log(`Context Window: ${model.context_window}`);

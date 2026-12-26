@@ -9,15 +9,14 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /**
  * Gemini Inline Image Support ("Nano Banana")
  * 
- * Verifies that Gemini 2.5 Flash Image surfaces inline images as attachments.
+ * Shows that a Gemini image model's pictures come back as attachments in a chat.
  */
 
 async function main() {
-  // Confirmed available: gemini-2.5-flash-image, nano-banana-pro-preview
-  const model = process.env.GEMINI_IMAGE_MODEL || "gemini-2.5-flash-image";
+  const model = process.env.GEMINI_IMAGE_MODEL || "gemini-nano-banana-3";
   
   const llm = NodeLLM.withProvider("gemini", {
-    apiKey: process.env.GEMINI_API_KEY
+    geminiApiKey: process.env.GEMINI_API_KEY
   });
 
   const chat = llm.chat(model);

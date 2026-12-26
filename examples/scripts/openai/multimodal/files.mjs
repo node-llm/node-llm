@@ -10,7 +10,7 @@ async function main() {
     provider: "openai",
     openaiApiKey: process.env.OPENAI_API_KEY
   });
-  const chat = llm.chat("gpt-4o");
+  const chat = llm.chat("gpt-6.2-sol");
 
   console.log("Analyzing multiple project files (README + code)...\n");
 

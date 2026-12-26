@@ -92,7 +92,7 @@ async function run() {
   }
 
   const llm = createLLM({ provider: "openai" }); 
-  const chat = llm.chat("gpt-4o-mini").withTools([new GitHubMCPTool()]);
+  const chat = llm.chat("gpt-6-luna").withTools([new GitHubMCPTool()]);
 
   console.log("--- Starting GitHub MCP Test ---");
   

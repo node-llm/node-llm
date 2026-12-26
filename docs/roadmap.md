@@ -13,6 +13,13 @@ NodeLLM is evolving to support more complex AI-native Node.js applications.
 ### ✅ RECENTLY RELEASED
 {: .no_toc }
 
+- **[Long Conversations](/core-features/long-conversations)**: `withCompaction()` summarizes older messages before a chat outgrows its model, and `queue()` adds messages while it works, in core and the ORM (`1.31.0`).
+- **[Chat on Google Vertex AI](/providers/vertex) & [Images on Azure](/providers/azure)**: Gemini, Claude, Mistral and partner models through Google Cloud, and GPT Image and FLUX deployments (`1.30.0`).
+- **[Web Search with Citations](/core-features/web-search)**: `withWebSearch()` with each provider's own search (`1.29.0`).
+- **[Text to Speech](/core-features/text-to-speech)**: `speak()` on most providers, with word timestamps where the provider has them, and an ElevenLabs provider (`1.28.0`).
+- **[Video, Music and Images](/core-features/video-and-music)**: `generateVideo()` and `generateMusic()`, and Nano Banana pictures on Gemini and Vertex AI (`1.26.0`–`1.27.0`).
+- **[Tool Call Wrapping, Exclusive Tools & Token Counting](/core-features/tools)**: `aroundToolCall()`, `exclusive` tools, `withDropUnsupported()` and `countTokens()` (`1.25.0`).
+- **[Prisma 6 and 7](/orm/)**: the ORM works with Prisma 5, 6 and 7 (`@node-llm/orm` `0.13.0`).
 - **[Lead & Worker Subagents (`runAgents`, `agentsTool`, `Agent.toTool`)](/core-features/agents)**: Parallel multi-agent fan-out with shared `maxCost` and `AbortSignal` propagation, depth limits, and `beforeSubagentRequest`/`afterSubagentResponse` hooks (`1.22.0`–`1.23.1`).
 - **[Per-Step Model Routing (`routeModel`) & `usageByModel`](/core-features/chat)**: Route each turn of `ask()` or `stream()` dynamically across models while keeping prompt caching and per-model usage tracking (`1.23.0`).
 - **[Model Fallbacks & Network Retry](/advanced/error-handling)**: `chat.withFallbacks()` with `onFallback` middleware hooks, fallback-safe capability filtering, and automatic `NetworkError` retries (`1.20.0`–`1.22.0`).
@@ -41,11 +48,10 @@ Measuring the quality of non-deterministic LLM outputs is hard. We are exploring
 
 ### 📂 Expanded Example Library
 
-We learn by doing. We will double down on high-quality, full-stack reference implementations covering:
+The [HR Chatbot](https://github.com/node-llm/node-llm/tree/main/examples/applications/hr-chatbot-rag) shows how to chat with your documents. Next, we want full examples for:
 
-- **RAG Knowledge Base**: A verified pattern for "Chat with your Docs".
 - **Voice Interface**: Real-time audio-in/audio-out.
-- **Local-First Agent**: Zero-latency offline agents using Ollama + Llama 3.
+- **Local-First Agent**: Agents that run offline with Ollama.
 
 ---
 

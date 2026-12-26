@@ -6,7 +6,7 @@ async function main() {
     provider: "openrouter",
     openrouterApiKey: process.env.OPENROUTER_API_KEY
   });
-  const chat = llm.chat("gpt-4o-mini");
+  const chat = llm.chat("openai/gpt-6-luna");
 
   // 1. Standard Request
   console.log("--- Standard Request ---");

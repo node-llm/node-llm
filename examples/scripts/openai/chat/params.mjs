@@ -6,7 +6,7 @@ async function main() {
     provider: "openai",
     openaiApiKey: process.env.OPENAI_API_KEY
   });
-  const chat = llm.chat("gpt-4o-mini");
+  const chat = llm.chat("gpt-6-luna");
 
   console.log("--- Standard Request with withParams ---");
 

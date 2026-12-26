@@ -10,19 +10,19 @@ async function main() {
 
   console.log("1. Enable debug mode programmatically:");
 
-  const chat = llm.chat("claude-3-5-haiku");
+  const chat = llm.chat("claude-haiku-5-5");
   console.log(`Created chat with model: ${chat.modelId}`);
   console.log("(Debug logs should appear above showing model resolution)\n");
 
   console.log("2. Disable debug mode:");
 
-  const chat2 = llm.chat("claude-3-5-haiku");
+  const chat2 = llm.chat("claude-haiku-5-5");
   console.log(`Created chat with model: ${chat2.modelId}`);
   console.log("(No debug logs should appear)\n");
 
   console.log("3. Debug mode in scoped provider:");
   const scopedWithDebug = NodeLLM.withProvider("anthropic", { debug: true });
-  const chat3 = scopedWithDebug.chat("claude-3-5-haiku");
+  const chat3 = scopedWithDebug.chat("claude-haiku-5-5");
   console.log(`Scoped chat model: ${chat3.modelId}`);
   console.log("(Debug logs should appear for scoped instance only)\n");
 }

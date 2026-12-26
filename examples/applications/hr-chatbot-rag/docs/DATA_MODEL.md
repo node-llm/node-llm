@@ -24,7 +24,7 @@ The schema is designed to separate **State** (Chat/Message) from **Execution** (
   "id": "chat_123",
   "instructions": "You are a helpful HR Assistant. Answer using the Employee Handbook.",
   "provider": "openai",
-  "model": "gpt-4o",
+  "model": "gpt-6.2-sol",
   "metadata": { "userId": "user_456" }
 }
 ```
@@ -92,7 +92,7 @@ All 3 requests map to **one** `AssistantMessage` (the final answer), but `Assist
 ```json
 {
   "provider": "openai",
-  "model": "gpt-4o",
+  "model": "gpt-6.2-sol",
   "statusCode": 200,
   "duration": 450, // ms
   "inputTokens": 800,

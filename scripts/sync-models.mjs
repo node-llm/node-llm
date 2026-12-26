@@ -546,10 +546,10 @@ You can access this data programmatically using the registry:
 import { NodeLLM } from "@node-llm/core";
 
 // Look up a model in the bundled registry (no network call)
-const model = NodeLLM.models.find("gpt-4o");
+const model = NodeLLM.models.find("gpt-6.2-sol");
 
-console.log(model?.context_window); // 128000
-console.log(model?.pricing?.text_tokens?.standard?.input_per_million); // 2.5
+console.log(model?.context_window); // 1050000
+console.log(model?.pricing?.text_tokens?.standard?.input_per_million); // 2
 console.log(model?.capabilities); // ["streaming", "chat", "vision", ...]
 
 // Every model in the registry
@@ -578,22 +578,22 @@ const visionModel = allModels.find(m =>
 
 ## Model Aliases
 
-\`NodeLLM\` uses aliases (defined strictly in \`packages/core/src/aliases.ts\`) for convenience, mapping common names to specific provider-specific versions. This allows you to use a generic name like \`"gpt-4o"\` or \`"claude-3-5-sonnet"\` and have it resolve to the correct ID for your configured provider.
+\`NodeLLM\` uses aliases (defined strictly in \`packages/core/src/aliases.ts\`) for convenience, mapping common names to specific provider-specific versions. This allows you to use a generic name like \`"claude-sonnet-5.6"\` and have it resolve to the correct ID for your configured provider.
 
 ### How It Works
 
-Aliases abstract away the specific model ID strings required by different providers. For example, \`claude-3-5-sonnet\` might map to:
+Aliases abstract away the specific model ID strings required by different providers. For example, \`claude-sonnet-5.6\` might map to:
 
-- **Anthropic**: \`claude-3-5-sonnet-20241022\`
-- **OpenRouter**: \`anthropic/claude-3.5-sonnet\`
+- **Anthropic**: \`claude-sonnet-5-6\`
+- **OpenRouter**: \`anthropic/claude-sonnet-5.6\`
 
-When you call a method like \`NodeLLM.chat("claude-3-5-sonnet")\`, \`NodeLLM\` checks the configured provider and automatically resolves the alias.
+When you call a method like \`NodeLLM.chat("claude-sonnet-5.6")\`, \`NodeLLM\` checks the configured provider and automatically resolves the alias.
 
 \`\`\`ts
 // Using Anthropic provider
 const llm = createLLM({ provider: "anthropic" });
-const chat = llm.chat("claude-3-5-sonnet"); 
-// Resolves internally to "claude-3-5-sonnet-20241022" (or latest stable version)
+const chat = llm.chat("claude-sonnet-5.6"); 
+// Resolves internally to "claude-sonnet-5-6"
 \`\`\`
 
 ### Provider-Specific Resolution
@@ -603,9 +603,10 @@ If an alias exists for multiple providers, the resolution depends entirely on th
 \`\`\`json
 // Example aliases.ts structure
 {
-  "gemini-flash": {
-    "gemini": "gemini-1.5-flash-001",
-    "openrouter": "google/gemini-1.5-flash-001"
+  "claude-haiku-5.5": {
+    "anthropic": "claude-haiku-5-5",
+    "bedrock": "anthropic.claude-haiku-5-5",
+    "openrouter": "anthropic/claude-haiku-5.5"
   }
 }
 \`\`\`
@@ -614,7 +615,7 @@ This ensures your code remains portable across providers without changing the mo
 
 ### Prioritization
 
-\`NodeLLM\` prioritizes exact ID matches first (if you pass a specific ID like \`"gpt-4-0613"\`, it uses it). If no exact match or known ID is found, it attempts to resolve it as an alias.
+A name that is an alias for your provider is replaced by the ID it stands for. Any other name is sent as you wrote it.
 
 ### Programmatic Access
 
@@ -624,15 +625,15 @@ You can access the alias mappings programmatically for validation or UI purposes
 import { MODEL_ALIASES, resolveModelAlias } from "@node-llm/core";
 
 // Check if an alias exists
-const isValidAlias = "claude-3-5-haiku" in MODEL_ALIASES;
+const isValidAlias = "claude-haiku-5.5" in MODEL_ALIASES;
 
 // Get all providers supporting an alias
-const providers = Object.keys(MODEL_ALIASES["claude-3-5-haiku"]);
-// => ["anthropic", "openrouter"]
+const providers = Object.keys(MODEL_ALIASES["claude-haiku-5.5"]);
+// => ["anthropic", "azure", "bedrock", "openrouter", ...]
 
 // Resolve alias for a specific provider
-const resolved = resolveModelAlias("claude-3-5-haiku", "anthropic");
-// => "claude-3-5-haiku-20241022"
+const resolved = resolveModelAlias("claude-haiku-5.5", "anthropic");
+// => "claude-haiku-5-5"
 
 // List all available aliases
 const allAliases = Object.keys(MODEL_ALIASES);

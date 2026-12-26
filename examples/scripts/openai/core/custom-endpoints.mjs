@@ -15,7 +15,7 @@ async function main() {
   console.log("=== Custom Endpoint Example ===\n");
 
   try {
-    const chat = llm.chat("gpt-4o-mini");
+    const chat = llm.chat("gpt-6-luna");
     const response = await chat.ask("What is an API gateway?");
     console.log("Response:", response.content);
   } catch (error) {

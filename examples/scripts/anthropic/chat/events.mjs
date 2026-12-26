@@ -11,7 +11,7 @@ async function main() {
   console.log("Creating chat with event handlers...");
 
   const chat = llm
-    .chat("claude-3-haiku-20240307")
+    .chat("claude-haiku-5-5")
     .onNewMessage(() => {
       console.log(">> New message started");
     })

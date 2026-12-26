@@ -12,7 +12,7 @@ async function main() {
 
   // You can set a system prompt using .withSystemPrompt() or in options
   const chat = llm
-    .chat("claude-3-haiku-20240307")
+    .chat("claude-haiku-5-5")
     .withSystemPrompt("You are a helpful assistant who speaks like a pirate. Arrr!");
 
   console.log("Sending message: 'Tell me a joke'");

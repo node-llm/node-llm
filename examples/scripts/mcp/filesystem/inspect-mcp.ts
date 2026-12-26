@@ -44,7 +44,7 @@ async function run() {
     console.log(`[Registry] Discovered ${tools.length} filesystem tools.`);
 
     const llm = createLLM({ provider: "openai" });
-    const chat = llm.chat("gpt-4o-mini").withTools(tools);
+    const chat = llm.chat("gpt-6-luna").withTools(tools);
 
     // 3. Perform a multi-step audit
     console.log("Status: AI is exploring the codebase using the discovered tools...\n");

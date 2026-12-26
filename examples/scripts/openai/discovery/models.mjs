@@ -13,8 +13,8 @@ async function main() {
   console.table(models.slice(0, 5).map((m) => ({ ID: m.id, Context: m.context_window })));
 
   // 2. Inspect Specific Model Capabilities
-  console.log("\n--- Checking 'gpt-4o' ---");
-  const model = NodeLLM.models.find("gpt-4o");
+  console.log("\n--- Checking 'gpt-6.2-sol' ---");
+  const model = NodeLLM.models.find("gpt-6.2-sol");
 
   if (model) {
     console.log(`Context Window: ${model.context_window}`);

@@ -18,7 +18,7 @@ async function main() {
   // It reads process.env at load time and stores it.
   console.log("1. Default Instance");
   try {
-    const chat = NodeLLM.chat("gpt-4o-mini");
+    const chat = NodeLLM.chat("gpt-6-luna");
     console.log(`Using default instance: ${chat.modelId}`);
     // await chat.ask("Hi"); // Only if OPENAI_API_KEY is set
   } catch (e) {

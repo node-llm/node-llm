@@ -23,8 +23,8 @@ async function main() {
     .withSchema(recipeSchema)
     .ask("Give me a simple recipe for a peanut butter sandwich.");
 
-  console.log("Parsed Recipe Name:", response.parsed.name);
-  console.log("JSON:", JSON.stringify(response.parsed, null, 2));
+  console.log("Parsed Recipe Name:", response.data.name);
+  console.log("JSON:", JSON.stringify(response.data, null, 2));
 
   // --- Example 2: Using Manual JSON Schema ---
   const manualSchema = {
@@ -43,8 +43,8 @@ async function main() {
     .withSchema(manualSchema)
     .ask("Create a high priority task for sending a weekly report by Friday.");
 
-  console.log("Parsed Action Item:", response2.parsed.action_item);
-  console.log("JSON:", JSON.stringify(response2.parsed, null, 2));
+  console.log("Parsed Action Item:", response2.data.action_item);
+  console.log("JSON:", JSON.stringify(response2.data, null, 2));
 
   // --- Example 3: JSON Response Format ---
   console.log("\n--- JSON Response Format ---");

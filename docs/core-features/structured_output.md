@@ -22,11 +22,11 @@ description: Force models to return strictly validated JSON data using Zod schem
 
 Ensure the AI returns data exactly matching a specific structure. `NodeLLM` supports strict schema validation using **Zod** (recommended) or manual JSON schemas.
 
-This feature abstracts the provider-specific implementations (like OpenAI's `json_schema`, Gemini's `responseJsonSchema`, or Anthropic's tool-use workarounds) into a single, unified API.
+The same call works on every provider: NodeLLM uses OpenAI's `json_schema`, Gemini's `responseJsonSchema`, Anthropic's `output_config.format` or whatever else the provider offers.
 
 {: .highlight }
 
-> **See it in action:** The [Brand Perception Checker](https://github.com/node-llm/node-llm/tree/main/examples/applications/brand-perception-checker) demonstrates utilizing rigorous Zod schemas to extract consistent semantic profiles across multiple providers simultaneously.
+> **See it in action:** The [Brand Perception Checker](https://github.com/node-llm/node-llm/tree/main/examples/applications/brand-perception-checker) uses Zod schemas to get the same brand profile from several providers.
 
 ---
 
@@ -45,7 +45,7 @@ const personSchema = z.object({
   hobbies: z.array(z.string()).describe("List of hobbies")
 });
 
-const chat = NodeLLM.chat("gpt-5-mini");
+const chat = NodeLLM.chat("gpt-6-luna");
 
 // Use .withSchema() to enforce the structure
 const response = await chat
@@ -88,7 +88,7 @@ chat.withSchema(Schema.fromJson("person", schema, { strict: false }));
 `Schema.fromZod(name, zodSchema, { strict: false })` does the same for a Zod schema.
 
 ```ts
-// OpenAI 100% Strict Mode enabled automatically
+// Strict mode is on by default
 const schema = {
   type: "object",
   properties: {
@@ -108,7 +108,7 @@ console.log(response.data); // { name: "...", age: ... }
 
 ## JSON Mode
 
-If you just need valid JSON but don't want to enforce a rigid schema, you can enable JSON mode. This instructs the model to return valid JSON but gives it more freedom with the structure.
+To get valid JSON of any shape, use JSON mode. When you know the shape, a schema is more reliable.
 
 ```ts
 chat.withRequestOptions({
@@ -127,7 +127,7 @@ console.log(response.data); // { greeting: "..." } or whatever keys it chose
 | :------------ | :----------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | **OpenAI**    | `response_format: { type: "json_schema" }` | Fully supported with strict adherence.                                                                          |
 | **Gemini**    | `responseJsonSchema`                       | Supported natively.                                                                                             |
-| **Anthropic** | `output_config.format` (structured outputs) | On Claude Fable and Mythos 5, Opus 5 and 4.8, Sonnet 5, Haiku 5 and 4.5 (and Opus 4.5 and 4.1), the answer is held to the schema. Constraints Anthropic doesn't take, such as `min`, `max` and lengths, are left out of what is sent and still checked by Zod. Older models, and schemas with records or self-references, get the schema in the system prompt with an instruction to respond only with matching JSON. |
+| **Anthropic** | `output_config.format` (structured outputs) | On every Claude 5 model, Opus 4.8, 4.5 and 4.1, and Haiku 4.5, the answer is held to the schema. Constraints Anthropic doesn't take, such as `min`, `max` and lengths, are left out of what is sent and still checked by Zod. Older models, and schemas with records or self-references, get the schema in the system prompt with an instruction to respond only with matching JSON. |
 
 ---
 
@@ -185,7 +185,7 @@ To have the model fix its answer instead, add the self-correction middleware bel
 
 ## 🛡️ Automating Schema Correction (Middleware) <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.15.0+</span>
 
-Even with strict schemas, non-OpenAI models (like Claude, Gemini, or local models) can occasionally hallucinate invalid JSON or skip required fields.
+Models without strict schemas, such as many local ones, sometimes return invalid JSON or skip a required field. Limits a provider doesn't enforce, such as a number's `max`, can be missed on any model.
 
 You can use the **Schema Self-Correction Middleware** to handle this automatically. If validation fails, `NodeLLM` will catch the error, send it back to the LLM as feedback, and retry the request up to `maxRetries` times.
 
@@ -196,7 +196,7 @@ import { NodeLLM, SchemaSelfCorrection, z } from "@node-llm/core";
 
 const schema = z.object({ age: z.number() });
 
-const chat = NodeLLM.chat("claude-sonnet-5", {
+const chat = NodeLLM.chat("claude-sonnet-5-6", {
   // Add the self-correction middleware
   middlewares: [
     SchemaSelfCorrection({ maxRetries: 2 })
@@ -207,10 +207,10 @@ const chat = NodeLLM.chat("claude-sonnet-5", {
 // will automatically re-prompt: "Error: Expected number, received string at 'age'. Please fix."
 const response = await chat.ask("Get age");
 
-console.log(response.data.age); // Guaranteed to be a number or throws after max retries
+console.log(response.data.age); // a number; throws if it still doesn't match after the retries
 ```
 
 ### Why use this?
-- **Reliability**: Turn every provider into a "Strict Output" provider.
+- **Reliability**: A model that misses the schema once usually gets it right on the second try.
 - **Clean Logic**: No more manual `try/catch` and retry loops in your application code.
 - **Feedback Loop**: Providing the exact Zod error to the LLM is more effective than generic "Fix this" prompts.

@@ -29,7 +29,7 @@ import { createLLM } from "@node-llm/core";
 
 const llm = createLLM({ provider: "anthropic" });
 
-const chat = llm.chat("claude-sonnet-4-5").withCompaction();
+const chat = llm.chat("claude-sonnet-5-6").withCompaction();
 ```
 
 It is off unless you turn it on, and works with every provider, for `ask()` and `stream()`, and between the tool rounds of one long turn.
@@ -52,7 +52,7 @@ It is off unless you turn it on, and works with every provider, for `ask()` and 
 An economical model often writes good summaries:
 
 ```ts
-chat.withCompaction({ atTokens: 100_000, model: "claude-haiku-4-5" });
+chat.withCompaction({ atTokens: 100_000, model: "claude-haiku-5-5" });
 ```
 
 The model's window comes from the model registry. For a model it doesn't know, pass `atTokens`; without it, such a chat is not compacted, and NodeLLM logs a warning once.
@@ -78,7 +78,7 @@ chat.onCompaction(({ summary, covered, tokens, usage }) => {
 ```ts
 const saved = { messages: chat.history, compaction: chat.compaction };
 
-const later = llm.chat("claude-sonnet-4-5", {
+const later = llm.chat("claude-sonnet-5-6", {
   messages: [...saved.messages],
   compaction: { resume: saved.compaction }
 });
@@ -143,8 +143,8 @@ chat.queuedMessages; // what is still waiting, oldest first
 import { Agent, createLLM } from "@node-llm/core";
 
 class Researcher extends Agent {
-  static model = "claude-sonnet-4-5";
-  static compaction = { atTokens: 100_000, model: "claude-haiku-4-5" };
+  static model = "claude-sonnet-5-6";
+  static compaction = { atTokens: 100_000, model: "claude-haiku-5-5" };
 }
 
 const agent = new Researcher({ llm: createLLM({ provider: "anthropic" }) });
@@ -163,8 +163,8 @@ Agents also have `onCompaction()`, `compaction`, `queuedMessages` and `takeQueue
 const working = chat.ask("Research our three competitors and write a report");
 chat.queue("Leave out Acme, they closed last year");
 
-const last = await working; // the row of the last answer
-const rows = await chat.messages(); // every question and answer, in order
+const last = await working; // the database row of the last answer
+const rows = await chat.messages(); // every row, in order (an ORM method; core chats have chat.history)
 ```
 
 A queued message is saved when it joins, and until then it lives in memory. An answer it follows gets a row of its own. When it joins after tool results, the row before it holds the tool calls and may have no text. `images` and `files` go to the model, and only the text is saved, as with `ask()`.

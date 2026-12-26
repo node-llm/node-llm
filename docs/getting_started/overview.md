@@ -21,7 +21,7 @@ description: High-level overview of NodeLLM components, design principles, and h
 
 ---
 
-`NodeLLM` provides a seamless, unified interface for interacting with multiple Large Language Model (LLM) providers. Whether you are building a simple chat bot or a complex multi-modal agentic workflow, `NodeLLM` abstracts away the provider-specific complexities.
+`NodeLLM` gives you one interface to many Large Language Model (LLM) providers. The same code works for a simple chat bot or an agent with tools, and the differences between providers stay out of your app.
 
 ---
 
@@ -34,12 +34,12 @@ Understanding these components will help you use the framework effectively.
 The primary interface for conversational AI. `NodeLLM.chat()` creates a stateful object that manages conversation history.
 
 ```ts
-const chat = llm.chat("gpt-5");
+const chat = llm.chat("gpt-6.2-sol");
 ```
 
 ### Providers
 
-Adapters that translate the unified `NodeLLM` format into provider-specific API calls (OpenAI, Anthropic, Gemini). You rarely interact with them directly; the library handles this based on the model ID you choose.
+Adapters that translate the unified `NodeLLM` format into provider-specific API calls (OpenAI, Anthropic, Gemini). You rarely use them directly: set `provider` (or `NODELLM_PROVIDER`), and NodeLLM picks the right one.
 
 ### Tools
 
@@ -47,11 +47,11 @@ Functions that the AI can execute. You define the schema and the handler, and `N
 
 ### Configuration
 
-Global settings for API keys and defaults.
+API keys and defaults for an instance.
 
 ```ts
 const llm = createLLM({
-  openaiApiKey: "sk-...",
+  openaiApiKey: process.env.OPENAI_API_KEY,
   provider: "openai"
 });
 ```
@@ -82,10 +82,9 @@ NodeLLM supports two primary styles of configuration to match your preferred arc
 Ideal for step-by-step configuration and readable "action" chains.
 
 ```ts
-const chat = NodeLLM.chat("claude-sonnet-5")
+const chat = NodeLLM.chat("claude-sonnet-5-6")
   .withInstructions("You are a logic expert")
-  .withTemperature(0.2)
-  .withThinking({ budget: 16000 });
+  .withThinking({ effort: "high" });
 
 await chat.ask("Solve this puzzle");
 ```
@@ -98,9 +97,8 @@ Ideal for integrations that pass configuration dynamically or from a centralized
 
 ```ts
 // All options can be passed together at initialization
-const chat = NodeLLM.chat("gpt-5", {
+const chat = NodeLLM.chat("gpt-6.2-sol", {
   systemPrompt: "You are a helpful assistant",
-  temperature: 0.7,
   maxTokens: 500,
   thinking: { effort: "high" },
   headers: { "X-Tenant-ID": "123" }
@@ -108,7 +106,7 @@ const chat = NodeLLM.chat("gpt-5", {
 
 // Or per-request for granular override
 await chat.ask("Hello", {
-  temperature: 0.1,
+  maxTokens: 200,
   maxToolCalls: 5
 });
 ```
@@ -118,6 +116,6 @@ await chat.ask("Hello", {
 ## How It Works
 
 1.  **Normalization**: Your inputs (text, images, files) are converted into a standardized format.
-2.  **Configuration**: The library uses the provider and model you specify (e.g., GPT-4o with OpenAI).
+2.  **Configuration**: The library uses the provider and model you specify (e.g., `gpt-6.2-sol` with OpenAI).
 3.  **Execution**: The request is sent. If tools are called, the library executes them and feeds the result back to the model.
 4.  **Response**: The final response is normalized into a consistent object.

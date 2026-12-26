@@ -45,7 +45,7 @@ node my-app.js
 
 ### Scoped Debug Mode
 
-You can also enable debug mode for specific provider instances:
+To see one provider's requests only:
 
 ```ts
 const debugAnthropic = NodeLLM.withProvider("anthropic", { debug: true });
@@ -56,7 +56,7 @@ const debugAnthropic = NodeLLM.withProvider("anthropic", { debug: true });
 ```text
 [NodeLLM] [OpenAI] Request: POST https://api.openai.com/v1/chat/completions
 {
-  "model": "gpt-5",
+  "model": "gpt-6.2-sol",
   "messages": [...],
   "tools": [...]
 }
@@ -70,15 +70,7 @@ const debugAnthropic = NodeLLM.withProvider("anthropic", { debug: true });
 
 ### Coverage
 
-Debug logging works for:
-
-- **Chat** (regular and streaming)
-- **Image Generation** (OpenAI, Gemini, Bedrock)
-- **Embeddings** (OpenAI, Gemini, Ollama, Mistral, Bedrock, Azure AI Foundry)
-- **Transcription** (OpenAI, Gemini, Mistral)
-- **Moderation** (OpenAI, Mistral, Bedrock)
-- **Model Alias Resolution** (all providers)
-- **All Providers** (OpenAI, Anthropic, Gemini, DeepSeek, Bedrock, OpenRouter, xAI, Ollama, Mistral, Azure AI Foundry)
+Debug logging covers every request NodeLLM makes, on every provider: chat, streaming, images, video, music, speech, embeddings, transcription and moderation. API keys and tokens in it are masked; prompts and answers are not, so leave it off in production when they hold user data.
 
 The logs include:
 

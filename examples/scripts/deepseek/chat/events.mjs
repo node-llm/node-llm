@@ -6,14 +6,14 @@ async function main() {
     provider: "deepseek",
     deepseekApiKey: process.env.DEEPSEEK_API_KEY
   });
-  const chat = llm.chat("deepseek-chat");
+  const chat = llm.chat("deepseek-flash");
 
   // Register Lifecycle Hooks
   chat
     .onNewMessage(() => console.log("🔔 [Event] Model started responding..."))
     .onEndMessage((msg) => console.log(`🔔 [Event] Finished. Total Tokens: ${msg.total_tokens}`))
-    .onToolCall((call) => console.log(`🔔 [Event] Tool Called: ${call.function.name}`))
-    .onToolResult((res) => console.log(`🔔 [Event] Tool Result Received: ${res}`));
+    .onToolCallStart((call) => console.log(`🔔 [Event] Tool Called: ${call.function.name}`))
+    .onToolCallEnd((_call, res) => console.log(`🔔 [Event] Tool Result Received: ${res}`));
 
   // 1. Standard Event Triggering
   console.log("--- Standard Turn ---");

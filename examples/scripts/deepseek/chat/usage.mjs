@@ -6,7 +6,7 @@ async function main() {
     provider: "deepseek",
     deepseekApiKey: process.env.DEEPSEEK_API_KEY
   });
-  const chat = llm.chat("deepseek-chat");
+  const chat = llm.chat("deepseek-flash");
 
   console.log("Turn 1: Casual conversation...");
   await chat.ask("How are you?");

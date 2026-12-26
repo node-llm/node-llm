@@ -20,7 +20,10 @@ description: Convert speech to text using specialized models like Whisper or lev
 
 ---
 
-Convert audio files to text using models like OpenAI's Whisper or Google's Gemini. `NodeLLM` supports both raw transcription and multimodal chat analysis.
+Turn audio files into text with OpenAI, Gemini, Mistral or fal.ai, or ask a chat model about a recording.
+
+{: .warning }
+> OpenAI shuts `whisper-1` and `gpt-4o-transcribe-diarize` down on 2027-02-26. NodeLLM doesn't support its replacement, `gpt-transcribe`, yet. Gemini, Mistral and fal.ai (ElevenLabs Scribe) can transcribe today.
 
 ---
 
@@ -29,12 +32,14 @@ Convert audio files to text using models like OpenAI's Whisper or Google's Gemin
 Use `NodeLLM.transcribe()` for direct speech-to-text conversion.
 
 ```ts
-const text = await NodeLLM.transcribe("meeting.mp3", {
+const transcription = await NodeLLM.transcribe("meeting.mp3", {
   model: "whisper-1"
 });
 
-console.log(text.toString());
+console.log(transcription.text);
 ```
+
+Without a `model`, each provider uses its own default, which is `whisper-1` on OpenAI.
 
 ---
 
@@ -58,8 +63,12 @@ NodeLLM supports speaker identification (diarization) and word-level timestamps.
 
 ```ts
 const response = await NodeLLM.transcribe("meeting.mp3", {
-  model: "whisper-1", // or "gpt-4o-transcribe-diarize"
-  timestamp_granularities: ["word", "segment"],
+  model: "whisper-1", // word timestamps, until 2027-02-26
+  timestamp_granularities: ["word", "segment"]
+});
+
+const speakers = await NodeLLM.transcribe("meeting.mp3", {
+  model: "gpt-4o-transcribe-diarize", // who said what, until 2027-02-26
   speakerNames: ["Alice", "Bob"]
 });
 ```
@@ -98,7 +107,7 @@ There are two ways to work with audio:
 
 1.  **Transcription (`NodeLLM.transcribe`)**: Best when you need the verbatim text.
     - _Result_: "Hello everyone today we are..."
-2.  **Multimodal Chat (`chat.ask`)**: Best when you need to **analyze** or **summarize** the audio directly, without seeing the raw text first. Supported by models like `gemini-pro-latest` and `gpt-5`.
+2.  **Multimodal Chat (`chat.ask`)**: Best when you need to **analyze** or **summarize** the audio directly, without seeing the raw text first. Supported by models like `gemini-pro-latest` and `gpt-6.3-astra`.
 
 ```ts
 // Multimodal Chat Example
@@ -113,12 +122,12 @@ await chat.ask("What is the main topic of this podcast?", {
 
 ## Error Handling
 
-Audio files can be large and prone to timeouts.
+A long recording can take more than the default 30 seconds, so give it more time:
 
 ```ts
 try {
-  await NodeLLM.transcribe("large-file.mp3");
+  await NodeLLM.transcribe("large-file.mp3", { requestTimeout: 300_000 }); // 5 minutes
 } catch (error) {
-  console.error("Transcription failed:", error.message);
+  console.error("Transcription failed:", error instanceof Error ? error.message : error);
 }
 ```

@@ -6,7 +6,7 @@ async function main() {
   });
   console.log("🦙 Ollama Streaming Chat Example");
 
-  const chat = llm.chat("llama3");
+  const chat = llm.chat("llama3.2");
 
   const prompt = "Write a haiku about TypeScript.";
   console.log(`User: ${prompt}`);

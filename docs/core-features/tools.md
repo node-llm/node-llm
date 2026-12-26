@@ -68,7 +68,7 @@ await chat.ask("What is the weather in SF?");
 
 ### OpenAI Strict Mode
 
-For mission-critical tool definitions on OpenAI, you can enable **Strict Mode**. This ensures OpenAI's internal engine guarantees the schema is followed with zero hallucinations.
+For mission-critical tool definitions on OpenAI, you can enable **Strict Mode**. OpenAI then holds the arguments to your schema, so they always have the right fields and types. The values can still be wrong, so check them as usual.
 
 ```ts
 class WeatherTool extends Tool {
@@ -129,7 +129,7 @@ Use the fluent `.withTool()` or `.withTools()` API to register tools for a chat 
 
 ```ts
 // Append tools
-const chat = llm.chat("gpt-5").withTools([WeatherTool, CalculatorTool]);
+const chat = llm.chat("gpt-6.2-sol").withTools([WeatherTool, CalculatorTool]);
 
 // Replace all existing tools with a new list
 chat.withTools([SearchTool], { replace: true });
@@ -139,12 +139,12 @@ const reply = await chat.ask("What is the weather in London?");
 
 ---
 
-## Tools Work in Streaming Too! <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.2.0+</span>
+## Tools in Streaming <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.2.0+</span>
 
-Tools now work seamlessly with streaming! The same tool execution happens automatically during streaming:
+Tools run the same way while you stream:
 
 ```ts
-const chat = llm.chat("gpt-5").withTool(WeatherTool);
+const chat = llm.chat("gpt-6.2-sol").withTool(WeatherTool);
 
 // Tool is automatically executed during streaming
 for await (const chunk of chat.stream("What's the weather in Paris?")) {
@@ -152,7 +152,7 @@ for await (const chunk of chat.stream("What's the weather in Paris?")) {
 }
 ```
 
-See the [Streaming documentation](streaming.html#streaming-with-tools) for more details.
+See the [Streaming documentation](streaming.html#streaming-with-tools-v120) for more details.
 
 ---
 
@@ -170,14 +170,14 @@ Use `choice` to control whether or how the LLM is allowed to call tools.
 - **Specific Tool**: Pass a tool name (string) to force the model to use that specific tool.
 
 ```ts
-const chat = llm.chat("gpt-5")
+const chat = llm.chat("gpt-6.2-sol")
   .withTools([WeatherTool, CalculatorTool], { choice: "required" });
 
 // Or update dynamically
 chat.withToolChoice("get_weather");
 ```
 
-Claude Opus 5.5, Sonnet 5.5 and Fable 5.1 don't accept `required` or a specific tool, and Anthropic rejects the request. With those models, keep `auto` and say in the instructions which tool to use.
+Claude Opus, Sonnet and Fable models from Opus 5.5, Sonnet 5.5 and Fable 5.1 on don't accept `required` or a specific tool, and Anthropic rejects the request. With those models, keep `auto` and say in the instructions which tool to use.
 
 ### Tool Calls (calls)
 
@@ -200,7 +200,7 @@ chat.withToolCalls("one"); // Force sequential execution
 When a model returns multiple independent tool calls in the same turn, NodeLLM executes them one at a time by default. Enable `toolConcurrency` to run them in parallel instead, which can meaningfully cut latency for turns with several unrelated tool calls (e.g. looking up weather in three different cities):
 
 ```ts
-const chat = llm.chat("gpt-5")
+const chat = llm.chat("gpt-6.2-sol")
   .withTools([WeatherTool, CalculatorTool])
   .withToolConcurrency(true);
 
@@ -223,7 +223,7 @@ Confirm mode (`toolExecution: "confirm"`) always runs sequentially regardless of
 With `true`, every call in a turn starts at once. When the tools reach a rate-limited API, or each call is heavy, pass a number instead:
 
 ```ts
-const chat = NodeLLM.chat("gpt-5").withTools([FetchPage]).withToolConcurrency(4);
+const chat = NodeLLM.chat("gpt-6.2-sol").withTools([FetchPage]).withToolConcurrency(4);
 ```
 
 Every call still runs and returns its result, four at a time. Results reach the conversation in the order the model asked for them. The same number works for `toolConcurrency` in chat options, agents and `config`.
@@ -256,7 +256,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 const tenant = new AsyncLocalStorage<string>();
 
-const chat = NodeLLM.chat("gpt-5")
+const chat = NodeLLM.chat("gpt-6.2-sol")
   .withTools([LookupOrder])
   .withToolConcurrency(true)
   .aroundToolCall((call, run) => tenant.run(account.id, run));
@@ -311,7 +311,7 @@ try {
 `maxToolCalls` stops a long loop, but a model that is stuck often repeats itself well before the limit: it clicks the same missing button again, or keeps getting the same answer. `stallGuard` stops such a loop early, before its next request, with `StalledError`:
 
 ```ts
-const chat = llm.chat("claude-sonnet-5-5", {
+const chat = llm.chat("claude-sonnet-5-6", {
   tools: [LookTool, ClickTool],
   stallGuard: {
     repeats: 3, // the same call, with the same arguments, got the same result 3 times
@@ -355,7 +355,7 @@ class Tester extends Agent {
 }
 
 // Or on a chat, with a reminder of your own
-const chat = llm.chat("claude-sonnet-5-5", {
+const chat = llm.chat("claude-sonnet-5-6", {
   tools: [LookTool, FinishTool],
   endWith: { tool: "finish", reminder: "Call finish with your verdict." }
 });
@@ -409,7 +409,7 @@ Which tools are loaded is read from the conversation history, so it survives sav
 
 This works the same on every provider.
 
-**On Anthropic (Claude 4.5 and later, v1.21.0+)**, NodeLLM also uses Claude's own deferred loading. Every tool is sent on every request, deferred ones with `defer_loading: true`, and a `tool_search` result is sent as `tool_reference` blocks that the API expands into full definitions. The tool list then never changes during a conversation, so [prompt caching](/advanced/prompt_caching) keeps working after the model loads a tool. Search itself still runs in NodeLLM, so results are the same as on other providers.
+**On Anthropic (Claude 4.5 and later, v1.21.0+)**, NodeLLM also uses Claude's own deferred loading. Every tool is sent on every request, deferred ones with `defer_loading: true`, and a `tool_search` result is sent as `tool_reference` blocks that the API expands into full definitions. The tool list then never changes during a conversation, so [prompt caching](/core-features/chat.html#prompt-caching) keeps working after the model loads a tool. Search itself still runs in NodeLLM, so results are the same as on other providers.
 
 ---
 
@@ -418,7 +418,7 @@ This works the same on every provider.
 Every request in a tool loop resends the conversation so far, including every earlier tool result. When results are large, such as pages, files or search results, an agent that takes many steps pays for the same results again and again. `keepToolResults` sends only the most recent results in full and replaces older ones with a short placeholder:
 
 ```ts
-const chat = llm.chat("claude-sonnet-5-5", { keepToolResults: 3 });
+const chat = llm.chat("claude-sonnet-5-6", { keepToolResults: 3 });
 
 class PageReader extends Agent {
   static keepToolResults = 3;
@@ -450,8 +450,8 @@ Shares are of the context window the model registry lists for the model. Sizes a
 A chat or agent can set its own, and `null` turns off a budget set in `config`:
 
 ```ts
-const chat = llm.chat("gpt-4.1").withContextBudget({ perResult: 0.1, perRequest: 0.5 });
-const plain = llm.chat("gpt-4.1").withContextBudget(null);
+const chat = llm.chat("gpt-6.2-sol").withContextBudget({ perResult: 0.1, perRequest: 0.5 });
+const plain = llm.chat("gpt-6.2-sol").withContextBudget(null);
 
 class ResearchAgent extends Agent {
   static model = "my-local-model";
@@ -466,7 +466,7 @@ The budget only cuts and counts the text of messages and tool call arguments. At
 `maxCost` stops a tool loop once an ask has spent that many US dollars, before its next request, and throws `CostLimitError` with the `limit` and the `usage` so far. It guards against a tool that returns far more than expected, such as a page with thousands of rows:
 
 ```ts
-const chat = llm.chat("gpt-5.5", { maxCost: 0.5 });
+const chat = llm.chat("gpt-6.2-sol", { maxCost: 0.5 });
 ```
 
 It needs the model's pricing to know the cost, so it does nothing for models without it.
@@ -591,7 +591,7 @@ The hook can return one of three directives:
 - **`"RETRY"`** <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.15.0+</span>: Immediately re-execute the same tool call once. If the retry also fails, the error is reported back to the model as usual.
 
 ```ts
-const chat = llm.chat("gpt-5", {
+const chat = llm.chat("gpt-6.2-sol", {
   onToolCallError: (toolCall, error) => {
     // 1. Critical Tool: Stop everything
     if (toolCall.function.name === "process_payment") {
@@ -625,7 +625,7 @@ NodeLLM makes tool calling highly resilient by turning common failures into **se
 ```ts
 async execute({ date }: { date: string }) {
   // If you want the model to see the error and try to fix its own parameters,
-  // simply return a string or object from your handler.
+  // return a string or object from your handler.
   if (!isValid(date)) {
     return { error: "Invalid date format. Please use YYYY-MM-DD." };
   }
@@ -746,10 +746,12 @@ class CustomTool extends Tool {
 
 ## Function-Based Tools (Legacy)
 
-For simply wrapping a function without a class, you can define a tool as a plain object with a `handler`.
+A tool can also be a plain object with a `handler`. It still works; for new code, [`defineTool()`](#inline-definition-with-definetool) is shorter and checks the arguments for you.
 
 ```ts
-const weatherTool = {
+import type { ToolDefinition } from "@node-llm/core";
+
+const weatherTool: ToolDefinition = {
   type: "function",
   function: {
     name: "get_weather",
@@ -784,12 +786,16 @@ Treat arguments passed to your `execute` method as **untrusted user input**.
 
 ## Debugging Tools
 
-To see exactly what the model is calling and what your tool is returning, enable debug mode:
+To see which tools the model calls and what they return, turn on debug mode:
 
 ```bash
 export NODELLM_DEBUG=true
 ```
 
-You will see logs like:
-`[NodeLLM] Tool call: get_weather { location: "Paris" }`
-`[NodeLLM] Tool result: { temp: 15 }`
+Every request and response is then printed. The model's calls are in the response's `tool_calls`, and your tools' results are messages in the request that follows. To log only the tools, use `onToolCallStart` and `onToolCallEnd`:
+
+```ts
+chat
+  .onToolCallStart((call) => console.log("call", call.function.name, call.function.arguments))
+  .onToolCallEnd((call, result) => console.log("result", call.function.name, result));
+```

@@ -5,7 +5,7 @@ async function main() {
   const llm = NodeLLM.withProvider("xai");
   
   // Use a vision-capable model
-  const chat = llm.chat("grok-2-vision-1212");
+  const chat = llm.chat("grok-4.7");
 
   console.log("Sending image URL to xAI...");
   const response = await chat.ask([

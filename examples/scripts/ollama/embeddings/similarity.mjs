@@ -7,7 +7,7 @@ async function main() {
   console.log("🦙 Ollama Embeddings Example");
 
   // Note: 'nomic-embed-text' is a popular embedding model on Ollama.
-  // You can also use 'llama3', but dedicated models are better for embeddings.
+  // You can also use 'llama3.2', but dedicated models are better for embeddings.
   const model = "nomic-embed-text";
 
   console.log(`Generating embeddings using ${model}...`);

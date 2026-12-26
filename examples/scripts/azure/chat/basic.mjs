@@ -2,7 +2,7 @@ import "dotenv/config";
 import { NodeLLM } from "../../../../packages/core/dist/index.js";
 
 // AZURE_API_KEY and AZURE_API_BASE name the resource; AZURE_MODEL is the deployment's name.
-const deployment = process.env.AZURE_MODEL || "gpt-4o";
+const deployment = process.env.AZURE_MODEL || "gpt-6.2-sol";
 
 async function main() {
   const llm = NodeLLM.withProvider("azure");

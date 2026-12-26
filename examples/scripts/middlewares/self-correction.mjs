@@ -16,10 +16,10 @@ async function main() {
   console.log("--- Schema Self-Correction Example ---");
   
   // We'll use a model that isn't using native JSON mode to see correction in action (simulated)
-  // Note: For OpenAI gpt-4o, we have Strict Mode, so this middleware is a backup.
+  // Note: For OpenAI gpt-6.2-sol, we have Strict Mode, so this middleware is a backup.
   // For Claude/Gemini/Ollama, this is the primary reliability layer.
   
-  const chat = llm.chat("gpt-4o", {
+  const chat = llm.chat("gpt-6.2-sol", {
     schema: { definition: { name: "Movie", schema: movieSchema } }
   });
 

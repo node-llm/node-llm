@@ -1,6 +1,6 @@
 # NodeLLM Examples
 
-This directory contains examples demonstrating how to integrate LLMs as an architectural surface using `NodeLLM`.
+Runnable examples of what you can build with NodeLLM.
 
 ## 🚀 Starters
 
@@ -50,6 +50,11 @@ These standalone scripts demonstrate specific features of each provider.
 - **Gemini**: `examples/scripts/gemini/`
 - **OpenRouter**: `examples/scripts/openrouter/`
 - **Ollama**: `examples/scripts/ollama/`
+- **Mistral**: `examples/scripts/mistral/`
+- **xAI**: `examples/scripts/xai/`
+- **Amazon Bedrock**: `examples/scripts/bedrock/`
+- **Azure**: `examples/scripts/azure/`
+- **MCP**: `examples/scripts/mcp/`
 - **Core (Advanced)**: `examples/scripts/core/`
 
 ## Prerequisites
@@ -67,7 +72,7 @@ These standalone scripts demonstrate specific features of each provider.
 
 2.  **Build**: Before running examples, make sure the core package is built:
     ```bash
-    npm run build --workspace=packages/core
+    pnpm install && pnpm --filter @node-llm/core build
     ```
 
 ## Configuration
@@ -78,7 +83,7 @@ Examples use one of three patterns:
 
 ```javascript
 import { NodeLLM } from "@node-llm/core";
-const chat = NodeLLM.chat("gpt-4");
+const chat = NodeLLM.chat("gpt-6.2-sol");
 ```
 
 2. **createLLM()** (recommended - explicit configuration):
@@ -89,7 +94,7 @@ const llm = createLLM({
   provider: "openai",
   openaiApiKey: process.env.OPENAI_API_KEY
 });
-const chat = llm.chat("gpt-4");
+const chat = llm.chat("gpt-6.2-sol");
 ```
 
 3. **withProvider()** (advanced - runtime switching):
@@ -105,9 +110,7 @@ See [Configuration Guide](../docs/getting_started/configuration.md) for full det
 
 ---
 
-## OpenAI Examples (Primary)
-
-OpenAI is the most feature-complete provider in `NodeLLM`.
+## OpenAI Examples
 
 ### 1. Running All OpenAI Examples
 
@@ -117,7 +120,7 @@ To run the full suite of OpenAI examples:
 ./examples/scripts/openai/run.sh
 ```
 
-### 2. Security & Resource Limits (NEW)
+### 2. Security & Resource Limits
 
 - **Complete Security Config**: `node examples/scripts/openai/security/configuration.mjs`
 - **Request Timeouts**: `node examples/scripts/openai/security/request-timeout.mjs`
@@ -130,9 +133,9 @@ To run the full suite of OpenAI examples:
 - **Streaming**: `node examples/scripts/openai/chat/streaming.mjs`
 - **Tools (Class-Based)**: `node examples/scripts/openai/chat/tools.mjs`
 - **Tools (Raw JSON)**: `node examples/scripts/openai/chat/raw-json.mjs`
-- **Reasoning (o1/o3)**: `node examples/scripts/openai/chat/reasoning.mjs`
+- **Reasoning**: `node examples/scripts/openai/chat/reasoning.mjs`
 - **Vision**: `node examples/scripts/openai/multimodal/vision.mjs`
-- **Speech (TTS)**: `node examples/scripts/openai/multimodal/audio.mjs`
+- **Transcription**: `node examples/scripts/openai/multimodal/transcribe.mjs`
 - **Image Generation**: `node examples/scripts/openai/images/generate.mjs`
 
 ### 4. Advanced Core Patterns
@@ -165,8 +168,17 @@ To run all available DeepSeek examples to verify functionality:
 - **Structured Output**: `node examples/scripts/deepseek/chat/structured.mjs`
 - **Tools (Class-Based)**: `node examples/scripts/deepseek/chat/tools.mjs`
 - **Tools (Raw JSON)**: `node examples/scripts/deepseek/chat/raw-json.mjs`
-- **Reasoning (R1)**: `node examples/scripts/deepseek/chat/reasoning.mjs`
+- **Reasoning**: `node examples/scripts/deepseek/chat/reasoning.mjs`
+- **Vision**: `node examples/scripts/deepseek/multimodal/vision.mjs`
 - **Model Info**: `node examples/scripts/deepseek/discovery/models.mjs`
+
+### 3. Unsupported Features (Error Handling)
+
+These scripts demonstrate that `NodeLLM` correctly raises errors for features not supported by DeepSeek (embeddings, image generation, moderation).
+
+- `node examples/scripts/deepseek/embeddings/basic.mjs`
+- `node examples/scripts/deepseek/images/generate.mjs`
+- `node examples/scripts/deepseek/safety/moderation.mjs`
 
 ---
 
@@ -203,15 +215,6 @@ To run all available DeepSeek examples to verify functionality:
 - **Tools (Raw JSON)**: `node examples/scripts/anthropic/chat/raw-json.mjs`
 - **Streaming Tools**: `node examples/scripts/anthropic/chat/streaming-tools.mjs`
 
-### 3. Unsupported Features (Error Handling)
-
-These scripts demonstrate that `NodeLLM` correctly raises errors for features not supported by DeepSeek (Multimodal, Embeddings, Image Generation).
-
-- `node examples/scripts/deepseek/multimodal/vision.mjs`
-- `node examples/scripts/deepseek/embeddings/basic.mjs`
-- `node examples/scripts/deepseek/images/generate.mjs`
-- `node examples/scripts/deepseek/safety/moderation.mjs`
-
 ---
 
 ## OpenRouter Examples
@@ -239,7 +242,7 @@ Model Context Protocol integration lets LLMs use external tools and resources li
 ### 1. Core MCP Examples
 
 **Basic Tool Usage:**
-- `npx tsx examples/scripts/mcp/basic-usage.ts` - Simple single-server tool discovery and execution
+- `npx tsx examples/scripts/mcp/core-explorer/chat-with-mcp.ts` - One server's tools in a chat
 - `npx tsx examples/scripts/mcp/sqlite/db-agent.ts` - SQLite database operations
 
 **Multi-Server Integration:**
@@ -281,16 +284,15 @@ For MCP examples to work, you need:
 NodeLLM can connect to any MCP server. Popular options:
 - `@modelcontextprotocol/server-filesystem` - File operations
 - `mcp-server-sqlite` - SQLite database operations
-- `mcp-server-postgres` - PostgreSQL operations
-- `mcp-server-web` - Web scraping and HTTP
+- `mcp-server-fetch` - Reads web pages
 - `mcp-server-git` - Git repository operations
 
-[Explore MCP Directory →](https://modelcontextprotocol.io/clients)
+[Explore MCP Directory →](https://github.com/modelcontextprotocol/servers)
 
 ---
 
 ## Troubleshooting
 
 - **API Key Error**: Ensure the relevant API key (e.g., `DEEPSEEK_API_KEY` or `OPENAI_API_KEY`) is set in your `.env` file.
-- **Build Errors**: Run `npm run build --workspace=packages/core` if you recently changed core code.
+- **Build Errors**: Run `pnpm --filter @node-llm/core build` if you recently changed core code.
 - **Rate Limits**: Providers have rate limits. If scripts fail with 429 errors, wait a moment and try again. The runner scripts include delays to mitigate this.

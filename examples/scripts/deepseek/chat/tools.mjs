@@ -27,7 +27,7 @@ async function main() {
   });
   console.log("Creating DeepSeek chat with Class-Based Tools...");
 
-  const chat = llm.chat("deepseek-chat").withTool(WeatherTool);
+  const chat = llm.chat("deepseek-flash").withTool(WeatherTool);
 
   console.log("User: What is the weather in Paris?");
   const response = await chat.ask("What is the weather in Paris?");

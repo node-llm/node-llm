@@ -63,7 +63,7 @@ class CalculatorTool extends Tool {
 
 // Define the agent using static properties
 class MathTutorAgent extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
   static instructions = `You are a friendly math tutor. 
 Use the calculator tool to solve problems and explain your work step by step.
 Always show the calculation process.`;
@@ -76,7 +76,7 @@ Always show the calculation process.`;
 // ============================================================================
 
 const SupportAgent = defineAgent({
-  model: "gpt-4o-mini",
+  model: "gpt-6-luna",
   instructions: "You are a helpful customer support agent. Be concise and friendly.",
   temperature: 0.5
 });
@@ -93,7 +93,7 @@ const AnalysisSchema = z.object({
 });
 
 class AnalysisAgent extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
   static instructions = "Analyze the given text and provide structured analysis.";
   static schema = AnalysisSchema;
   static temperature = 0;
@@ -104,7 +104,7 @@ class AnalysisAgent extends Agent {
 // ============================================================================
 
 class BaseAssistant extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
   static temperature = 0.7;
 }
 
@@ -123,7 +123,7 @@ class TechnicalWriter extends BaseAssistant {
 // ============================================================================
 
 class ContextualAgent extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
   // Instructions as a function receiving inputs
   static instructions = (inputs) => `You are helping ${inputs.user}.`;
 }
@@ -154,14 +154,14 @@ async function main() {
   const analysisResponse = await analysisAgent.ask(
     "The new product launch exceeded all expectations. Customers love the innovative features!"
   );
-  console.log("   Parsed result:", JSON.stringify(analysisResponse.parsed, null, 2));
+  console.log("   Parsed result:", JSON.stringify(analysisResponse.data, null, 2));
   console.log();
 
   // Example 4: Override config per instance
   console.log("4. Agent with instance overrides:");
   const fastMathTutor = new MathTutorAgent({
     llm,
-    model: "gpt-4o-mini",
+    model: "gpt-6-luna",
     temperature: 0.1
   });
   const fastResponse = await fastMathTutor.ask("What is 100 divided by 4?");

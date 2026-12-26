@@ -27,7 +27,7 @@ description: Built-in web dashboard for visualizing LLM usage, costs, and perfor
 
 ## Overview
 
-The NodeLLM Monitor Dashboard is a production-ready UI that visualizes your LLM telemetry. Unlike other tools that require external services, this dashboard is **embedded directly into your application** as a middleware or route handler.
+The dashboard shows what your app's LLM calls cost, how long they took and what they said. It runs **inside your application**, as a middleware or route handler, with no outside service.
 
 It provides:
 - **Real-time Metrics**: Costs, token usage, and latency.
@@ -80,7 +80,8 @@ For standard Node.js HTTP servers or custom mount logic, use the `MonitorDashboa
 
 ```typescript
 import { createServer } from "node:http";
-import { MonitorDashboard, MemoryAdapter } from "@node-llm/monitor";
+import { MemoryAdapter } from "@node-llm/monitor";
+import { MonitorDashboard } from "@node-llm/monitor/ui";
 
 const store = new MemoryAdapter();
 const dashboard = new MonitorDashboard(store, { basePath: "/monitor" });
@@ -159,10 +160,11 @@ app.use(monitor.api({
 
 ### Authentication
 
-Since the dashboard is just middleware, you can use standard authentication patterns:
+The dashboard has no sign-in of its own, and it can show prompts and answers. Put your own in front of it before you deploy:
 
 ```typescript
-import { basicAuth } from "./auth-middleware";
+import { createMonitorMiddleware } from "@node-llm/monitor";
+import { basicAuth } from "./auth-middleware"; // your own
 
 // Protect the dashboard route
 app.use("/monitor", basicAuth);
@@ -192,8 +194,6 @@ server.listen(3333, () => {
   console.log("Dashboard at http://localhost:3333");
 });
 ```
-
-See `examples/demo/index.ts` in the repository for a complete implementation.
 
 ---
 

@@ -27,9 +27,9 @@ npm install @node-llm/mcp
 
 ---
 
-## Unified Execution Pattern
+## Using a Server
 
-The unique advantage of MCP in NodeLLM is the ability to orchestrate tools, resources, and prompts in a single cohesive workflow using the fluent Chat API.
+A server's tools, resources and prompts all work in one chat.
 
 ```ts
 import { MCP } from "@node-llm/mcp";
@@ -54,7 +54,7 @@ const messages = await reviewPrompt.getMessages({
   code: await sourceFile.readText()
 });
 
-const response = await NodeLLM.chat("gpt-5")
+const response = await NodeLLM.chat("gpt-6.2-sol")
   .withTools(tools)
   .addMessages(messages)
   .ask("Analyze the code and execute tools to fix any bugs found.");
@@ -64,7 +64,7 @@ const response = await NodeLLM.chat("gpt-5")
 
 ## Infrastructure & Monitoring
 
-The `MCP` class provides a clean, event-driven interface for observing server activity.
+Listen to a server's logs, progress and errors:
 
 ```ts
 const mcp = (await MCP.connect(config))
@@ -75,7 +75,7 @@ const mcp = (await MCP.connect(config))
 
 ### Multi-Server Orchestration
 
-You can combine tools from multiple servers effortlessly. NodeLLM treats them as pluggable **Tool Sources**.
+A chat can use tools from several servers.
 
 ```ts
 const mcps = await MCP.connectAll({
@@ -105,7 +105,7 @@ const llm = createLLM({ provider: "openai" });
 
 const mcp = await MCP.connect(
   { command: "npx", args: ["-y", "some-server-that-uses-sampling"] },
-  { sampling: createLLMSamplingHandler(llm, "gpt-5-mini") }
+  { sampling: createLLMSamplingHandler(llm, "gpt-6-luna") }
 );
 ```
 
@@ -115,8 +115,9 @@ const mcp = await MCP.connect(
 const mcp = await MCP.connect(config, {
   sampling: async (request) => {
     // request.messages, request.systemPrompt, request.maxTokens, ...
-    const chat = llm.chat("gpt-5-mini").withTemperature(request.temperature ?? 1);
-    const response = await chat.ask(request.messages.at(-1)?.content as string);
+    const last = request.messages.at(-1)?.content;
+    const text = last && !Array.isArray(last) && last.type === "text" ? last.text : "";
+    const response = await llm.chat("gpt-6-luna").ask(text);
     return { model: response.model, role: "assistant", content: { type: "text", text: response.content } };
   }
 });
@@ -130,7 +131,7 @@ A server can send any prompt, with its own instructions, and your account pays f
 const mcp = await MCP.connect(config, {
   sampling: {
     llm,
-    model: "gpt-5-mini",
+    model: "gpt-6-luna",
     maxTokens: 1000, // the most one answer may be, whatever the server asks for
     maxCost: 0.5, // the most this server's sampling may spend in total, in US dollars
     approve: (request) => confirmWithUser(request) // return false to refuse
