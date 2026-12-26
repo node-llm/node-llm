@@ -70,6 +70,26 @@ export type LLMConfig = {
   defaultJudgmentModel?: string;
 } & Omit<Partial<NodeLLMConfig>, "provider">;
 
+const TOOL_SETTINGS = ["toolExecution", "toolConcurrency", "contextBudget"] as const;
+
+/** The tool settings an instance was given itself, rather than their defaults. */
+type ToolSettings = Pick<Partial<NodeLLMConfig>, (typeof TOOL_SETTINGS)[number]>;
+
+/**
+ * Picks out the tool settings someone chose. The others stay unset, so chats read them from the
+ * global config when they start, and a later change such as `config.toolExecution = "confirm"`
+ * still reaches them.
+ */
+function chosenToolSettings(options: ToolSettings = {}): ToolSettings {
+  if (options === config) return {};
+
+  const defaults = options instanceof Configuration ? new Configuration() : undefined;
+  const chosen = TOOL_SETTINGS.filter(
+    (key) => options[key] !== undefined && options[key] !== defaults?.[key]
+  );
+  return Object.fromEntries(chosen.map((key) => [key, options[key]]));
+}
+
 // Provider registration map
 const PROVIDER_REGISTRARS: Record<string, () => void> = {
   openai: ensureOpenAIRegistered,
@@ -103,11 +123,13 @@ export class NodeLLMCore {
       moderation?: string;
       embedding?: string;
       judgment?: string;
-    } = {}
+    } = {},
+    private readonly toolSettings: ToolSettings = {}
   ) {
     Object.freeze(this.config);
     Object.freeze(this.retry);
     Object.freeze(this.defaults);
+    Object.freeze(this.toolSettings);
   }
 
   get defaultChatModel(): string | undefined {
@@ -133,19 +155,22 @@ export class NodeLLMCore {
   withProvider(providerName: string, scopedConfig?: Partial<NodeLLMConfig>): NodeLLMCore {
     const baseConfig =
       this.config instanceof Configuration ? this.config.toPlainObject() : this.config;
-    // We leverage createLLM to handle the resolution of the new provider string
-    return createLLM({
-      ...baseConfig,
-      ...scopedConfig,
-      provider: providerName,
-      // Preserve middlewares and defaults unless overridden
-      middlewares: this.middlewares,
-      defaultChatModel: this.defaults.chat,
-      defaultTranscriptionModel: this.defaults.transcription,
-      defaultModerationModel: this.defaults.moderation,
-      defaultEmbeddingModel: this.defaults.embedding,
-      defaultJudgmentModel: this.defaults.judgment
-    });
+    // We leverage buildLLM to handle the resolution of the new provider string
+    return buildLLM(
+      {
+        ...baseConfig,
+        ...scopedConfig,
+        provider: providerName,
+        // Preserve middlewares and defaults unless overridden
+        middlewares: this.middlewares,
+        defaultChatModel: this.defaults.chat,
+        defaultTranscriptionModel: this.defaults.transcription,
+        defaultModerationModel: this.defaults.moderation,
+        defaultEmbeddingModel: this.defaults.embedding,
+        defaultJudgmentModel: this.defaults.judgment
+      },
+      { ...this.toolSettings, ...chosenToolSettings(scopedConfig) }
+    );
   }
 
   /**
@@ -189,6 +214,13 @@ export class NodeLLMCore {
     // Merge global middlewares with local ones, and pass instance config values
     const combinedOptions = {
       ...options,
+      toolExecution: options.toolExecution ?? this.toolSettings.toolExecution,
+      toolConcurrency: options.toolConcurrency ?? this.toolSettings.toolConcurrency,
+      // null turns the budget off for one chat, so only undefined falls back
+      contextBudget:
+        options.contextBudget !== undefined
+          ? options.contextBudget
+          : this.toolSettings.contextBudget,
       middlewares: [...this.middlewares, ...(options.middlewares || [])],
       requestTimeout: options.requestTimeout ?? this.config.requestTimeout,
       maxTokens: options.maxTokens ?? this.config.maxTokens,
@@ -774,6 +806,10 @@ export { Transcription, Moderation, Embedding, ModelRegistry, PricingRegistry };
  * Creates a new immutable LLM instance.
  */
 export function createLLM(options: LLMConfig = {}): NodeLLMCore {
+  return buildLLM(options, chosenToolSettings(options));
+}
+
+function buildLLM(options: LLMConfig, toolSettings: ToolSettings): NodeLLMCore {
   // 1. Resolve Configuration
   // We must ensure we are working with a SNAPSHOT of the configuration,
   // not a live reference to the global mutable Configuration instance.
@@ -823,7 +859,14 @@ export function createLLM(options: LLMConfig = {}): NodeLLMCore {
     judgment: options.defaultJudgmentModel
   };
 
-  return new NodeLLMCore(baseConfig, providerInstance, retry, options.middlewares || [], defaults);
+  return new NodeLLMCore(
+    baseConfig,
+    providerInstance,
+    retry,
+    options.middlewares || [],
+    defaults,
+    toolSettings
+  );
 }
 
 /**

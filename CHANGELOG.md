@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixes
 
+- **Tool settings on an instance**: `createLLM()` and `withProvider()` now apply `toolExecution`, `toolConcurrency` and `contextBudget` to their chats and agents. Before, these were ignored there and only worked on the global `config`, on a chat or on an agent. **If you passed `toolExecution: "confirm"` or `"dry-run"` to `createLLM()`, tools ran without asking; after this update they ask, or don't run.** An instance that doesn't set them still follows the global `config`.
 - **Default models**: a chat made without a model works again. These defaults had been shut down by their providers, or will be soon:
   - OpenAI: `gpt-6-luna` (was `gpt-4o`, which shuts down on January 14, 2027)
   - Anthropic: `claude-haiku-5-5` (was `claude-3-haiku-20240307`)
