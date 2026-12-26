@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
   - OpenRouter: `openai/gpt-6-luna` (was `gpt-4o`)
 - **Gemini**: `embed()` and `transcribe()` without a model use `gemini-embedding-001` and `gemini-3.8-flash`, not a chat model that has been shut down. Vectors from another model can't be compared with new ones, so embed stored text again.
 - **OpenAI**: models newer than the registry, such as a new `gpt-6` one, get `max_completion_tokens`, which they need.
+- **Azure**: a deployment named after a model such as `gpt-6.2-sol`, `gpt-5.4-pro` or `gpt-5.3-codex` is recognised as that model. The default stays `gpt-4o`, since on Azure it is the name of your own deployment.
 
 ### Changes
 
