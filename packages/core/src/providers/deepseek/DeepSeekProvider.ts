@@ -86,7 +86,7 @@ export class DeepSeekProvider extends BaseProvider implements Provider, Response
   }
 
   public override defaultModel(_feature?: string): string {
-    return "deepseek-chat";
+    return "deepseek-flash";
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

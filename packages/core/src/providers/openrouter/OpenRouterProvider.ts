@@ -59,6 +59,7 @@ export class OpenRouterProvider extends OpenAIProvider {
   public override defaultModel(feature?: string): string {
     // No default video or speech model: OpenRouter's lists change, and prices vary a lot.
     if (feature === "video" || feature === "speech") return "";
+    if (feature === undefined || feature === "chat") return "openai/gpt-6-luna";
     return super.defaultModel(feature);
   }
 

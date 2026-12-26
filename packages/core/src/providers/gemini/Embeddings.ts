@@ -5,6 +5,8 @@ import { GeminiBatchEmbedRequest, GeminiBatchEmbedResponse, GeminiEmbedRequest }
 import { handleGeminiError } from "./Errors.js";
 import { logger } from "../../utils/logger.js";
 
+export const DEFAULT_GEMINI_EMBEDDING_MODEL = "gemini-embedding-001";
+
 export class GeminiEmbeddings {
   constructor(
     private readonly baseUrl: string,
@@ -12,7 +14,7 @@ export class GeminiEmbeddings {
   ) {}
 
   async execute(request: EmbeddingRequest): Promise<EmbeddingResponse> {
-    const modelId = request.model || "text-embedding-004";
+    const modelId = request.model || DEFAULT_GEMINI_EMBEDDING_MODEL;
     const url = `${this.baseUrl}/models/${modelId}:batchEmbedContents`;
     const inputs = Array.isArray(request.input) ? request.input : [request.input];
 

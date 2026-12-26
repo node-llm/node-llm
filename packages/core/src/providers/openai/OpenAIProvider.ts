@@ -147,7 +147,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
       case "image":
         return DEFAULT_MODELS.IMAGE;
       default:
-        return "gpt-4o";
+        return "gpt-6-luna";
     }
   }
 

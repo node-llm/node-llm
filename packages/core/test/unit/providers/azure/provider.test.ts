@@ -267,6 +267,10 @@ describe("Azure AI Foundry", () => {
         "gpt-4o-mini"
       );
       expect(provider.registryModel("mte-sweden-gpt-5.4-272k-global-standard")).toBe("gpt-5.4");
+      expect(provider.registryModel("team-gpt-6.2-sol-eu")).toBe("gpt-6.2-sol");
+      expect(provider.registryModel("team-gpt-5-mini")).toBe("gpt-5-mini");
+      // "production" is part of the deployment's name, not the "pro" model
+      expect(provider.registryModel("gpt-5.4-production")).toBe("gpt-5.4");
     });
 
     it("let a deployment the registry doesn't know do what Azure allows", () => {

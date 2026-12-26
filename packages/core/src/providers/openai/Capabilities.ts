@@ -78,7 +78,7 @@ export class Capabilities {
   }
 
   static supportsDeveloperRole(modelId: string): boolean {
-    return /gpt-4o|o1|o3|gpt-5/.test(modelId);
+    return /gpt-4o|o1|o3|gpt-[5-9]/.test(modelId);
   }
 
   static supportsToolChoice(_modelId: string): boolean {
@@ -98,7 +98,7 @@ export class Capabilities {
   }
 
   static needsMaxCompletionTokens(modelId: string): boolean {
-    return this.supportsReasoning(modelId) || /(^|[-_/])(o1|o3|o4|gpt-5)/i.test(modelId);
+    return this.supportsReasoning(modelId) || /(^|[-_/])(o1|o3|o4|gpt-[5-9])/i.test(modelId);
   }
 
   static getModelType(modelId: string): string {

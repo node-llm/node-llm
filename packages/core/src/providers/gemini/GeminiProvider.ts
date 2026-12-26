@@ -24,8 +24,8 @@ import { GeminiChat } from "./Chat.js";
 import { GeminiStreaming } from "./Streaming.js";
 import { GeminiModels } from "./Models.js";
 import { GeminiImage } from "./Image.js";
-import { GeminiEmbeddings } from "./Embeddings.js";
-import { GeminiTranscription } from "./Transcription.js";
+import { DEFAULT_GEMINI_EMBEDDING_MODEL, GeminiEmbeddings } from "./Embeddings.js";
+import { DEFAULT_GEMINI_TRANSCRIPTION_MODEL, GeminiTranscription } from "./Transcription.js";
 import { GeminiMediaClient } from "./MediaClient.js";
 import { DEFAULT_GEMINI_MEDIA_MODELS, GeminiMediaCapabilities } from "./MediaCapabilities.js";
 import { GeminiOmni } from "./Omni.js";
@@ -113,7 +113,9 @@ export class GeminiProvider extends BaseProvider implements Provider {
     if (feature === "image" || feature === "video" || feature === "music" || feature === "speech") {
       return DEFAULT_GEMINI_MEDIA_MODELS[feature];
     }
-    return "gemini-1.5-flash";
+    if (feature === "embedding") return DEFAULT_GEMINI_EMBEDDING_MODEL;
+    if (feature === "transcription") return DEFAULT_GEMINI_TRANSCRIPTION_MODEL;
+    return "gemini-3.8-flash";
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

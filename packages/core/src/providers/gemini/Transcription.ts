@@ -6,6 +6,8 @@ import { BinaryUtils } from "../../utils/Binary.js";
 import { GeminiGenerateContentRequest, GeminiGenerateContentResponse } from "./types.js";
 import { logger } from "../../utils/logger.js";
 
+export const DEFAULT_GEMINI_TRANSCRIPTION_MODEL = "gemini-3.8-flash";
+
 export class GeminiTranscription {
   private static readonly DEFAULT_PROMPT =
     "Transcribe the provided audio and respond with only the transcript text.";
@@ -16,7 +18,7 @@ export class GeminiTranscription {
   ) {}
 
   async execute(request: TranscriptionRequest): Promise<TranscriptionResponse> {
-    const model = request.model || "gemini-2.0-flash";
+    const model = request.model || DEFAULT_GEMINI_TRANSCRIPTION_MODEL;
     const url = `${this.baseUrl}/models/${model}:generateContent`;
 
     const result = await BinaryUtils.toBase64(request.file);

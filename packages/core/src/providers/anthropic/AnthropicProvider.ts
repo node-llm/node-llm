@@ -58,7 +58,7 @@ export class AnthropicProvider extends BaseProvider implements Provider {
   }
 
   public override defaultModel(_feature?: string): string {
-    return "claude-3-haiku-20240307";
+    return "claude-haiku-5-5";
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

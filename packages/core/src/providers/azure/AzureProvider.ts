@@ -126,6 +126,8 @@ export class AzureProvider extends OpenAIProvider {
         return deployment;
       }
     }
+    // A deployment's name, so it stays what it was: only the resource's owner can change it.
+    if (feature === undefined || feature === "chat") return "gpt-4o";
     return super.defaultModel(feature);
   }
 
@@ -159,7 +161,7 @@ export class AzureProvider extends OpenAIProvider {
   public override registryModel(model: string): string {
     if (this.deployments[model]) return this.deployments[model];
     const match = model.match(
-      /(gpt-image-[0-9.]+(?:-mini|-flare|-sunburst)?|gpt-4o-mini|gpt-4o|gpt-4\.1-mini|gpt-4\.1-nano|gpt-4\.1|gpt-5\.[0-9]+-mini|gpt-5\.[0-9]+|gpt-5-mini|gpt-5-nano|gpt-5|gpt-6-[a-z0-9]+|gpt-6|gpt-4-turbo|gpt-4|o[1-4]-mini|o[1-4])/i
+      /(gpt-image-[0-9.]+(?:-mini|-flare|-sunburst)?|gpt-4o-mini|gpt-4o|gpt-4\.1-mini|gpt-4\.1-nano|gpt-4\.1|gpt-[5-9](?:\.[0-9]+)?(?:-(?:mini|nano|pro|codex|luna|terra|sol|astra)(?![a-z]))?|gpt-4-turbo|gpt-4|o[1-4]-mini|o[1-4])/i
     );
     return match?.[1] ? match[1].toLowerCase() : model;
   }
