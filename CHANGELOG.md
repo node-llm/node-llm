@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.31.4] - 2026-12-26 (@node-llm/core)
+
+### Fixes
+
+- **Tool settings on an instance**: `createLLM()` and `withProvider()` now apply `toolExecution`, `toolConcurrency` and `contextBudget` to their chats and agents. Before, these were ignored there and only worked on the global `config`, on a chat or on an agent. **If you passed `toolExecution: "confirm"` or `"dry-run"` to `createLLM()`, tools ran without asking; after this update they ask, or don't run.** An instance that doesn't set them still follows the global `config`.
+
 ## [0.16.0] - 2026-12-25 (@node-llm/orm)
 
 ### Features

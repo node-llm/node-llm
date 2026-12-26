@@ -112,6 +112,8 @@ The timeout covers the whole call, including reading the response body. Some pro
 - **Prevents Destructive Actions**: Stops the model from accidentally deleting data without oversight.
 - **Human-in-the-loop**: Increases trust by ensuring critical business logic remains under human control.
 
+Set the mode for one chat with `chat.withToolExecution()`, for every chat of an instance with `createLLM({ toolExecution: "confirm" })` (from v1.31.4; earlier versions ignored it there), or for the whole process with `config.toolExecution`. The most specific one wins.
+
 **Note on concurrency:** independent tool calls in the same turn can optionally run in parallel via `toolConcurrency` / `chat.withToolConcurrency()`. In `confirm` mode, execution always stays sequential since approval is interactive — see the [Tools guide](/core-features/tools.html#concurrent-tool-execution) for details.
 
 ---
