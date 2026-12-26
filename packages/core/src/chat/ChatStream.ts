@@ -1,4 +1,4 @@
-import type { SideUsage } from "./SideUsage.js";
+import { addUsage, type SideUsage } from "./SideUsage.js";
 import { Compactor } from "./Compaction.js";
 import { MessageQueue, messageContent as readContent } from "./MessageQueue.js";
 import { toolErrorText } from "./ToolErrorText.js";
@@ -272,19 +272,7 @@ export class ChatStream {
               u.output_cost = (withCost as Usage).output_cost;
             }
 
-            totalUsage.input_tokens += u.input_tokens;
-            totalUsage.output_tokens += u.output_tokens;
-            totalUsage.total_tokens += u.total_tokens;
-            if (u.cached_tokens) {
-              totalUsage.cached_tokens = (totalUsage.cached_tokens ?? 0) + u.cached_tokens;
-            }
-            if (u.web_search_requests) {
-              totalUsage.web_search_requests =
-                (totalUsage.web_search_requests ?? 0) + u.web_search_requests;
-            }
-            if (u.cost !== undefined) {
-              totalUsage.cost = (totalUsage.cost ?? 0) + u.cost;
-            }
+            addUsage(totalUsage, u);
           }
         };
 
@@ -368,15 +356,8 @@ export class ChatStream {
               isFirst = false;
             }
 
-            if (chunk.content) {
-              fullContent += chunk.content;
-              yield chunk;
-            }
-
-            if (chunk.reasoning) {
-              fullReasoning += chunk.reasoning;
-              yield { content: "", reasoning: chunk.reasoning };
-            }
+            if (chunk.content) fullContent += chunk.content;
+            if (chunk.reasoning) fullReasoning += chunk.reasoning;
 
             if (chunk.thinking) {
               if (chunk.thinking.text) {
@@ -388,7 +369,6 @@ export class ChatStream {
               if (chunk.thinking.tokens) {
                 thinking.tokens = (thinking.tokens ?? 0) + chunk.thinking.tokens;
               }
-              yield chunk;
             }
 
             if (chunk.metadata) metadata = { ...metadata, ...chunk.metadata };
@@ -396,7 +376,6 @@ export class ChatStream {
             if (chunk.citations || chunk.webSources) {
               citations.push(...(chunk.citations ?? []));
               webSources.push(...(chunk.webSources ?? []));
-              if (!chunk.content && !chunk.thinking) yield chunk;
             }
 
             if (chunk.tool_calls) {
@@ -409,9 +388,22 @@ export class ChatStream {
 
             if ((chunk as { usage?: Usage }).usage) {
               currentTurnUsage = (chunk as { usage: Usage }).usage;
-              trackUsage(currentTurnUsage);
+            }
+
+            // Each chunk is passed on once, whatever it has.
+            if (
+              chunk.content ||
+              chunk.reasoning ||
+              chunk.thinking ||
+              chunk.citations ||
+              chunk.webSources
+            ) {
+              yield chunk;
             }
           }
+
+          // Some servers send the count so far with every chunk, so only the last one is added.
+          trackUsage(currentTurnUsage);
 
           assistantResponse = new ChatResponseString(
             fullContent || "",

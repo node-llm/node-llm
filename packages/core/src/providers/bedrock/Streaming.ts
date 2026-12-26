@@ -7,22 +7,30 @@
 
 import { ChatRequest, ChatChunk, Usage } from "../Provider.js";
 import { BedrockConfig, validateBedrockConfig, getBedrockEndpoint } from "./config.js";
-import { signRequest, AwsCredentials } from "../../utils/AwsSigV4.js";
+import { signRequest } from "../../utils/AwsSigV4.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { searchUsage, sourcesFromCitations } from "../../chat/WebSearch.js";
 import { blockCitations, isGroundingCall } from "./WebSearch.js";
 import type { BedrockCitation } from "./types.js";
+import type { ToolCall } from "../../chat/Tool.js";
+import { EventStreamMessage, readEventStream } from "./eventStream.js";
 import { streamSignal } from "../../utils/abort.js";
 import { handleBedrockError } from "./Errors.js";
 import { logger } from "../../utils/logger.js";
 import { buildConverseRequest } from "./mapper.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 
-/** The searches Bedrock ran and the text each block has so far, for citing it */
-interface SearchProgress {
-  count: number;
+/** What the stream has sent so far */
+interface StreamState {
+  /** Tool calls whose arguments are still coming, by content block */
+  openCalls: Map<number, { id: string; name: string; input: string }>;
+  /** Tool calls that are whole and not sent yet */
+  calls: ToolCall[];
+  /** The searches Bedrock ran */
+  searches: number;
   /** How long the answer is so far */
   length: number;
+  /** The text each block has so far, for citing it */
   blocks: Map<number, { start: number; text: string; citations: BedrockCitation[] }>;
 }
 
@@ -41,9 +49,14 @@ export class BedrockStreaming {
     const internalController = new AbortController();
     const abortController = controller || internalController;
     const signal = streamSignal(request.signal, abortController.signal);
-    const currentToolCalls: Map<number, { id: string; name: string; input: string }> = new Map();
-    let currentReasoning = "";
-    const search: SearchProgress = { count: 0, length: 0, blocks: new Map() };
+    const state: StreamState = {
+      openCalls: new Map(),
+      calls: [],
+      searches: 0,
+      length: 0,
+      blocks: new Map()
+    };
+    let done = false;
 
     const modelId = request.model;
 
@@ -73,97 +86,43 @@ export class BedrockStreaming {
 
     logger.logRequest("Bedrock", "POST", url, body);
 
-    const response = await fetchWithTimeout(
-      url,
-      {
-        method: "POST",
-        headers,
-        body: bodyJson,
-        signal
-      },
-      request.requestTimeout ?? this.config.requestTimeout,
-      { coverBody: false }
-    );
-
-    if (!response.ok) {
-      await handleBedrockError(response, modelId);
-    }
-
-    if (!response.body) {
-      throw new Error("No response body from Bedrock streaming");
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = new Uint8Array(0);
-
     try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
+      const response = await fetchWithTimeout(
+        url,
+        {
+          method: "POST",
+          headers,
+          body: bodyJson,
+          signal
+        },
+        request.requestTimeout ?? this.config.requestTimeout,
+        { coverBody: false }
+      );
 
-        // Append new data to buffer
-        const newBuffer = new Uint8Array(buffer.length + value.length);
-        newBuffer.set(buffer);
-        newBuffer.set(value, buffer.length);
-        buffer = newBuffer;
-
-        // Parse messages from buffer
-        while (buffer.length >= 12) {
-          const totalLength = new DataView(buffer.buffer, buffer.byteOffset, 4).getUint32(0);
-
-          if (totalLength < 16 || totalLength > 1024 * 1024) {
-            // Safety check: skip if total length is unreasonable
-            logger.error(`Bedrock stream: invalid total length ${totalLength}`);
-            buffer = buffer.slice(4);
-            continue;
-          }
-
-          if (buffer.length < totalLength) {
-            break; // Wait for more data
-          }
-
-          const headersLength = new DataView(buffer.buffer, buffer.byteOffset + 4, 4).getUint32(0);
-
-          if (headersLength + 16 > totalLength) {
-            logger.error(
-              `Bedrock stream: invalid headers length ${headersLength} for total length ${totalLength}`
-            );
-            buffer = buffer.slice(totalLength);
-            continue;
-          }
-
-          const payloadLength = totalLength - headersLength - 16;
-          const payloadOffset = 12 + headersLength;
-
-          const payload = buffer.slice(payloadOffset, payloadOffset + payloadLength);
-          const chunkJson = decoder.decode(payload);
-
-          try {
-            const event = JSON.parse(chunkJson);
-            const chatChunk = this.parseEvent(
-              event,
-              currentToolCalls,
-              search,
-              (text) => {
-                currentReasoning += text;
-              },
-              modelId
-            );
-            if (chatChunk) {
-              yield chatChunk;
-            }
-          } catch (e) {
-            // Might be a binary event or malformed JSON (though Bedrock uses JSON in payload)
-            logger.debug("Failed to parse Bedrock event payload", { chunkJson, error: e });
-          }
-
-          // Advance buffer
-          buffer = buffer.slice(totalLength);
-        }
+      if (!response.ok) {
+        await handleBedrockError(response, modelId);
       }
+
+      if (!response.body) {
+        throw new Error("No response body from Bedrock streaming");
+      }
+
+      for await (const message of readEventStream(response.body)) {
+        await throwStreamError(message, modelId);
+        const chunk = this.parseEvent(namedEvent(message), state, modelId);
+        if (chunk) yield chunk;
+      }
+      done = true;
+
+      // Sent with messageStop, unless the stream ended without one.
+      if (state.calls.length) yield { content: "", tool_calls: state.calls, done: true };
+    } catch (e) {
+      // Graceful exit on abort
+      if (e instanceof Error && e.name === "AbortError") return;
+      throw e;
     } finally {
-      reader.releaseLock();
+      // Cleanup: abort if user breaks early
+      if (!done) abortController.abort();
     }
   }
 
@@ -171,123 +130,88 @@ export class BedrockStreaming {
    * Parse a Bedrock ConverseStream event into a NodeLLM ChatChunk.
    */
   private parseEvent(
-    event: any,
-    toolCalls: Map<number, { id: string; name: string; input: string }>,
-    search: SearchProgress,
-    onReasoning: (text: string) => void,
+    event: Record<string, any>,
+    state: StreamState,
     modelId: string
   ): ChatChunk | null {
-    // Bedrock ConverseStream events can be wrapped or unwrapped depending on model/service version
-    const contentBlockStart = event.contentBlockStart;
-    const contentBlockDelta = event.contentBlockDelta || (event.delta ? event : null);
-    const contentBlockStop = event.contentBlockStop;
-    const messageStop = event.messageStop || (event.stopReason ? event : null);
-    const metadata = event.metadata || (event.usage ? event : null);
-
-    // 1. Content Block Start (Initialize tools or reasoning)
-    if (contentBlockStart) {
-      const { contentBlockIndex, start } = contentBlockStart;
+    if (event.contentBlockStart) {
+      const { contentBlockIndex = 0, start } = event.contentBlockStart;
       if (start?.toolUse && isGroundingCall(start.toolUse)) {
-        search.count++;
+        state.searches++;
       } else if (start?.toolUse) {
-        toolCalls.set(contentBlockIndex, {
-          id: start.toolUse.toolUseId,
-          name: start.toolUse.name,
-          input: ""
-        });
+        const { toolUseId, name } = start.toolUse;
+        state.openCalls.set(contentBlockIndex, { id: toolUseId, name, input: "" });
       }
-      if (start?.reasoningContent) {
-        return { content: "", thinking: { text: "" }, reasoning: "" };
-      }
+      return null;
     }
 
-    // 2. Content Block Delta (Accumulate text, tools, or reasoning)
-    if (contentBlockDelta) {
-      const delta = contentBlockDelta.delta || contentBlockDelta;
-      const contentBlockIndex = contentBlockDelta.contentBlockIndex ?? 0;
+    if (event.contentBlockDelta) {
+      const { contentBlockIndex = 0, delta = {} } = event.contentBlockDelta;
 
       if (delta.text || delta.citation) {
-        const block = search.blocks.get(contentBlockIndex) ?? {
-          start: search.length,
+        const block = state.blocks.get(contentBlockIndex) ?? {
+          start: state.length,
           text: "",
           citations: []
         };
-        search.blocks.set(contentBlockIndex, block);
+        state.blocks.set(contentBlockIndex, block);
         block.text += delta.text ?? "";
-        search.length += delta.text?.length ?? 0;
+        state.length += delta.text?.length ?? 0;
         if (delta.citation) block.citations.push(delta.citation);
       }
-      if (delta.text) {
-        return { content: delta.text };
-      }
+      if (delta.text) return { content: delta.text };
 
-      if (delta.reasoningContent?.text) {
-        onReasoning(delta.reasoningContent.text);
-        return {
-          content: "",
-          thinking: { text: delta.reasoningContent.text },
-          reasoning: delta.reasoningContent.text
-        };
-      }
+      const { text, signature } = delta.reasoningContent ?? {};
+      if (text) return { content: "", thinking: { text }, reasoning: text };
+      if (signature) return { content: "", thinking: { signature } };
 
-      if (delta.toolUse) {
-        const toolCall = toolCalls.get(contentBlockIndex);
-        if (toolCall) {
-          toolCall.input += delta.toolUse.input;
-          return null;
-        }
-      }
+      const call = delta.toolUse && state.openCalls.get(contentBlockIndex);
+      if (call) call.input += delta.toolUse.input ?? "";
+      return null;
     }
 
-    // 3. Content Block Stop (Finalize tool calls)
-    if (contentBlockStop) {
-      const { contentBlockIndex } = contentBlockStop;
-      const block = search.blocks.get(contentBlockIndex);
-      if (block?.citations.length) {
-        const citations = blockCitations(block.citations, block.text, block.start);
-        return { content: "", citations, webSources: sourcesFromCitations(citations) };
+    if (event.contentBlockStop) {
+      const { contentBlockIndex = 0 } = event.contentBlockStop;
+      const call = state.openCalls.get(contentBlockIndex);
+      if (call) {
+        state.openCalls.delete(contentBlockIndex);
+        // A call without arguments comes with none at all.
+        state.calls.push({
+          id: call.id,
+          type: "function",
+          function: { name: call.name, arguments: call.input.trim() ? call.input : "{}" }
+        });
       }
-      const toolCall = toolCalls.get(contentBlockIndex);
-      if (toolCall) {
-        toolCalls.delete(contentBlockIndex);
-        return {
-          content: "",
-          tool_calls: [
-            {
-              id: toolCall.id,
-              type: "function",
-              function: {
-                name: toolCall.name,
-                arguments: toolCall.input
-              }
-            }
-          ]
-        };
-      }
+      const block = state.blocks.get(contentBlockIndex);
+      if (!block?.citations.length) return null;
+      const citations = blockCitations(block.citations, block.text, block.start);
+      return { content: "", citations, webSources: sourcesFromCitations(citations) };
     }
 
-    // 4. Message Stop
     if (event.messageStop) {
+      // All in one chunk: a chunk's tool calls are the turn's.
+      const calls = state.calls.splice(0);
       return {
         content: "",
         done: true,
-        finish_reason: event.messageStop.stopReason
+        finish_reason: event.messageStop.stopReason,
+        ...(calls.length && { tool_calls: calls })
       };
     }
 
-    // 5. Metadata (Usage)
-    if (event.metadata && event.metadata.usage) {
+    if (event.metadata?.usage) {
+      const counted = event.metadata.usage;
       const rawUsage: Usage = {
         // Bedrock's inputTokens leave out cache reads and writes; NodeLLM's count them.
         input_tokens:
-          event.metadata.usage.inputTokens +
-          (event.metadata.usage.cacheReadInputTokens || 0) +
-          (event.metadata.usage.cacheWriteInputTokens || 0),
-        output_tokens: event.metadata.usage.outputTokens,
-        total_tokens: event.metadata.usage.totalTokens,
-        cached_tokens: event.metadata.usage.cacheReadInputTokens,
-        cache_creation_tokens: event.metadata.usage.cacheWriteInputTokens,
-        ...searchUsage(search.count)
+          counted.inputTokens +
+          (counted.cacheReadInputTokens || 0) +
+          (counted.cacheWriteInputTokens || 0),
+        output_tokens: counted.outputTokens,
+        total_tokens: counted.totalTokens,
+        cached_tokens: counted.cacheReadInputTokens,
+        cache_creation_tokens: counted.cacheWriteInputTokens,
+        ...searchUsage(state.searches)
       };
 
       const usage = ModelRegistry.calculateCost(rawUsage, modelId, "bedrock");
@@ -337,4 +261,53 @@ export class BedrockStreaming {
 
     return headers;
   }
+}
+
+/**
+ * The event under its name. Bedrock names an event in the message's headers and sends its fields
+ * bare; a gateway may send the name in the payload instead, or the bare fields with no name.
+ */
+function namedEvent({ headers, payload }: EventStreamMessage): Record<string, any> {
+  const name = headers[":event-type"] ?? guessName(payload);
+  return !name || name in payload ? payload : { [name]: payload };
+}
+
+function guessName(payload: Record<string, any>): string | undefined {
+  if (payload.start) return "contentBlockStart";
+  if (payload.delta) return "contentBlockDelta";
+  if (payload.stopReason) return "messageStop";
+  if (payload.usage) return "metadata";
+  if (payload.contentBlockIndex !== undefined) return "contentBlockStop";
+  return undefined;
+}
+
+/** The status each error has when it comes instead of a stream */
+const EXCEPTION_STATUS: Record<string, number> = {
+  validationException: 400,
+  modelStreamErrorException: 424,
+  throttlingException: 429,
+  internalServerException: 500,
+  serviceUnavailableException: 503
+};
+
+/** Throws the error a message reports, if it reports one. */
+async function throwStreamError(message: EventStreamMessage, modelId: string): Promise<void> {
+  const { headers, payload } = message;
+  const type = headers[":message-type"];
+  const name =
+    type === "exception"
+      ? (headers[":exception-type"] ?? "exception")
+      : type === "error"
+        ? (headers[":error-code"] ?? "error")
+        : Object.keys(EXCEPTION_STATUS).find((exception) => exception in payload);
+  if (!name) return;
+
+  const detail = payload[name]?.message ?? payload.message ?? headers[":error-message"];
+  const key = name.charAt(0).toLowerCase() + name.slice(1);
+  await handleBedrockError(
+    new Response(JSON.stringify({ ...payload, message: detail ?? name }), {
+      status: EXCEPTION_STATUS[key] ?? 500
+    }),
+    modelId
+  );
 }

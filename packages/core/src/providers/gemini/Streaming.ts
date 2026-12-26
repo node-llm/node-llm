@@ -4,10 +4,16 @@ import { searchUsage } from "../../chat/WebSearch.js";
 import { DirectGeminiApi, GeminiApi } from "./Api.js";
 import { readGrounding, rememberSearch } from "./Grounding.js";
 import { buildGenerateRequest } from "./Request.js";
+import { handleGeminiError } from "./Errors.js";
+import { toUsage } from "./usage.js";
 import { GeminiGenerateContentResponse, GeminiGroundingMetadata, GeminiPart } from "./types.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
 import { streamSignal } from "../../utils/abort.js";
+import { readJsonEvents } from "../../utils/sse.js";
+import { streamErrorResponse } from "../streaming.js";
+
+type GeminiStreamEvent = GeminiGenerateContentResponse & { error?: unknown };
 
 export class GeminiStreaming {
   constructor(
@@ -29,6 +35,7 @@ export class GeminiStreaming {
     const allParts: GeminiPart[] = [];
     let grounding: GeminiGroundingMetadata | undefined;
     let answer = "";
+    let usageMetadata: GeminiGenerateContentResponse["usageMetadata"];
 
     try {
       const response = await this.api.send("streamGenerateContent", payload, {
@@ -45,97 +52,63 @@ export class GeminiStreaming {
         throw new Error("No response body for streaming");
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-
-      while (true) {
-        const { value, done: readerDone } = await reader.read();
-        if (readerDone) {
-          const { citations, webSources, metadata } = readGrounding(grounding, answer);
-          if (citations || webSources || metadata) {
-            yield { content: "", citations, webSources: webSources ?? [], metadata };
-          }
-          // Yield tool calls if any were collected
-          if (toolCalls.length > 0) {
-            rememberSearch(allParts, toolCalls);
-            yield { content: "", tool_calls: toolCalls, done: true };
-          }
-          break;
+      for await (const json of readJsonEvents<GeminiStreamEvent>(response.body)) {
+        if (json.error) {
+          const failed = streamErrorResponse(json.error, response.status);
+          await handleGeminiError(failed, request.model, this.api.provider);
         }
 
-        buffer += decoder.decode(value, { stream: true });
-
-        let lineEnd;
-        while ((lineEnd = buffer.indexOf("\n")) !== -1) {
-          let line = buffer.substring(0, lineEnd).trim();
-          buffer = buffer.substring(lineEnd + 1);
-
-          // Handle carriage returns
-          if (line.endsWith("\r")) {
-            line = line.substring(0, line.length - 1);
-          }
-
-          if (line.startsWith("data: ")) {
-            const data = line.substring(6).trim();
-            if (!data) continue;
-
-            try {
-              const json = JSON.parse(data) as GeminiGenerateContentResponse;
-              const parts = json.candidates?.[0]?.content?.parts || [];
-              allParts.push(...parts);
-              // The last chunk that has it has all of it.
-              const found = json.candidates?.[0]?.groundingMetadata;
-              if (found) grounding = { ...grounding, ...found };
-              for (const part of parts) {
-                if (part.text) {
-                  if (part.thought) {
-                    yield { content: "", thinking: { text: part.text } };
-                  } else {
-                    answer += part.text;
-                    yield { content: part.text };
-                  }
-                }
-                // Handle function calls
-                if (part.functionCall) {
-                  toolCalls.push({
-                    id: part.functionCall.name, // Gemini uses name as ID
-                    type: "function" as const,
-                    function: {
-                      name: part.functionCall.name,
-                      arguments: JSON.stringify(part.functionCall.args || {})
-                    },
-                    ...(part.thoughtSignature && { thought_signature: part.thoughtSignature })
-                  });
-                }
-              }
-
-              if (json.candidates?.[0]?.finishReason) {
-                yield { content: "", finish_reason: json.candidates[0].finishReason };
-              }
-
-              // Capture usage metadata (usually in the last chunk)
-              if (json.usageMetadata) {
-                const usage = {
-                  input_tokens: json.usageMetadata.promptTokenCount,
-                  output_tokens: json.usageMetadata.candidatesTokenCount,
-                  total_tokens: json.usageMetadata.totalTokenCount,
-                  cached_tokens: json.usageMetadata.cachedContentTokenCount,
-                  ...searchUsage(
-                    readGrounding(json.candidates?.[0]?.groundingMetadata, "").searches
-                  )
-                };
-
-                const calculatedUsage = ModelRegistry.calculateCost(usage, request.model, "gemini");
-                yield { content: "", usage: calculatedUsage, done: true };
-              }
-            } catch {
-              // Ignore parse errors
+        const candidate = json.candidates?.[0];
+        const parts = candidate?.content?.parts || [];
+        allParts.push(...parts);
+        // The last chunk that has it has all of it.
+        if (candidate?.groundingMetadata) {
+          grounding = { ...grounding, ...candidate.groundingMetadata };
+        }
+        for (const part of parts) {
+          if (part.text) {
+            if (part.thought) {
+              yield { content: "", thinking: { text: part.text } };
+            } else {
+              answer += part.text;
+              yield { content: part.text };
             }
           }
+          if (part.functionCall) {
+            toolCalls.push({
+              id: part.functionCall.name, // Gemini uses name as ID
+              type: "function" as const,
+              function: {
+                name: part.functionCall.name,
+                arguments: JSON.stringify(part.functionCall.args || {})
+              },
+              ...(part.thoughtSignature && { thought_signature: part.thoughtSignature })
+            });
+          }
         }
+
+        if (candidate?.finishReason) yield { content: "", finish_reason: candidate.finishReason };
+        // Every chunk has the count so far, so only the last one is the request's usage.
+        if (json.usageMetadata) usageMetadata = json.usageMetadata;
       }
       done = true;
+
+      const { citations, webSources, metadata, searches } = readGrounding(grounding, answer);
+      if (usageMetadata) {
+        const usage = { ...toUsage(usageMetadata), ...searchUsage(searches) };
+        yield {
+          content: "",
+          usage: ModelRegistry.calculateCost(usage, request.model, "gemini"),
+          done: true
+        };
+      }
+      if (citations || webSources || metadata) {
+        yield { content: "", citations, webSources: webSources ?? [], metadata };
+      }
+      if (toolCalls.length > 0) {
+        rememberSearch(allParts, toolCalls);
+        yield { content: "", tool_calls: toolCalls, done: true };
+      }
     } catch (e) {
       // Graceful exit on abort
       if (e instanceof Error && e.name === "AbortError") {

@@ -79,9 +79,11 @@ export interface GeminiGenerateContentResponse {
     }>;
   }>;
   usageMetadata?: {
-    promptTokenCount: number;
-    candidatesTokenCount: number;
-    totalTokenCount: number;
+    promptTokenCount?: number;
+    /** Left out until there is an answer */
+    candidatesTokenCount?: number;
+    thoughtsTokenCount?: number;
+    totalTokenCount?: number;
     cachedContentTokenCount?: number;
   };
   modelVersion?: string;

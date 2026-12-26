@@ -12,6 +12,8 @@ export interface OpenAIChatResponse {
       role: string;
       content: string | null;
       reasoning_content?: string | null;
+      /** What OpenRouter, Ollama and newer vLLM call reasoning_content */
+      reasoning?: string | null;
       annotations?: UrlCitation[] | null;
       tool_calls?: Array<{
         id: string;

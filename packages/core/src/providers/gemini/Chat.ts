@@ -4,6 +4,7 @@ import { DirectGeminiApi, GeminiApi } from "./Api.js";
 import { GeminiChatUtils } from "./ChatUtils.js";
 import { readGrounding, rememberSearch } from "./Grounding.js";
 import { buildGenerateRequest } from "./Request.js";
+import { toUsage } from "./usage.js";
 import { searchUsage } from "../../chat/WebSearch.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { logger } from "../../utils/logger.js";
@@ -93,13 +94,7 @@ export class GeminiChat {
     );
 
     const usage = json.usageMetadata
-      ? {
-          input_tokens: json.usageMetadata.promptTokenCount,
-          output_tokens: json.usageMetadata.candidatesTokenCount,
-          total_tokens: json.usageMetadata.totalTokenCount,
-          cached_tokens: json.usageMetadata.cachedContentTokenCount,
-          ...searchUsage(searches)
-        }
+      ? { ...toUsage(json.usageMetadata), ...searchUsage(searches) }
       : undefined;
 
     const calculatedUsage = usage

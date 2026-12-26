@@ -11,6 +11,7 @@ interface XAIChatResponse {
     message: {
       role: string;
       content: string | null;
+      reasoning_content?: string | null;
       tool_calls?: XAIToolCall[];
     };
     finish_reason: string;
@@ -119,6 +120,7 @@ export class XAIChat {
       content,
       usage: calculatedUsage,
       tool_calls: toolCalls,
+      ...(message?.reasoning_content && { thinking: { text: message.reasoning_content } }),
       finish_reason: json.choices[0]?.finish_reason ?? null
     };
   }

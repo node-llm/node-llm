@@ -1,11 +1,12 @@
 import { ChatRequest, ChatChunk } from "../Provider.js";
-import { APIError } from "../../errors/index.js";
 import { logger } from "../../utils/logger.js";
 import { handleMistralError } from "./Errors.js";
 import { answerToolResults } from "./utils.js";
 import { mapSystemMessages } from "../utils.js";
 import { fetchWithTimeout } from "../../utils/fetch.js";
 import { streamSignal } from "../../utils/abort.js";
+import { readJsonEvents } from "../../utils/sse.js";
+import { StreamedToolCalls, streamErrorResponse } from "../streaming.js";
 
 export class MistralStreaming {
   constructor(
@@ -69,11 +70,7 @@ export class MistralStreaming {
     }
 
     let done = false;
-    // Track tool calls being built across chunks
-    const toolCallsMap = new Map<
-      number,
-      { id: string; type: string; function: { name: string; arguments: string } }
-    >();
+    const toolCalls = new StreamedToolCalls();
 
     try {
       const url = this.url;
@@ -109,140 +106,37 @@ export class MistralStreaming {
         throw new Error("No response body for streaming");
       }
 
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
+      for await (const json of readJsonEvents(response.body)) {
+        // Its stream errors come as an `error`, or as the error itself.
+        const error = json.error ?? (json.object === "error" ? json : undefined);
+        if (error) await handleMistralError(streamErrorResponse(error, response.status), model);
 
-      while (true) {
-        const { value, done: readerDone } = await reader.read();
-        if (readerDone) break;
+        // The last chunk may have the tool calls, the finish reason and the usage together.
+        const choice = json.choices?.[0];
+        const { text, thinking } = readContent(choice?.delta?.content);
+        if (text) yield { content: text, done: false };
+        if (thinking) yield { content: "", thinking: { text: thinking } };
+        if (choice?.delta?.tool_calls) toolCalls.add(choice.delta.tool_calls);
+        if (choice?.finish_reason) yield { content: "", finish_reason: choice.finish_reason };
 
-        const chunk = decoder.decode(value, { stream: true });
-        buffer += chunk;
-
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
-        for (const line of lines) {
-          let trimmed = line.trim();
-
-          if (trimmed.endsWith("\r")) {
-            trimmed = trimmed.substring(0, trimmed.length - 1);
-          }
-
-          if (!trimmed.startsWith("data: ")) continue;
-
-          const data = trimmed.replace("data: ", "").trim();
-          if (data === "[DONE]") {
-            done = true;
-
-            // Yield final tool calls if any were accumulated
-            if (toolCallsMap.size > 0) {
-              const toolCalls = Array.from(toolCallsMap.values()).map((tc) => ({
-                id: tc.id,
-                type: "function" as const,
-                function: {
-                  name: tc.function.name,
-                  arguments: tc.function.arguments
-                }
-              }));
-
-              yield {
-                content: "",
-                tool_calls: toolCalls,
-                done: true
-              };
-            } else {
-              yield { content: "", done: true };
-            }
-            break;
-          }
-
-          try {
-            const parsed = JSON.parse(data);
-            const choice = parsed.choices?.[0];
-            const delta = choice?.delta;
-
-            // Handle usage in final chunk
-            if (parsed.usage) {
-              yield {
-                content: "",
-                usage: {
-                  input_tokens: parsed.usage.prompt_tokens ?? 0,
-                  output_tokens: parsed.usage.completion_tokens ?? 0,
-                  total_tokens: parsed.usage.total_tokens ?? 0,
-                  cached_tokens: parsed.usage.prompt_tokens_details?.cached_tokens
-                },
-                done: false
-              };
-              continue;
-            }
-
-            // Handle tool calls
-            if (delta?.tool_calls) {
-              for (const tc of delta.tool_calls) {
-                const index = tc.index ?? 0;
-                let existing = toolCallsMap.get(index);
-
-                if (!existing) {
-                  existing = {
-                    id: tc.id || "",
-                    type: tc.type || "function",
-                    function: {
-                      name: tc.function?.name || "",
-                      arguments: ""
-                    }
-                  };
-                  toolCallsMap.set(index, existing);
-                }
-
-                if (tc.id) existing.id = tc.id;
-                if (tc.function?.name) existing.function.name = tc.function.name;
-                if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;
-              }
-              continue;
-            }
-
-            // Handle content
-            const content = delta?.content || "";
-            if (content) {
-              yield {
-                content,
-                done: false,
-                finish_reason: choice?.finish_reason ?? null
-              };
-            }
-          } catch {
-            // Skip malformed JSON
-            logger.debug("Mistral streaming: failed to parse chunk", { data });
-          }
-        }
-      }
-
-      // Final chunk if not already sent
-      if (!done) {
-        if (toolCallsMap.size > 0) {
-          const toolCalls = Array.from(toolCallsMap.values()).map((tc) => ({
-            id: tc.id,
-            type: "function" as const,
-            function: {
-              name: tc.function.name,
-              arguments: tc.function.arguments
-            }
-          }));
-
+        if (json.usage) {
           yield {
             content: "",
-            tool_calls: toolCalls,
-            done: true
+            usage: {
+              input_tokens: json.usage.prompt_tokens ?? 0,
+              output_tokens: json.usage.completion_tokens ?? 0,
+              total_tokens: json.usage.total_tokens ?? 0,
+              cached_tokens: json.usage.prompt_tokens_details?.cached_tokens
+            },
+            done: false
           };
-        } else {
-          yield { content: "", done: true };
         }
       }
-    } catch (error) {
-      if (error instanceof APIError) throw error;
+      done = true;
 
+      const calls = toolCalls.result;
+      yield { content: "", ...(calls.length && { tool_calls: calls }), done: true };
+    } catch (error) {
       const isAbort =
         error instanceof Error &&
         (error.name === "AbortError" || error.message.includes("aborted"));
@@ -253,6 +147,23 @@ export class MistralStreaming {
       }
 
       throw error;
+    } finally {
+      // Cleanup: abort if user breaks early
+      if (!done) abortController.abort();
     }
   }
+}
+
+/** Reasoning models send parts of thinking and text; the others send the text itself. */
+function readContent(content: unknown): { text: string; thinking: string } {
+  if (typeof content === "string") return { text: content, thinking: "" };
+  let text = "";
+  let thinking = "";
+  for (const part of Array.isArray(content) ? content : []) {
+    if (part?.type === "text") text += part.text ?? "";
+    else if (part?.type === "thinking") {
+      for (const thought of part.thinking ?? []) thinking += thought.text ?? "";
+    }
+  }
+  return { text, thinking };
 }
