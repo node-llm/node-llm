@@ -137,6 +137,14 @@ const GOLDEN_ALIASES = {
   "nova-2-lite": { bedrock: "amazon.nova-2-lite-v1:0" }
 };
 
+function readAliases() {
+  if (!fs.existsSync(ALIASES_FILE)) return {};
+  const [, json] = fs
+    .readFileSync(ALIASES_FILE, "utf-8")
+    .match(/export default (\{.*\}) as const;/s);
+  return JSON.parse(json);
+}
+
 async function syncModels() {
   console.log(`Fetching models from ${API_URL}...`);
 
@@ -301,9 +309,24 @@ async function syncModels() {
       }
     }
 
+    // A model models.dev has dropped stays: Azure and gateways may still serve it, and its price
+    // and limits are still needed. Only the docs leave it out.
+    const key = (model) => `${model.provider}/${model.id}`;
+    const synced = new Set(finalModels.map(key));
+    for (const model of existingModels) {
+      if (synced.has(key(model))) continue;
+      const delisted = model.metadata.delisted ?? new Date().toISOString().split("T")[0];
+      finalModels.push({ ...model, metadata: { ...model.metadata, delisted } });
+    }
+
     finalModels.sort((a, b) => a.id.localeCompare(b.id) || a.provider.localeCompare(b.provider));
     fs.writeFileSync(MODELS_FILE, JSON.stringify(finalModels, null, 2));
     console.log(`Synced ${finalModels.length} models.`);
+
+    // Aliases to those models stay as well.
+    for (const [alias, targets] of Object.entries(readAliases())) {
+      generatedAliases[alias] = { ...targets, ...generatedAliases[alias] };
+    }
 
     // Cleanup and save Aliases
     const finalAliases = {};
@@ -322,7 +345,7 @@ async function syncModels() {
     console.log(`Successfully generated verified aliases to ${ALIASES_FILE}`);
 
     // Generate available-models.md documentation
-    generateAvailableModelsDoc(finalModels);
+    generateAvailableModelsDoc(finalModels.filter((model) => !model.metadata?.delisted));
   } catch (error) {
     console.error("Error syncing:", error);
     process.exit(1);

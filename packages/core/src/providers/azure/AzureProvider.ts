@@ -126,6 +126,8 @@ export class AzureProvider extends OpenAIProvider {
         return deployment;
       }
     }
+    // A deployment's name, so it stays what it was: only the resource's owner can change it.
+    if (feature === undefined || feature === "chat") return "gpt-4o";
     return super.defaultModel(feature);
   }
 

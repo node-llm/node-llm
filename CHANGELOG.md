@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.31.3] - 2026-12-26 (@node-llm/core)
+
+### Fixes
+
+- **Default models**: a chat made without a model works again. These defaults had been shut down by their providers, or will be soon:
+  - OpenAI: `gpt-6-luna` (was `gpt-4o`, which shuts down on January 14, 2027)
+  - Anthropic: `claude-haiku-5-5` (was `claude-3-haiku-20240307`)
+  - Gemini: `gemini-3.8-flash` (was `gemini-1.5-flash`)
+  - xAI: `grok-4.7` (was `grok-2`)
+  - DeepSeek: `deepseek-flash` (was `deepseek-chat`)
+  - OpenRouter: `openai/gpt-6-luna` (was `gpt-4o`)
+- **Gemini**: `embed()` and `transcribe()` without a model use `gemini-embedding-001` and `gemini-3.8-flash`, not a chat model that has been shut down. Vectors from another model can't be compared with new ones, so embed stored text again.
+- **OpenAI**: models newer than the registry, such as a new `gpt-6` one, get `max_completion_tokens`, which they need.
+
+### Changes
+
+- The model registry is synced with models.dev: GPT-6.2 and 6.3, Claude 5.6, Gemini 4 and more, with their prices. Models a provider has retired keep their data, since Azure and gateways may still serve them, and have the date in `metadata.delisted`.
+
 ## [0.16.0] - 2026-12-25 (@node-llm/orm)
 
 ### Features
