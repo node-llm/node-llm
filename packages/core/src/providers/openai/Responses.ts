@@ -16,9 +16,9 @@ import {
   WebSearchOptions,
   WebSource
 } from "../../chat/WebSearch.js";
-import { APIError } from "../../errors/index.js";
 import { streamSignal } from "../../utils/abort.js";
 import { readSse } from "../../utils/sse.js";
+import { streamErrorResponse } from "../streaming.js";
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { buildUrl } from "./utils.js";
 import { logger } from "../../utils/logger.js";
@@ -325,6 +325,7 @@ export class OpenAIResponses {
           type?: string;
           delta?: string;
           message?: string;
+          code?: string;
           error?: { message?: string };
           response?: ResponsesResult;
         };
@@ -344,12 +345,11 @@ export class OpenAIResponses {
         ) {
           yield { content: "", thinking: { text: event.delta } };
         } else if (event.type === "response.failed" || event.type === "error") {
-          const message =
-            event.response?.error?.message ??
-            event.error?.message ??
-            event.message ??
-            "Stream error";
-          throw new APIError(message, response.status, event, this.target.id, request.model);
+          const error = event.response?.error ?? event.error ?? event;
+          // An event of type "error" is the error itself, and its type says nothing more.
+          const detail = error === event ? { message: event.message, code: event.code } : error;
+          const failed = streamErrorResponse(detail, response.status);
+          await this.dialect.handleError(failed, request.model);
         } else if (event.type === "response.completed" || event.type === "response.incomplete") {
           done = true;
           const {

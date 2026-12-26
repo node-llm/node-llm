@@ -75,6 +75,7 @@ export class VertexChat {
 
   private gemini(location: string): Handler {
     const api: GeminiApi = {
+      provider: "vertex",
       searchExcludesDomains: true,
       countBody: (_model, payload) => payload,
       send: (method, payload, { model, headers, signal, requestTimeout }) => {
@@ -117,6 +118,7 @@ export class VertexChat {
         }
       );
     const api: AnthropicApi = {
+      provider: "vertex",
       send: ({ model: _model, ...body }, request) =>
         open(vertexModel, body, request, !!body.stream),
       countTokens: (body, request) => open("count-tokens", { ...body, model: vertexModel }, request)

@@ -10,6 +10,8 @@ import { logger } from "../../utils/logger.js";
  * Claude under another address, such as Vertex AI.
  */
 export interface AnthropicApi {
+  /** The provider its errors name; "anthropic" when left out */
+  readonly provider?: string;
   /** Sends a request and returns its successful response; an error response throws. */
   send(body: AnthropicMessageRequest, request: ChatRequest): Promise<Response>;
   /** Asks how many input tokens a request has; an error response throws. */

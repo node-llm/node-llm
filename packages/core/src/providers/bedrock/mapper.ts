@@ -113,14 +113,7 @@ export function convertMessages(messages: Message[]): {
     if (msg.role === "assistant") {
       const contentBlocks = messageContentToBlocks(msg.content);
 
-      // Add reasoning content if present
-      if (msg.reasoning) {
-        contentBlocks.unshift({
-          reasoningContent: {
-            text: msg.reasoning
-          }
-        });
-      }
+      // msg.reasoning is left out: it has no signature, and Claude refuses thinking without one.
 
       // Add tool use blocks if present
       if (msg.tool_calls) {

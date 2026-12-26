@@ -72,3 +72,34 @@ export async function* readSse(
     if (done) return;
   }
 }
+
+/**
+ * Reads the JSON events of a stream, leaving out any that is not JSON. Gemini and servers like it
+ * may send one event per line with no blank line between, so an event that is not JSON as a whole
+ * is read line by line.
+ */
+export async function* readJsonEvents<T = any>(
+  body: ReadableStream<Uint8Array>
+): AsyncGenerator<T> {
+  for await (const { data } of readSse(body)) {
+    const whole = parseJson<T>(data);
+    if (whole !== undefined) {
+      yield whole;
+      continue;
+    }
+    for (const line of data.split("\n")) {
+      if (line.trim() === "[DONE]") return;
+      const event = parseJson<T>(line);
+      if (event !== undefined) yield event;
+    }
+  }
+}
+
+function parseJson<T>(text: string): T | undefined {
+  try {
+    const value = JSON.parse(text);
+    return value && typeof value === "object" ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
