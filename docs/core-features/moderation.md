@@ -20,7 +20,7 @@ description: Protect your users and your brand by checking text content against 
 
 ---
 
-Check if text content violates safety policies using \`NodeLLM.moderate\`. This is crucial for user-facing applications to prevent abuse.
+Check if text content violates safety policies using `NodeLLM.moderate`. Use it on what users send to your app, before you store it or pass it to a model.
 
 ## Basic Usage
 
@@ -40,7 +40,7 @@ if (result.flagged) {
 
 The moderation result object provides detailed signals:
 
-- `flagged`: (boolean) Overall safety check. if true, content violates provider policies.
+- `flagged`: (boolean) Overall safety check. If true, the content violates provider policies.
 - `categories`: (object) Boolean flags for specific buckets (e.g., `sexual: false`, `violence: true`).
 - `category_scores`: (object) Confidence scores (0.0 - 1.0) for each category.
 
@@ -57,6 +57,8 @@ console.log(`Violence Score: ${result.category_scores.violence}`);
 ```
 
 ### Common Categories
+
+Each provider has its own list. These are OpenAI's main ones:
 
 - **Sexual**: Sexual content.
 - **Hate**: Content promoting hate based on identity.
@@ -90,7 +92,7 @@ console.log(result.results[0].flagged);
 
 ### Pre-Chat Moderation
 
-We recommend validating user input _before_ sending it to a Chat model to save costs and prevent jailbreaks.
+We recommend validating user input _before_ sending it to a Chat model to save costs and stop harmful requests early. Moderation looks for harmful content; it doesn't detect prompt injection or jailbreaks.
 
 ```ts
 async function safeChat(input: string) {
@@ -101,7 +103,7 @@ async function safeChat(input: string) {
   }
 
   // Only proceed if safe
-  return await chat.ask(input);
+  return await NodeLLM.chat().ask(input);
 }
 ```
 
@@ -113,7 +115,7 @@ Providers have their own thresholds for "flagging". You can implement stricter (
 const result = await NodeLLM.moderate(userInput);
 
 // Custom strict policy: Flag anything with > 0.1 confidence
-const isRisky = Object.entries(result.category_scores).some(([category, score]) => score > 0.1);
+const isRisky = Object.values(result.category_scores).some((score) => score > 0.1);
 
 if (isRisky) {
   console.warn("Potential risk detected (custom strict mode)");

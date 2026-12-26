@@ -5,9 +5,9 @@
 -- Run this if you're upgrading from a previous version of @node-llm/orm.
 --
 -- Usage:
---   1. Copy this file to your prisma/migrations/<timestamp>_add_thinking_support/ folder
---   2. Run: npx prisma migrate resolve --applied <timestamp>_add_thinking_support
---   Or simply run: npx prisma migrate dev --name add_thinking_support
+--   1. Copy this file to prisma/migrations/<timestamp>_add_thinking_support/migration.sql
+--   2. Run: npx prisma migrate deploy
+--   Or add the fields to schema.prisma and run: npx prisma migrate dev --name add_thinking_support
 --
 -- Note: Adjust table names if using custom names (e.g., AssistantMessage instead of LlmMessage)
 -- Note: This migration is idempotent - safe to run multiple times.

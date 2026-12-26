@@ -10,7 +10,7 @@ async function main() {
   });
   console.log("Creating chat to inspect usage...");
 
-  const chat = llm.chat("claude-3-haiku-20240307");
+  const chat = llm.chat("claude-haiku-5-5");
 
   const response1 = await chat.ask("What is 2+2?");
   console.log("Round 1 Usage:", response1.usage);

@@ -17,7 +17,7 @@ permalink: /docs/intro
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-**NodeLLM is the backend runtime for building reliable, testable, provider-agnostic AI systems in Node.js.** Eleven providers, one predictable API — with normalized streaming, automatic tool loops, deterministic testing, and first-class observability built in.
+**NodeLLM is the backend runtime for building reliable, testable, provider-agnostic AI systems in Node.js.** Fourteen providers, one predictable API — with normalized streaming, automatic tool loops, deterministic testing, and first-class observability built in.
 
 ```bash
 npm install @node-llm/core
@@ -27,7 +27,7 @@ npm install @node-llm/core
 import { createLLM } from "@node-llm/core";
 
 const llm = createLLM({ provider: "anthropic" });
-const chat = llm.chat("claude-sonnet-5");
+const chat = llm.chat("claude-sonnet-5-6");
 
 // Same code works for OpenAI, Gemini, Bedrock, Ollama, and more —
 // switch providers with config, not a rewrite.
@@ -82,6 +82,18 @@ for await (const chunk of chat.stream("Now explain it to a five-year-old")) {
     <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/azureai-text.svg" alt="" class="logo-small">
   </div>
   <div class="provider-logo">
+    <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/vertexai-color.svg" alt="Google Vertex AI">
+    <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/vertexai-text.svg" alt="" class="logo-small">
+  </div>
+  <div class="provider-logo">
+    <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/fal-color.svg" alt="fal.ai">
+    <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/fal-text.svg" alt="" class="logo-small">
+  </div>
+  <div class="provider-logo">
+    <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/elevenlabs.svg" alt="ElevenLabs">
+    <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/elevenlabs-text.svg" alt="" class="logo-small">
+  </div>
+  <div class="provider-logo">
     <img src="/assets/images/providers/typesafe.svg" alt="TypeSafe">
     <span class="logo-wordmark">TypeSafe</span>
   </div>
@@ -97,9 +109,9 @@ for await (const chunk of chat.stream("Now explain it to a five-year-old")) {
 Most AI SDKs optimize for getting a response to the user fast (frontend/edge). NodeLLM optimizes for **system reliability** — it's built for API servers, workers, cron jobs, and agents, where the hard problems are infrastructure problems:
 
 - **Decoupling** — isolate business logic from the rapid churn of model versions. Switch providers via config, not code rewrites.
-- **Production safety** — timeouts that protect the event loop, circuit breaking, redaction, and audit logging.
+- **Production safety** — timeouts, retries, model fallbacks, spending limits, redaction, and audit logging.
 - **Determinism** — record/replay your AI interactions with VCR cassettes; unit-test agents with a fluent mocker.
-- **One mental model** — identical behavior for streaming, tool loops, structured output, and vision across every provider.
+- **One mental model** — streaming, tool loops, structured output, and vision work the same way on every provider.
 
 | Feature            | NodeLLM                       | Official SDKs               | Impact                    |
 | :----------------- | :---------------------------- | :-------------------------- | :------------------------ |
@@ -107,7 +119,7 @@ Most AI SDKs optimize for getting a response to the user fast (frontend/edge). N
 | **Streaming**      | Standard `AsyncIterator`      | Vendor-specific events      | **Predictable data flow** |
 | **Tool Loops**     | Automated recursion           | Manual implementation       | **Less boilerplate**      |
 | **Files/Vision**   | Intelligent path/URL handling | Base64/Buffer management    | **Cleaner service layer** |
-| **Configuration**  | Centralized & global          | Per-instance initialization | **Easier lifecycle mgmt** |
+| **Configuration**  | One place for every provider  | One client per vendor       | **Easier lifecycle mgmt** |
 
 NodeLLM is **not** a thin wrapper around vendor SDKs, a UI streaming library like Vercel AI SDK, or a prompt-engineering framework. It sits between your app and the providers, and owns the messy middle:
 
@@ -161,14 +173,14 @@ await chat.withTools(tools).ask("List my repos");
 
 ### Extended thinking
 
-Direct, unified access to the reasoning of models like Claude, DeepSeek R1, and OpenAI's o-series — one interface, every provider.
+Set how hard a model thinks, and read its thinking when the provider returns it. See [Reasoning](/core-features/reasoning.html).
 
 ```ts
 const res = await chat
-  .withThinking({ budget: 16000 })
+  .withThinking({ effort: "high", display: "summarized" })
   .ask("Solve this logical puzzle");
 
-console.log(res.thinking.text); // Full chain-of-thought
+console.log(res.thinking?.text);
 ```
 
 ### Persistence with your database
@@ -178,8 +190,8 @@ Track chat history, tool executions, and API metrics automatically with [@node-l
 ```ts
 import { createChat } from "@node-llm/orm/prisma";
 
-const chat = await createChat(prisma, llm, { model: "claude-sonnet-5" });
-await chat.withThinking({ budget: 16000 }).ask("Develop a strategy");
+const chat = await createChat(prisma, llm, { model: "claude-sonnet-5-6" });
+await chat.withEffort("high").ask("Develop a strategy");
 ```
 
 ### Deterministic testing
@@ -207,14 +219,14 @@ Run providers side by side with isolated contexts — no global-config side effe
 
 ```ts
 const [gpt, claude] = await Promise.all([
-  NodeLLM.withProvider("openai").chat("gpt-5").ask(prompt),
-  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5").ask(prompt)
+  NodeLLM.withProvider("openai").chat("gpt-6.2-sol").ask(prompt),
+  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5-6").ask(prompt)
 ]);
 ```
 
-### Images, embeddings, audio, and more
+### Images, video, speech, and more
 
-The same `llm` handle covers [image generation](/core-features/image-generation.html), [embeddings](/core-features/embeddings.html), [transcription](/core-features/audio-transcription.html), [moderation](/core-features/moderation.html), and [structured output](/core-features/structured_output.html) — see the full [Core Features](/core-features) section.
+The same `llm` handle covers [image generation](/core-features/image-generation.html), [video and music](/core-features/video-and-music.html), [text to speech](/core-features/text-to-speech.html), [embeddings](/core-features/embeddings.html), [transcription](/core-features/audio-transcription.html), [moderation](/core-features/moderation.html), and [structured output](/core-features/structured_output.html). Chats can [search the web](/core-features/web-search.html) with citations, and [summarize older messages](/core-features/long-conversations.html) before they outgrow the model — see the full [Core Features](/core-features) section.
 
 ### Security & compliance
 
@@ -249,16 +261,19 @@ Using NodeLLM in your project? [Open a pull request](https://github.com/node-llm
 
 | Provider                                                                                                                             | Supported Features                                                                             |
 | :------------------------------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------- |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openai.svg" height="18"> **OpenAI**            | Chat, Streaming, Tools, Vision, Audio, Images, Transcription, Reasoning, Smart Developer Role  |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/anthropic-text.svg" height="12"> **Anthropic** | Chat, Streaming, Tools, Vision, PDF, Structured Output, Extended Thinking, Prompt Caching      |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/gemini-color.svg" height="18"> **Gemini**      | Chat, Streaming, Tools, Vision, Audio, Video, Embeddings                                       |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/deepseek-color.svg" height="18"> **DeepSeek**  | Chat, Extended Thinking (R1), Tools, Streaming                                                 |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/bedrock-color.svg" height="18"> **Bedrock**    | Chat, Streaming, Tools, Image Gen, Embeddings, Prompt Caching                                  |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openrouter.svg" height="18"> **OpenRouter**    | Aggregator: Chat, Streaming, Tools, Vision, Embeddings, Reasoning                              |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/xai.svg" height="18"> **xAI**                  | Chat, Streaming, Tools, Vision, Images, Reasoning                                              |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/ollama.svg" height="18"> **Ollama**            | Local Inference: Chat, Streaming, Tools, Vision, Embeddings                                    |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/mistral-color.svg" height="18"> **Mistral**    | Chat, Streaming, Tools, Vision, Embeddings, Transcription, Moderation, Reasoning               |
-| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/azureai-color.svg" height="18"> **Azure AI Foundry** | Every model a resource deploys: Chat, Streaming, Tools, Vision, Embeddings, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openai.svg" height="18"> **OpenAI**            | Chat, Streaming, Tools, Vision, Audio, Images, Transcription, Speech, Embeddings, Moderation, Web Search, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/anthropic-text.svg" height="12"> **Anthropic** | Chat, Streaming, Tools, Vision, PDF, Structured Output, Extended Thinking, Prompt Caching, Web Search |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/gemini-color.svg" height="18"> **Gemini**      | Chat, Streaming, Tools, Vision, PDF, Audio, Video, Image/Video/Music/Speech Gen, Transcription, Embeddings, Web Search, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/deepseek-color.svg" height="18"> **DeepSeek**  | Chat, Streaming, Tools, Vision, Web Search, Extended Thinking |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/bedrock-color.svg" height="18"> **Bedrock**    | Chat, Streaming, Tools, Vision, Image/Video Gen, Embeddings, Prompt Caching, Web Search, Guardrails |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/openrouter.svg" height="18"> **OpenRouter**    | Aggregator: Chat, Streaming, Tools, Vision, Video/Speech Gen, Embeddings, Web Search, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/xai.svg" height="18"> **xAI**                  | Chat, Streaming, Tools, Vision, Images, Video/Speech Gen, Web Search, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/ollama.svg" height="18"> **Ollama**            | Local Inference: Chat, Streaming, Tools, Vision, Embeddings, Speech |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/mistral-color.svg" height="18"> **Mistral**    | Chat, Streaming, Tools, Vision, Embeddings, Transcription, Speech, Moderation, Web Search, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/azureai-color.svg" height="18"> **Azure AI Foundry** | Every model a resource deploys: Chat, Streaming, Tools, Vision, Images, Embeddings, Web Search, Reasoning |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/vertexai-color.svg" height="18"> **Google Vertex AI** | Chat (Gemini, Claude, Mistral, Llama), Images, Video, Music and Speech, billed to Google Cloud |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/fal-color.svg" height="18"> **fal.ai** | Image Generation, Transcription, Speech |
+| <img src="https://cdn.jsdelivr.net/npm/@lobehub/icons-static-svg@1.95.1/icons/elevenlabs.svg" height="18"> **ElevenLabs** | Text to Speech, with word and character timestamps |
 | <img src="/assets/images/providers/typesafe.svg" height="18"> **TypeSafe** | Judgments: typed probability, choice and score answers (Jev) |
 
 The [model registry](/available-models) tracks current model IDs, capabilities, and pricing across all providers — kept in sync automatically.

@@ -21,8 +21,8 @@ export async function getIntrinsicPerception(brandName) {
   logExecutionStep("tracing", `Starting latent analysis for ${brandName}`);
 
   const entries = [
-    { provider: "openai", model: "gpt-4o", instance: systemAuditCore },
-    { provider: "anthropic", model: "claude-haiku-3", instance: anthropic }
+    { provider: "openai", model: "gpt-6.2-sol", instance: systemAuditCore },
+    { provider: "anthropic", model: "claude-haiku-5-5", instance: anthropic }
   ];
 
   const results = await Promise.all(
@@ -111,7 +111,7 @@ export async function getMarketAudit(brandName) {
     }
 
     const chat = systemAuditCore
-      .chat("gpt-4o", { middlewares: productionMiddlewares })
+      .chat("gpt-6.2-sol", { middlewares: productionMiddlewares })
       .withInstructions(`
         ${MARKET_ANALYST_INSTRUCTIONS}
         
@@ -188,7 +188,7 @@ export async function* getAuditStream(brandName) {
   // In a real app, you might connect to a dedicated prompted-server
   
   const chat = systemAuditCore
-    .chat("gpt-4o")
+    .chat("gpt-6.2-sol")
     .withInstructions(STREAMING_NARRATIVE_PROMPT(brandName));
 
   const stream = chat.stream(`Begin continuous analysis of ${brandName}...`);

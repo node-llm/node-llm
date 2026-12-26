@@ -84,7 +84,7 @@ const monitor = createPrismaMonitor(prisma);
 
 const llm = createLLM({
   provider: "openai",
-  defaultChatModel: "gpt-5-mini",
+  defaultChatModel: "gpt-6-luna",
   openaiApiKey: process.env.OPENAI_API_KEY,
   middlewares: [monitor],
 });
@@ -137,8 +137,8 @@ const result = await prisma.monitoring_events.aggregate({
   where: {
     eventType: "request.end",
     time: {
-      gte: new Date("2024-01-01"),
-      lte: new Date("2024-01-31"),
+      gte: new Date("2026-01-01"),
+      lt: new Date("2026-02-01"),
     },
   },
   _sum: { cost: true },
@@ -156,7 +156,7 @@ const byProvider = await prisma.monitoring_events.groupBy({
 
 ## Dashboard Integration
 
-To view your Prisma data in the visual dashboard, you can use the ergonomic `monitor.api()` shorthand for Express-based applications:
+To view your Prisma data in the visual dashboard, use `monitor.api()` in an Express app:
 
 ```typescript
 import express from "express";

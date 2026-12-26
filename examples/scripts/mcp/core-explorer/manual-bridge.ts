@@ -66,7 +66,7 @@ class CodebaseMCPTool extends Tool {
 async function run() {
   const llm = createLLM({ provider: "openai" }); 
   
-  const chat = llm.chat("gpt-4o-mini") 
+  const chat = llm.chat("gpt-6-luna") 
     .withTools([new CodebaseMCPTool()]);
 
   console.log("--- Starting Meaningful MCP Test ---");

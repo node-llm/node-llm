@@ -38,7 +38,7 @@ async function main() {
   // Example 1: Force ANY tool call (choice: "required")
   // Using "required" ensures the model uses a tool before answering.
   console.log("=== Example 1: Forced Tool Use (choice: 'required') ===");
-  const chat1 = llm.chat("gpt-4o-mini").withTools([WeatherTool, CalculatorTool], { 
+  const chat1 = llm.chat("gpt-6-luna").withTools([WeatherTool, CalculatorTool], { 
     choice: "required" 
   });
   
@@ -50,7 +50,7 @@ async function main() {
   // Example 2: Disable tools (choice: "none")
   // The model will not call any tools even if explicitly asked.
   console.log("=== Example 2: Tools Disabled (choice: 'none') ===");
-  const chat2 = llm.chat("gpt-4o-mini").withTools([WeatherTool], { 
+  const chat2 = llm.chat("gpt-6-luna").withTools([WeatherTool], { 
     choice: "none" 
   });
   
@@ -62,7 +62,7 @@ async function main() {
   // Example 3: Forced Sequential execution (calls: "one")
   // Restricts the model to a single tool call per turn, even for multiple tasks.
   console.log("=== Example 3: Sequential Only (calls: 'one') ===");
-  const chat3 = llm.chat("gpt-4o-mini")
+  const chat3 = llm.chat("gpt-6-luna")
     .withTools([WeatherTool, CalculatorTool])
     .withToolCalls("one"); // Force sequential turns
     

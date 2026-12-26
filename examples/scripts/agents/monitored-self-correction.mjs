@@ -20,7 +20,7 @@ const dynamicSchema = z.object({
 });
 
 export class TrialAgent extends Agent {
-  static model = "gpt-4o-mini";
+  static model = "gpt-6-luna";
   static instructions = "You are a testing assistant. Please respond with the word 'PASSED'.";
   static schema = dynamicSchema;
   

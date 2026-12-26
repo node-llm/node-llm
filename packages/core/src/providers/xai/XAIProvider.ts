@@ -120,7 +120,7 @@ export class XAIProvider extends BaseProvider implements Provider, ResponsesTarg
     if (feature === "image") return "grok-imagine-image";
     if (feature === "video") return DEFAULT_XAI_VIDEO_MODEL;
     if (feature === "speech") return DEFAULT_XAI_SPEECH_MODEL;
-    return "grok-2";
+    return "grok-4.7";
   }
 
   async chat(request: ChatRequest): Promise<ChatResponse> {

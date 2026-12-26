@@ -27,7 +27,7 @@ async function main() {
   });
   console.log("Creating Gemini chat with Class-Based Tools...");
 
-  const chat = llm.chat("gemini-1.5-flash").withTool(WeatherTool);
+  const chat = llm.chat("gemini-flash-latest").withTool(WeatherTool);
 
   console.log("User: What is the weather in Paris?");
   const response = await chat.ask("What is the weather in Paris?");

@@ -45,7 +45,7 @@ class SearchHRDocumentsTool extends Tool<{ query: string }> {
 // --- Agent Definition ---
 
 export class HRPolicyAgent extends Agent {
-  static model = process.env.NODELLM_MODEL || "gpt-4o";
+  static model = process.env.NODELLM_MODEL || "gpt-6.2-sol";
   static instructions = `
 You are the official HR Assistant for our company. 
 

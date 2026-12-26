@@ -58,7 +58,7 @@ async function run() {
     console.log(`[Registry] Discovered ${tools.length} database tools.`);
 
     const llm = createLLM({ provider: "openai" });
-    const chat = llm.chat("gpt-4o-mini").withTools(tools);
+    const chat = llm.chat("gpt-6-luna").withTools(tools);
 
     console.log("\nScenario: Initializing a table and querying it.");
     

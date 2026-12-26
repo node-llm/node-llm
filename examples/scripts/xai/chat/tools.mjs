@@ -33,21 +33,21 @@ async function main() {
 
   // Example 1: Single tool
   console.log("=== Example 1: Single Tool ===");
-  const chat1 = llm.chat("grok-3").withTool(WeatherTool);
+  const chat1 = llm.chat("grok-4.7").withTool(WeatherTool);
   const response1 = await chat1.ask("What's the weather in Paris?");
   console.log("\nFinal Answer:", response1.content);
   console.log();
 
   // Example 2: Multiple tools
   console.log("=== Example 2: Multiple Tools ===");
-  const chat2 = llm.chat("grok-3").withTools([WeatherTool, CapitalTool]);
+  const chat2 = llm.chat("grok-4.7").withTools([WeatherTool, CapitalTool]);
   const response2 = await chat2.ask("What is the capital of Germany and what's the weather there?");
   console.log("\nFinal Answer:", response2.content);
   console.log();
 
   // Example 3: Tool with conversation context
   console.log("=== Example 3: Conversational Tool Use ===");
-  const chat3 = llm.chat("grok-3").withTool(WeatherTool);
+  const chat3 = llm.chat("grok-4.7").withTool(WeatherTool);
   await chat3.ask("I'm planning a trip to Tokyo.");
   const response3 = await chat3.ask("What's the weather like there?");
   console.log("\nFinal Answer:", response3.content);

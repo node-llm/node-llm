@@ -6,7 +6,7 @@ async function main() {
   // NodeLLM uses environment variables by default
   // Make sure OPENAI_API_KEY is set in your .env file
 
-  // No model specified - defaults to gpt-4o for OpenAI
+  // No model specified - defaults to gpt-6-luna for OpenAI
   const chat = NodeLLM.chat();
   console.log(`Using model: ${chat.modelId}`);
 

@@ -1,9 +1,6 @@
 # @node-llm/testing 🌑🟢🧪
 
-Deterministic testing infrastructure for NodeLLM-powered AI systems. Built for engineers who prioritize **Boring Solutions**, **Security**, and **High-Fidelity Feedback Loops**.
-
-> 💡 **What is High-Fidelity?**
-> Your tests exercise the same execution path, provider behavior, and tool orchestration as production — without live network calls.
+Deterministic testing infrastructure for NodeLLM-powered AI systems. Your tests run the same code as production, without calling a model.
 
 **Framework Support**: ✅ Vitest (native) | ✅ Jest (compatible) | ✅ Any test framework (core APIs)
 
@@ -17,8 +14,8 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 
 **When to use**: To verify your system works with real LLM responses without paying for every test run.
 
-- **High Fidelity**: Captures the exact raw response from the provider.
-- **Security First**: Automatically scrubs API Keys and sensitive PII from "cassettes".
+- **High Fidelity**: Records what the provider answered, as NodeLLM returns it.
+- **Security First**: Removes API keys and tokens from the recordings ("cassettes"). Add your own rules for personal data.
 - **CI Safe**: Fails-fast in CI if a cassette is missing, preventing accidental live API calls.
 
 ### 2. Mocker (Unit Testing) 🎭
@@ -26,7 +23,7 @@ We believe AI testing should never be flaky or expensive. We provide two distinc
 **When to use**: To test application logic, edge cases (errors, rate limits), and rare tool-calling paths.
 
 - **Declarative**: Fluent API to define expected prompts and responses.
-- **Multimodal**: Native support for `chat`, `embed`, `paint`, `transcribe`, `speak`, `generateVideo`, `generateMusic`, and `moderate`.
+- **Multimodal**: Native support for `chat`, `embed`, `paint`, `transcribe`, `speak`, `generateVideo`, `generateMusic`, `moderate`, and `judge`.
 - **Streaming**: Simulate token-by-token delivery to test real-time UI logic.
 
 ---
@@ -45,7 +42,7 @@ npm install --save-dev @node-llm/testing vitest
 
 ### Basic Interaction
 
-Wrap your tests in `withVCR` to automatically record interactions the first time they run.
+Wrap your tests in `withVCR` to replay a recording of the model's answers.
 
 ```typescript
 import { withVCR } from "@node-llm/testing";
@@ -59,7 +56,9 @@ it(
 );
 ```
 
-### Hierarchical Organization (Rails Mode) 📂
+Record it once with `VCR_MODE=record npm test`, which calls the real provider. After that, tests replay the cassette. A test without one fails with "Cassette not found" rather than calling the provider.
+
+### Hierarchical Organization 📂
 
 Organize your cassettes into nested subfolders to match your test suite structure.
 
@@ -71,7 +70,7 @@ describeVCR("Authentication", () => {
     it(
       "logs in successfully",
       withVCR(async () => {
-        // Cassette saved to: .llm-cassettes/authentication/login/logs-in-successfully.json
+        // Cassette saved to: test/cassettes/authentication/login/logs-in-successfully.json
       })
     );
   });
@@ -84,7 +83,8 @@ The VCR automatically redacts `api_key`, `authorization`, and other sensitive he
 
 ```typescript
 withVCR({
-  scrub: (data) => data.replace(/SSN: \d+/g, "[REDACTED_SSN]")
+  // Gets the recorded call, returns what to save
+  scrub: (data) => JSON.parse(JSON.stringify(data).replace(/SSN: \d+/g, "[REDACTED_SSN]"))
 }, async () => { ... });
 ```
 
@@ -189,7 +189,7 @@ Choose the right tool for your test:
 Does your test need to verify behavior against REAL LLM responses?
 ├─ YES → Use VCR (integration testing)
 │   ├─ Do you need to record the first time and replay afterward?
-│   │   └─ YES → Use VCR in "record" or "auto" mode
+│   │   └─ YES → Record once with `VCR_MODE=record`, then "auto" mode replays
 │   ├─ Are you testing in CI/CD? (No live API calls allowed)
 │   │   └─ YES → Set VCR_MODE=replay in CI
 │   └─ Need custom scrubbing for sensitive data?
@@ -206,7 +206,7 @@ Does your test need to verify behavior against REAL LLM responses?
 
 **Quick Reference**:
 
-- **VCR**: Database queries, API calls, real provider behavior, network latency
+- **VCR**: Prompts, tool loops and parsing, checked against real answers
 - **Mocker**: Business logic, UI interactions, error scenarios, tool orchestration
 
 ### At-a-Glance Comparison
@@ -215,7 +215,7 @@ Does your test need to verify behavior against REAL LLM responses?
 | ----------------------- | ----------------- | ------ |
 | Real provider behavior  | ✅                | ❌     |
 | CI-safe (no live calls) | ✅ (after record) | ✅     |
-| Zero network overhead   | ❌ (first run)    | ✅     |
+| No network calls        | ✅ (after record) | ✅     |
 | Error simulation        | ⚠️ (record real)  | ✅     |
 | Tool orchestration      | ✅                | ✅     |
 | Streaming tokens        | ✅                | ✅     |
@@ -226,11 +226,11 @@ Does your test need to verify behavior against REAL LLM responses?
 
 ### Environment Variables
 
-| Env Variable       | Description                                                | Default          |
-| ------------------ | ---------------------------------------------------------- | ---------------- |
-| `VCR_MODE`         | `record`, `replay`, `auto`, or `passthrough`               | `auto`           |
-| `VCR_CASSETTE_DIR` | Base directory for cassettes                               | `test/cassettes` |
-| `CI`               | When true, VCR prevents recording and forces exact matches | (Auto-detected)  |
+| Env Variable       | Description                                  | Default          |
+| ------------------ | -------------------------------------------- | ---------------- |
+| `VCR_MODE`         | `record`, `replay`, `auto`, or `passthrough` | `auto`           |
+| `VCR_CASSETTE_DIR` | Base directory for cassettes                 | `test/cassettes` |
+| `CI`               | When set, VCR refuses to record              | (Auto-detected)  |
 
 ### Programmatic Configuration
 
@@ -265,7 +265,7 @@ withVCR(
   {
     mode: "replay",
     cassettesDir: "./test/fixtures",
-    scrub: (data) => data.replace(/email=\S+@/, "email=[REDACTED]@"),
+    sensitivePatterns: [/\S+@example\.com/g],
     sensitiveKeys: ["session_token"]
   },
   async () => {
@@ -273,10 +273,6 @@ withVCR(
   }
 );
 ```
-
-});
-
-````
 
 ---
 
@@ -303,55 +299,58 @@ describeVCR("Payments", () => {
 
 ### Jest Compatibility
 
-All core APIs work with Jest. The only difference: `withVCR()` can't auto-detect test names, so provide it manually:
+All core APIs work with Jest. The only difference: `withVCR()` can't find the test's name, so pass one:
 
 ```typescript
-import { describe, it } from "@jest/globals";
-import { mockLLM, setupVCR, describeVCR } from "@node-llm/testing";
+import { it } from "@jest/globals";
+import { mockLLM, withVCR, describeVCR } from "@node-llm/testing";
 
 describeVCR("Payments", () => {
-  it("processes successfully", async () => {
-    // ✅ describeVCR works with Jest (framework-agnostic)
-    // ⚠️ withVCR doesn't work here (needs Vitest's expect.getState())
-    // ✅ Use setupVCR instead:
-    const vcr = setupVCR("processes", { mode: "record" });
+  // Pass the cassette's name yourself
+  it(
+    "processes successfully",
+    withVCR("processes-successfully", async () => {
+      // Test logic here
+    })
+  );
+});
 
-    const mocker = mockLLM();  // ✅ works with Jest
-    mocker.chat("pay").respond("done");
-
-    // Test logic here
-
-    await vcr.stop();
-  });
+it("uses a mock", async () => {
+  const mocker = mockLLM({ strict: true });
+  mocker.chat("pay").respond("done");
+  // Test logic here
+  mocker.clear();
 });
 ```
 
 ### Framework Support Matrix
 
-| API | Vitest | Jest | Any Framework |
-|-----|--------|------|---------------|
-| `mockLLM()` | ✅ | ✅ | ✅ |
-| `describeVCR()` | ✅ | ✅ | ✅ |
-| `setupVCR()` | ✅ | ✅ | ✅ |
-| `withVCR()` | ✅ (auto name) | ⚠️ (manual name) | ⚠️ (manual name) |
-| Mocker class | ✅ | ✅ | ✅ |
-| VCR class | ✅ | ✅ | ✅ |
+| API             | Vitest         | Jest             | Any Framework    |
+| --------------- | -------------- | ---------------- | ---------------- |
+| `mockLLM()`     | ✅             | ✅               | ✅               |
+| `describeVCR()` | ✅             | ✅               | ✅               |
+| `setupVCR()`    | ✅             | ✅               | ✅               |
+| `withVCR()`     | ✅ (auto name) | ⚠️ (manual name) | ⚠️ (manual name) |
+| Mocker class    | ✅             | ✅               | ✅               |
+| VCR class       | ✅             | ✅               | ✅               |
 
-**Only `withVCR()` is Vitest-specific** because it auto-detects test names. All other APIs are framework-agnostic.
+Only the automatic test name needs Vitest.
 
 ### Any Test Framework
 
 Using raw classes for maximum portability:
 
 ```typescript
-import { Mocker, VCR } from "@node-llm/testing";
+import { Mocker, setupVCR } from "@node-llm/testing";
 
 // Mocker - works everywhere
 const mocker = new Mocker();
 mocker.chat("hello").respond("hi");
+// ... run test ...
+mocker.clear();
 
-// VCR - works everywhere
-const vcr = new VCR("test-name", { mode: "record" });
+// VCR - works everywhere; setupVCR() starts it, stop() saves the cassette
+const vcr = setupVCR("test-name");
 // ... run test ...
 await vcr.stop();
 ```
@@ -362,49 +361,37 @@ await vcr.stop();
 
 ### VCR Common Issues
 
-#### Missing Cassette Error
+#### Missing Cassette
 
-**Error**: `Error: Cassette file not found`
+**Error**: `VCR[your-test]: Cassette not found at .../test/cassettes/your-test.json`
 
-**Cause**: VCR is in `replay` mode but the cassette doesn't exist yet.
+**Cause**: The test has no recording yet. Neither `replay` nor `auto` makes one.
 
 **Solution**:
-```typescript
-// Either: Record it first
+
+```bash
+# Record it once, with a real API key. This calls the provider.
 VCR_MODE=record npm test
 
-// Or: Use auto mode (records if missing, replays if exists)
-VCR_MODE=auto npm test
+# From then on, the default "auto" mode replays it
+npm test
+```
 
-// Or: Explicitly set mode
-withVCR({ mode: "record" }, async () => { ... });
-````
+#### Cassette Out of Date
 
-#### Cassette Mismatch Error
+**Error**: `VCR[your-test]: No more interactions for chat`
 
-**Error**: `AssertionError: No interaction matched the request`
+**Cause**: Your code made more calls than the recording holds. A cassette is replayed in order, call by call: requests are not compared, so a changed prompt still gets the old answer.
 
-**Cause**: Your code is making a request that doesn't match any recorded interaction.
+**Solution**: Record the test again after you change its prompts, model or tools. Recording replaces the old cassette:
 
-**Solution**:
-
-```typescript
-// 1. Debug what request was made
-const mocker = mockLLM();
-mocker.onAnyRequest((req) => {
-  console.log("Unexpected request:", req.prompt);
-});
-
-// 2. Re-record the cassette
-rm -rf .llm-cassettes/your-test
+```bash
 VCR_MODE=record npm test -- your-test
-
-// 3. Commit the updated cassette to git
 ```
 
 #### Sensitive Data Not Scrubbed
 
-**Error**: API keys appear in cassette JSON
+**Problem**: Something private appears in a cassette
 
 **Solution**: Add custom scrubbing rules
 
@@ -419,43 +406,26 @@ configureVCR({
 
 ### Mocker Common Issues
 
-#### Strict Mode Enforcement
+#### Strict Mode
 
-**Error**: `Error: No mock defined for prompt: "unexpected question"`
+**Error**: `Mocker: Unexpected LLM call to 'chat'`
 
-**Cause**: Your code asked a question you didn't mock in strict mode.
+**Cause**: In strict mode, your code made a call that no mock matches.
 
-**Solution**:
+**Solution**: Add the missing mock. To see what was asked, print the last call:
 
 ```typescript
-// Either: Add the missing mock
+console.log(mocker.getLastCall()?.prompt);
+
 mocker.chat("unexpected question").respond("mocked response");
-
-// Or: Disable strict mode
-const mocker = mockLLM({ strict: false });
-// Now unmocked requests return generic "I don't have a response" message
-
-// Or: Debug what's being asked
-mocker.onAnyRequest((req) => {
-  console.error("Unmatched request:", req.prompt);
-  throw new Error(`Add mock for: mocker.chat("${req.prompt}").respond(...)`);
-});
 ```
 
-#### Stream Simulation Issues
+Without strict mode, a call that no mock matches goes to the real provider. Use `mockLLM({ strict: true })` so that a test can never do that.
 
-**Error**: `TypeError: Cannot read property 'Symbol(Symbol.iterator)' of undefined`
-
-**Cause**: Stream mock not properly yielding tokens.
-
-**Solution**:
+#### Streams Take a List
 
 ```typescript
-// Correct: Array of tokens
-mocker.chat("story").stream(["Once ", "upon ", "a ", "time."]);
-
-// Incorrect: String instead of array
-mocker.chat("story").stream("Once upon a time."); // ❌ Wrong!
+mocker.chat("story").stream(["Once ", "upon ", "a ", "time."]); // a list of pieces, not one string
 ```
 
 ### Debug Information
@@ -491,7 +461,10 @@ interface VCROptions {
   // Security & Scrubbing
   sensitiveKeys?: string[];
   sensitivePatterns?: RegExp[];
-  scrub?: (data: string) => string;
+  scrub?: (data: unknown) => unknown;
+
+  // Folders inside cassettesDir, in place of describeVCR()
+  scope?: string | string[];
 }
 ```
 
@@ -499,7 +472,7 @@ interface VCROptions {
 
 ```typescript
 interface MockerOptions {
-  // Enforce exact matching
+  // Throw on a call that no mock matches, instead of calling the provider
   strict?: boolean;
 }
 ```
@@ -508,24 +481,30 @@ interface MockerOptions {
 
 ```typescript
 interface MockResponse {
-  // Simple text response
-  content?: string;
+  // Chat
+  content?: string | null;
+  tool_calls?: ToolCall[];
+  thinking?: ThinkingResult;
+  chunks?: string[] | ChatChunk[]; // streaming
+  usage?: { input_tokens: number; output_tokens: number; total_tokens: number };
+  finish_reason?: string | null;
+  citations?: Citation[]; // web search
+  webSources?: WebSource[];
 
-  // Tool calling
-  toolName?: string;
-  toolParams?: Record<string, unknown>;
+  // Fail with this error
+  error?: Error;
 
-  // Error simulation
-  error?: Error | string;
-
-  // Streaming tokens
-  tokens?: string[];
-
-  // Generation metadata
-  metadata?: {
-    tokensUsed?: number;
-    model?: string;
-  };
+  // Other calls
+  vectors?: number[][]; // embed
+  text?: string; // transcribe
+  url?: string; // paint, generateVideo, generateMusic
+  data?: string; // base64: paint, speak, generateVideo, generateMusic
+  mime_type?: string; // type of data
+  timestamps?: SpeechTimestamp[]; // speak
+  results?: ModerationResult[]; // moderate
+  answers?: Record<string, unknown>; // judge
+  model?: string; // judge
+  metadata?: Record<string, unknown>;
 }
 ```
 
@@ -577,16 +556,16 @@ it(
   "saves the LLM response to the database",
   withVCR(async () => {
     // 1. Setup ORM Chat
-    const chat = await createChat(prisma, llm, { model: "gpt-4" });
+    const chat = await createChat(prisma, llm, { model: "gpt-6.2-sol" });
 
     // 2. Interaction (VCR intercepts the LLM call)
     await chat.ask("Hello ORM!");
 
     // 3. Verify DB state (standard Prisma/ORM assertions)
-    const messages = await prisma.assistantMessage.findMany({
+    const messages = await prisma.llmMessage.findMany({
       where: { chatId: chat.id }
     });
-ring a separate blog
+
     expect(messages).toHaveLength(2); // User + Assistant
     expect(messages[1].content).toBeDefined();
   })
@@ -680,8 +659,8 @@ it("resumes session with history", async () => {
 
 ## 🏛️ Architecture Contract
 
-- **No Side Effects**: Mocks and VCR interceptors are automatically cleared after each test turn.
-- **Deterministic**: The same input MUST always yield the same output in Replay mode.
+- **Clean up after each test**: `withVCR` clears itself when its test ends. A mocker stays active until you call `mocker.clear()`, so do that in `afterEach`.
+- **Deterministic**: A replayed cassette gives the same answers in the same order every time.
 - **Explicit > Implicit**: We prefer explicit mock definitions over complex global state.
 
 ---

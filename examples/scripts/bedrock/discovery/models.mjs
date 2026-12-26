@@ -22,7 +22,7 @@ async function main() {
     );
 
     // 2. Inspect a specific model
-    const defaultModel = "anthropic.claude-3-haiku-20240307-v1:0";
+    const defaultModel = "amazon.nova-lite-v1:0";
     console.log(`\n--- Inspecting '${defaultModel}' ---`);
     const model = models.find(m => m.id === defaultModel || m.metadata?.bedrock_model_id === defaultModel);
 

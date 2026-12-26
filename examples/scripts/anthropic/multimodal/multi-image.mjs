@@ -6,7 +6,7 @@ async function main() {
     provider: "anthropic",
     anthropicApiKey: process.env.ANTHROPIC_API_KEY
   });
-  const chat = llm.chat("claude-3-haiku-20240307");
+  const chat = llm.chat("claude-haiku-5-5");
 
   console.log("Analyzing multiple images...");
 

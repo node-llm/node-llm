@@ -8,9 +8,9 @@ async function main() {
     geminiApiKey: process.env.GEMINI_API_KEY
   });
   try {
-    console.log("🎨 Generatig with Imagen...");
+    console.log("🎨 Generating with Nano Banana...");
     const image = await llm.paint("a futuristic space station", {
-      model: "imagen-3.0-generate-001"
+      aspectRatio: "16:9"
     });
 
     console.log(`✅ Image generated! MIME: ${image.mimeType}`);

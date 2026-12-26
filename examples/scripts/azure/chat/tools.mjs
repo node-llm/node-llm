@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { NodeLLM, Tool, z } from "../../../../packages/core/dist/index.js";
 
-const deployment = process.env.AZURE_MODEL || "gpt-4o";
+const deployment = process.env.AZURE_MODEL || "gpt-6.2-sol";
 
 class WeatherTool extends Tool {
   name = "get_weather";

@@ -105,8 +105,6 @@ chat.withToolExecution("confirm").onConfirmToolCall(async (call) => {
 });
 ```
 
-The timeout covers the whole call, including reading the response body. Some providers send their headers at once and then hold the body open while the model works. A timeout that stopped at the headers would never fire for them. For a stream, the timeout covers the wait for the first response, not the stream itself.
-
 **Security Benefits:**
 
 - **Prevents Destructive Actions**: Stops the model from accidentally deleting data without oversight.
@@ -138,6 +136,8 @@ await chat.ask("Analyze this large dataset", {
 });
 ```
 
+The timeout covers the whole call, including reading the response body. For a stream, it covers the wait for the first response, not the stream itself.
+
 **Security Benefits:**
 
 - **DoS Protection**: Prevents malicious or buggy providers from hanging indefinitely
@@ -151,7 +151,7 @@ Prevent infinite tool execution loops that could exhaust resources or rack up co
 
 ```ts
 const llm = createLLM({
-  maxToolCalls: 5 // Stop after 5 sequential tool execution turns (default)
+  maxToolCalls: 5 // Stop after 5 rounds of tool calls (default)
 });
 
 // Override for complex workflows
@@ -283,9 +283,7 @@ An agent used as a tool runs inside its parent's ask:
 
 ## ⚡ Smart Developer Role
 
-Modern models (like OpenAI's **o1**, **o3**, and **GPT-4o**) have introduced a specialized `developer` role. This role has higher "Instruction Authority" than the standard `system` role.
-
-NodeLLM **automatically detects** if a model supports this role. If it does, your system instructions are elevated to the `developer` role, making the model significantly more resistant to prompt injection and more likely to follow strict guidelines.
+OpenAI's models from GPT-4o on take a `developer` role, whose instructions rank above user messages. On OpenAI's own API, NodeLLM sends your system instructions in that role for these models. This makes it harder for a user message to override them, but doesn't make prompt injection impossible: keep approval and checks on tools that matter.
 
 ---
 

@@ -29,8 +29,8 @@ NodeLLM comes with built-in pricing data for hundreds of models across all suppo
 All pricing logic is managed by the `PricingRegistry`. This registry uses a tiered lookup strategy to determine the cost of a model:
 
 1.  **Runtime Overrides**: Manual registrations or remote updates.
-2.  **Expert Patterns**: Hardcoded library patterns for specific model families (e.g., Claude 3.7 reasoning).
-3.  **Static Registry**: The default values from our weekly-updated `models.ts`.
+2.  **Expert Patterns**: Prices built into the library for a few older model families.
+3.  **Static Registry**: The prices in the model registry (`models.json`).
 
 ### Runtime Overrides
 
@@ -61,7 +61,7 @@ The JSON format should match:
 ```json
 {
   "models": {
-    "openai/gpt-5": {
+    "openai/gpt-6.2-sol": {
       "text_tokens": {
         "standard": { "input_per_million": 1.0, "output_per_million": 5.0 }
       }
@@ -125,7 +125,7 @@ const usage = {
   total_tokens: 1500
 };
 
-const costInfo = ModelRegistry.calculateCost(usage, "gpt-5", "openai");
+const costInfo = ModelRegistry.calculateCost(usage, "gpt-6.2-sol", "openai");
 console.log(costInfo.cost); // Total cost in USD
 ```
 
@@ -158,7 +158,7 @@ A cost the provider reports itself, such as OpenRouter's for video or xAI's, is 
 For models that support specialized features, you can define more granular pricing:
 
 ```ts
-PricingRegistry.register("openai", "o3", {
+PricingRegistry.register("openai", "my-reasoning-model", {
   text_tokens: {
     standard: {
       input_per_million: 15.0,

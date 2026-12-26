@@ -6,7 +6,7 @@ async function main() {
     provider: "anthropic",
     anthropicApiKey: process.env.ANTHROPIC_API_KEY
   });
-  const chat = llm.chat("claude-3-haiku-20240307");
+  const chat = llm.chat("claude-haiku-5-5");
 
   // --- Example 1: Using Zod (Recommended) ---
   const bookSchema = z.object({
@@ -26,8 +26,8 @@ async function main() {
     .withSchema(bookSchema)
     .ask("Generate a concept for a short sci-fi book.");
 
-  console.log("Parsed Book Title:", response.parsed.title);
-  console.log("JSON:", JSON.stringify(response.parsed, null, 2));
+  console.log("Parsed Book Title:", response.data.title);
+  console.log("JSON:", JSON.stringify(response.data, null, 2));
 
   // --- Example 2: Using Manual JSON Schema ---
   const manualSchema = {
@@ -43,8 +43,8 @@ async function main() {
   console.log("\n--- Structured Output (Manual JSON Schema) ---");
   const response2 = await chat.withSchema(manualSchema).ask("Generate a superhero character.");
 
-  console.log("Parsed Hero Name:", response2.parsed.hero_name);
-  console.log("JSON:", JSON.stringify(response2.parsed, null, 2));
+  console.log("Parsed Hero Name:", response2.data.hero_name);
+  console.log("JSON:", JSON.stringify(response2.data, null, 2));
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

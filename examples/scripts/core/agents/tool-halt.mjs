@@ -155,7 +155,7 @@ async function main() {
   console.log("1️⃣ Small Payment (Normal Execution):");
   console.log("   User: Pay $50 to John\n");
 
-  const chat1 = llm.chat("gpt-4o-mini")
+  const chat1 = llm.chat("gpt-6-luna")
     .withTools([PaymentTool])
     .withInstructions("Help users make payments.");
 
@@ -168,7 +168,7 @@ async function main() {
   console.log("2️⃣ Large Payment (Triggers Halt):");
   console.log("   User: Send $25,000 to Acme Corporation\n");
 
-  const chat2 = llm.chat("gpt-4o-mini")
+  const chat2 = llm.chat("gpt-6-luna")
     .withTools([PaymentTool])
     .withInstructions("Help users make payments.");
 
@@ -181,7 +181,7 @@ async function main() {
   console.log("3️⃣ Destructive Query (Triggers Halt):");
   console.log("   User: Delete all records from users table\n");
 
-  const chat3 = llm.chat("gpt-4o-mini")
+  const chat3 = llm.chat("gpt-6-luna")
     .withTools([DatabaseQueryTool])
     .withInstructions("Help users query the database.");
 
@@ -194,7 +194,7 @@ async function main() {
   console.log("4️⃣ Protected File Access (Triggers Halt):");
   console.log("   User: Read the file /etc/passwd\n");
 
-  const chat4 = llm.chat("gpt-4o-mini")
+  const chat4 = llm.chat("gpt-6-luna")
     .withTools([FileOperationTool])
     .withInstructions("Help users with file operations.");
 
@@ -207,7 +207,7 @@ async function main() {
   console.log("5️⃣ Valid File Read (Normal Execution):");
   console.log("   User: Read the file /home/user/notes.txt\n");
 
-  const chat5 = llm.chat("gpt-4o-mini")
+  const chat5 = llm.chat("gpt-6-luna")
     .withTools([FileOperationTool])
     .withInstructions("Help users with file operations.");
 

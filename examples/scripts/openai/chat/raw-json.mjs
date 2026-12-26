@@ -33,7 +33,7 @@ async function main() {
     provider: "openai",
     openaiApiKey: process.env.OPENAI_API_KEY
   });
-  const chat = llm.chat("gpt-4o-mini").withTool(weatherTool);
+  const chat = llm.chat("gpt-6-luna").withTool(weatherTool);
 
   console.log("Asking: What's the weather in Paris?");
   const response = await chat.ask("What's the weather in Paris?");

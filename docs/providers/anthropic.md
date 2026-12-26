@@ -3,7 +3,7 @@ layout: default
 title: Anthropic
 parent: Providers
 nav_order: 3
-description: Experience the Claude family of models with native support for PDF document analysis, advanced reasoning, and long-context capabilities.
+description: Use Claude models, with images, PDFs, tools, web search and extended thinking.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.0.0+</span>
@@ -50,29 +50,25 @@ const llm = createLLM({
 
 ## Specific Parameters
 
-You can pass Anthropic-specific parameters or custom headers.
+Pass Anthropic's own parameters with `withParams()`, and headers with `withRequestOptions()`.
 
 ```ts
-const chat = llm.chat("claude-sonnet-5").withParams({
-  top_k: 50,
-  top_p: 0.9,
-  // Custom headers if needed
-  headers: {
-    "anthropic-beta": "max-tokens-3-5-sonnet-2024-07-15"
-  }
-});
+const chat = llm
+  .chat("claude-sonnet-5-6")
+  .withParams({ metadata: { user_id: "user-123" } })
+  .withRequestOptions({ headers: { "anthropic-beta": "name-of-the-beta" } });
 ```
 
 ---
 
 ## Features
 
-- **Models**: `claude-sonnet-5`, `claude-opus-4-8`, `claude-haiku-4-5`, `claude-fable-5`.
+- **Models**: `claude-fable-5-2`, `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-haiku-5-5`.
 - **Vision**: Analyzes images.
 - **PDF Support**: Can read and analyze PDF documents natively.
 - **Tools**: Fully supported.
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, with Claude's web search tool. See [Web Search](../core-features/web-search.md).
-- **Reasoning**: Support for Extended Thinking and token-based thinking budgets on supported Claude models.
+- **Reasoning**: `withThinking({ effort: "high" })`. Newer Claude models take an effort, not a token budget; see [Reasoning](../core-features/reasoning.md).
 
 ---
 
@@ -90,4 +86,4 @@ await chat.ask("Summarize this document", {
 
 ## Getting an API Key
 
-Sign up and get your API key at [console.anthropic.com](https://console.anthropic.com).
+Sign up and get your API key at [platform.claude.com](https://platform.claude.com).

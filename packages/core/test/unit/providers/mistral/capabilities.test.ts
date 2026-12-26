@@ -51,7 +51,7 @@ describe("Mistral Capabilities", () => {
 
   describe("getContextWindow", () => {
     it("should return correct context window for large models", () => {
-      expect(MistralCapabilities.getContextWindow("mistral-large-latest")).toBe(262144);
+      expect(MistralCapabilities.getContextWindow("mistral-large-latest")).toBe(1048576);
     });
 
     it("should return correct context window for small models", () => {

@@ -4,7 +4,7 @@ import { z } from "zod";
 
 async function main() {
   const llm = NodeLLM.withProvider("xai");
-  const chat = llm.chat("grok-3");
+  const chat = llm.chat("grok-4.7");
 
   // Define a schema using Zod
   const UserSchema = z.object({
@@ -19,8 +19,8 @@ async function main() {
     .ask("Create a fictional user profile for someone who likes surfing.");
 
   console.log("\nParsed Object:");
-  // response.parsed contains the properly typed object
-  console.log(JSON.stringify(response.parsed, null, 2));
+  // response.data contains the properly typed object
+  console.log(JSON.stringify(response.data, null, 2));
 }
 
 main()

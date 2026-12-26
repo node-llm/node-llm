@@ -40,7 +40,7 @@ NodeLLM Monitor is built for global teams. The dashboard supports multiple langu
 
 ## Quick Setup
 
-NodeLLM Monitor provides production-grade observability for your AI applications. Track every LLM request, analyze costs, debug issues, and visualize usage patterns through a built-in dashboard.
+NodeLLM Monitor records every LLM request your app makes, with its cost, time and errors, and shows them in a built-in dashboard.
 
 ### Installation
 
@@ -56,7 +56,7 @@ pnpm add @node-llm/monitor-otel
 
 ## Why Monitor?
 
-Building AI applications without observability is like flying blind. NodeLLM Monitor captures:
+NodeLLM Monitor records:
 
 - **Cost Tracking**: Know exactly how much each conversation, user, or feature costs
 - **Latency Analysis**: Identify slow requests and optimize performance
@@ -83,7 +83,7 @@ const monitor = Monitor.memory({
 
 const llm = createLLM({
   provider: "openai",
-  defaultChatModel: "gpt-5-mini",
+  defaultChatModel: "gpt-6-luna",
   openaiApiKey: process.env.OPENAI_API_KEY,
   middlewares: [monitor], // Monitor IS the middleware
 });
@@ -95,7 +95,7 @@ const response = await chat.ask("Hello!");
 
 ### Built-in Dashboard
 
-The easiest way to view your telemetry is through the built-in dashboard. You can mount it to any Express server using the ergonomic `monitor.api()` shorthand:
+The easiest way to view your telemetry is through the built-in dashboard. You can mount it to any Express server with `monitor.api()`:
 
 ```typescript
 import express from "express";
@@ -116,7 +116,7 @@ For advanced usage or non-Express environments, see the [Dashboard Guide](/monit
 
 ## OpenTelemetry Bridge
 
-If you are using the **Vercel AI SDK**, LangChain, or any other library instrumented with OpenTelemetry, you can use our zero-code bridge to capture AI-specific metrics.
+If you are using the **Vercel AI SDK**, LangChain, or any other library instrumented with OpenTelemetry, add our span processor to record its AI calls too.
 
 ```typescript
 import { NodeTracerProvider } from "@opentelemetry/sdk-trace-node";

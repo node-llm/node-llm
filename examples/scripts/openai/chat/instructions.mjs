@@ -9,23 +9,24 @@ async function main() {
   // 1. Behavior Tuning with System Prompts
   console.log("--- System Instructions ---");
   const chat = llm
-    .chat("gpt-4o-mini")
+    .chat("gpt-6-luna")
     .withInstructions("You are a strictly professional assistant. Keep answers under 20 words.");
 
   const response1 = await chat.ask("What is the meaning of life?");
   console.log(`Assistant: ${response1.content}`);
 
-  // 2. Creativity Control with Temperature
-  console.log("\n--- Creative vs Deterministic ---");
+  // 2. The same question, with other instructions
+  // (OpenAI's reasoning models take no temperature, so tone comes from the instructions.)
+  console.log("\n--- Plain vs Playful ---");
 
-  const factual = llm.chat("gpt-4o-mini").withTemperature(0.1);
-  const creative = llm.chat("gpt-4o-mini").withTemperature(0.9);
+  const plain = llm.chat("gpt-6-luna").withInstructions("Be plain and literal.");
+  const playful = llm.chat("gpt-6-luna").withInstructions("Be playful and surprising.");
 
-  console.log("Factual (Temp 0.1):");
-  console.log((await factual.ask("Suggest a Name for a new Coffee Shop.")).content);
+  console.log("Plain:");
+  console.log((await plain.ask("Suggest a name for a new coffee shop.")).content);
 
-  console.log("\nCreative (Temp 0.9):");
-  console.log((await creative.ask("Suggest a Name for a new Coffee Shop.")).content);
+  console.log("\nPlayful:");
+  console.log((await playful.ask("Suggest a name for a new coffee shop.")).content);
 }
 
 main()

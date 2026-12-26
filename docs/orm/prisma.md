@@ -9,7 +9,7 @@ permalink: /orm/prisma
 # Prisma Integration
 {: .no_toc }
 
-NodeLLM + Prisma made simple. Persist chats, messages, and tool calls automatically.
+Save chats, messages and tool calls to your own database with Prisma.
 {: .fs-6 .fw-300 }
 
 **Added in v0.2.0**
@@ -32,9 +32,9 @@ When calling `chat.ask("What is the capital of France?")`, the ORM adapter:
 2.  **Creates an Empty Assistant Message** immediately. This serves as a "placeholder" for streaming or pending responses.
 3.  **Fetches History** automatically from the database to provide full context to the LLM.
 4.  **Executes the Request** via the NodeLLM core:
-    *   **On Tool Call Start**: Creates a record in the `ToolCall` table.
-    *   **On Tool Call End**: Updates the `ToolCall` record with the result.
-    *   **On Response**: Logs the full API metric (tokens, latency, cost) to the `Request` table.
+    *   **On Tool Call Start**: Creates a record in the `LlmToolCall` table.
+    *   **On Tool Call End**: Updates the `LlmToolCall` record with the result.
+    *   **On Response**: Logs the full API metric (tokens, latency, cost) to the `LlmRequest` table.
 5.  **Finalizes the Assistant Message**: Updates the previously created placeholder with the final content and usage metrics.
 
 ### Why This Design?
@@ -52,7 +52,7 @@ When calling `chat.ask("What is the capital of France?")`, the ORM adapter:
 The fastest way to get started is to use the **NodeLLM ORM CLI**. Run this command in your project root to generate the required Prisma schema:
 
 ```bash
-npx @node-llm/orm init
+npx node-llm-orm init
 ```
 
 This will create a `prisma/schema.prisma` file (or provide instructions if one already exists) populated with the standard models.
@@ -159,7 +159,7 @@ For production-grade systems, always use **Prisma Migrate** instead of `db push`
 
 See the [Database Migration Guide](./migrations.md) for detailed instructions.
 
-### 2. Manual Setup
+### 3. Connect the ORM
 
 Initialize the adapter with your `PrismaClient` and `NodeLLMCore` instance.
 
@@ -176,16 +176,18 @@ const llm = createLLM();
 
 ## Basic Chat Operations
 
-The ORM Chat implementation provides a fluent API that mirrors the core NodeLLM experience.
+A stored chat has the same methods as a core chat, and saves what happens. It also has `askStream()`, `messages()` and `stats()`.
+
+Web search, summaries and queued messages work here too: see [Web Search](/core-features/web-search) and [Long Conversations](/core-features/long-conversations#with-the-orm).
 
 ### Creating and Loading Chats
 
 ```typescript
-// Start a new session with reasoning enabled by default
+// Start a new chat that thinks before each answer
 const chat = await createChat(prisma, llm, {
-  model: "claude-sonnet-5",
+  model: "claude-sonnet-5-6",
   instructions: "You are a helpful assistant.",
-  thinking: { budget: 16000 }
+  thinking: { effort: "high" }
 });
 
 // Load an existing session from DB (automatically rehydrates history)
@@ -200,9 +202,9 @@ When you use `.ask()`, the persistence flow runs automatically.
 // This saves the user message, calls the API, and persists the response
 const messageRecord = await chat.ask("What is the capital of France?");
 
-// You can also pass thinking configuration directly per request
+// Change the effort for one request
 const advancedResp = await chat.ask("Solve this logical puzzle", {
-  thinking: { budget: 32000 }
+  thinking: { effort: "low" }
 });
 
 console.log(messageRecord.content); // "The capital of France is Paris."
@@ -251,18 +253,18 @@ This method is significantly more efficient than fetching and summing all messag
 
 ### Custom Table Names
 
-If you are integrating with an existing database schema, you can map the ORM to your custom table names:
+If you are integrating with an existing database schema, tell the ORM your table names. They are the names on the Prisma client, with a small first letter: the model `AssistantChat` is `prisma.assistantChat`.
 
 ```typescript
 const tableNames = {
-  chat: "AssistantChat",
-  message: "AssistantMessage",
-  toolCall: "AssistantToolCall",
-  request: "AssistantRequest"
+  chat: "assistantChat",
+  message: "assistantMessage",
+  toolCall: "assistantToolCall",
+  request: "assistantRequest"
 };
 
 const chat = await createChat(prisma, llm, { 
-  model: "gpt-5",
+  model: "gpt-6.2-sol",
   tableNames: tableNames 
 });
 ```
@@ -354,7 +356,7 @@ await chat.withTool(WeatherTool).ask("How is the weather in London?");
 import { ToolExecutionMode } from "@node-llm/core";
 
 const chat = await createChat(prisma, llm, {
-  model: "gpt-5",
+  model: "gpt-6.2-sol",
   toolConcurrency: true, // run independent tool calls in the same turn in parallel
   toolExecution: ToolExecutionMode.CONFIRM
 });
@@ -377,7 +379,7 @@ chat.onToolCallError((call, error) => {
 import { z } from "zod";
 
 const chat = await createChat(prisma, llm, {
-  model: "gpt-5",
+  model: "gpt-6.2-sol",
   toolChoice: { type: "function", function: { name: "get_weather" } }, // force a specific tool
   toolCalls: "one", // restrict to one tool call per turn instead of running several in parallel
   schema: z.object({ summary: z.string() })
@@ -457,7 +459,7 @@ import { createAgentSession, loadAgentSession } from "@node-llm/orm/prisma";
 // Define your agent (config lives in code). The session metadata is the
 // agent's input type.
 class SupportAgent extends Agent<{ userId: string; ticketId: string }> {
-  static model = "gpt-4.1";
+  static model = "gpt-6.2-sol";
   static instructions = "You are a helpful support agent. Be concise.";
   static tools = [LookupOrderTool, CancelOrderTool];
 }
@@ -492,7 +494,7 @@ For an agent with a `schema`, the record `session.ask()` returns has the parsed 
 
 ```typescript
 class Repairer extends Agent<{}, z.infer<typeof proposal>> {
-  static model = "claude-sonnet-5-5";
+  static model = "claude-sonnet-5-6";
   static schema = proposal;
 }
 

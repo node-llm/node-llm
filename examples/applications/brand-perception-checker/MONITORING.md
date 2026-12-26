@@ -58,7 +58,7 @@ const chat = systemAuditCore
 
 ## What's Being Tracked
 
-- ✅ All OpenAI requests (gpt-4o, etc.)
+- ✅ All OpenAI requests (gpt-6.2-sol, etc.)
 - ✅ All Anthropic requests (Claude models)
 - ✅ Token usage and costs
 - ✅ Request/response timing

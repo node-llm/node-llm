@@ -164,6 +164,8 @@ judgment.department.choice; // "billing" | "technical" | "other"
 Or without a class:
 
 ```ts
+import { defineJudge, probability } from "@node-llm/core";
+
 const Urgency = defineJudge({
   questions: { urgent: probability("Does this need attention today?") }
 });
@@ -198,7 +200,7 @@ Declared inputs are required, and undeclared ones are rejected. Inputs are not s
 ```ts
 const llm = createLLM({ defaultJudgmentModel: "jev-preview" });   // instance default
 await NodeLLM.judge(input, { questions, model: "jev-preview" });  // per call
-class Strict extends Judge { static model = "jev-preview"; ... }  // per judge
+class Strict extends Judge { static model = "jev-preview"; }      // per judge
 ```
 
 | Model | |

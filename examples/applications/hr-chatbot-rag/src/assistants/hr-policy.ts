@@ -11,7 +11,7 @@ export interface HRAssistantInputs {
  * Uses the new Agent DSL for declarative configuration.
  */
 export class HRAssistant extends Agent<HRAssistantInputs> {
-  static model = process.env.NODELLM_MODEL || "gpt-4o";
+  static model = process.env.NODELLM_MODEL || "gpt-6.2-sol";
   static provider = process.env.NODELLM_PROVIDER || "openai";
   static temperature = 0.5;
   static maxToolCalls = 10;

@@ -1,8 +1,6 @@
 # Database Migration Guide
 
-Maintaining a production-grade database requires moving away from `npx prisma db push` (which can cause data loss) to **Prisma Migrate** (which tracks incremental changes via SQL files).
-
-This guide explains how to manage schema updates professionally, translating Rails-style migration discipline into the Node.js / Prisma ecosystem.
+In production, use **Prisma Migrate**, which keeps every change as a SQL file, rather than `npx prisma db push`, which can lose data. This guide shows how to update your schema when the ORM gains new columns.
 
 **Added in v0.2.0**
 {: .label .label-green }
@@ -18,7 +16,7 @@ NodeLLM's ORM schema will evolve over time (e.g., adding "Extended Thinking" sup
 The easiest way to check if your existing database is missing columns for new NodeLLM features is to use the **ORM CLI Sync**:
 
 ```bash
-npx @node-llm/orm sync
+npx node-llm-orm sync
 ```
 
 **What this does:**
@@ -27,7 +25,7 @@ npx @node-llm/orm sync
 - Provides guidance on the specific columns to add.
 
 ### 2. Update the Schema manually
-Modify your `prisma/schema.prisma` with the new fields or models (or copy the latest version from `@node-llm/orm/schema.prisma`).
+Modify your `prisma/schema.prisma` with the new fields or models (or copy them from `node_modules/@node-llm/orm/schema.prisma`).
 
 ### 3. Generate a Migration
 Instead of pushing directly to the DB, generate a versioned migration file:
@@ -41,7 +39,7 @@ npx prisma migrate dev --name add_thinking_support
 - Creates a new folder in `prisma/migrations/` containing a `migration.sql` file.
 - Applies that SQL to your local database.
 
-### 3. Commit the Migration
+### 4. Commit the Migration
 **Crucial**: Always commit the `prisma/migrations` folder to your version control. This ensures all environments (staging, production) apply the exact same SQL changes.
 
 ---
@@ -100,14 +98,17 @@ If you're upgrading from a previous version and want to use the new `AgentSessio
 
 ### Option 1: Use the Provided Migration
 
-Copy the pre-built migration file:
+Copy the ready-made migration into your project and apply it. The SQL is for PostgreSQL:
 
 ```bash
-cp node_modules/@node-llm/orm/migrations/add_agent_session.sql \
-   prisma/migrations/$(date +%Y%m%d%H%M%S)_add_agent_session/migration.sql
+dir="prisma/migrations/$(date +%Y%m%d%H%M%S)_add_agent_session"
+mkdir -p "$dir"
+cp node_modules/@node-llm/orm/migrations/add_agent_session.sql "$dir/migration.sql"
 
-npx prisma migrate resolve --applied $(date +%Y%m%d%H%M%S)_add_agent_session
+npx prisma migrate deploy
 ```
+
+Then add the same fields to your `schema.prisma`, as in Option 2, and run `npx prisma generate`.
 
 ### Option 2: Generate via Prisma
 
@@ -146,7 +147,7 @@ npx prisma migrate dev --name add_agent_session
 Run the sync command to confirm your schema is up to date:
 
 ```bash
-npx @node-llm/orm sync
+npx node-llm-orm sync
 # ✓ Schema is already up to date with @node-llm/orm v0.5.0 features.
 ```
 
@@ -159,11 +160,14 @@ Version 0.7.0 added the `correctionRounds` column to track how many self-correct
 ### Option 1: Use the Provided Migration
 
 ```bash
-cp node_modules/@node-llm/orm/migrations/add_correction_rounds.sql \
-   prisma/migrations/$(date +%Y%m%d%H%M%S)_add_correction_rounds/migration.sql
+dir="prisma/migrations/$(date +%Y%m%d%H%M%S)_add_correction_rounds"
+mkdir -p "$dir"
+cp node_modules/@node-llm/orm/migrations/add_correction_rounds.sql "$dir/migration.sql"
 
-npx prisma migrate resolve --applied $(date +%Y%m%d%H%M%S)_add_correction_rounds
+npx prisma migrate deploy
 ```
+
+Then add the same fields to your `schema.prisma`, as in Option 2, and run `npx prisma generate`.
 
 ### Option 2: Manual Migration
 
@@ -191,11 +195,14 @@ Version 0.10.0 records how many of each request's input tokens the provider serv
 ### Option 1: Use the Provided Migration
 
 ```bash
-cp node_modules/@node-llm/orm/migrations/add_cached_tokens.sql \
-   prisma/migrations/$(date +%Y%m%d%H%M%S)_add_cached_tokens/migration.sql
+dir="prisma/migrations/$(date +%Y%m%d%H%M%S)_add_cached_tokens"
+mkdir -p "$dir"
+cp node_modules/@node-llm/orm/migrations/add_cached_tokens.sql "$dir/migration.sql"
 
-npx prisma migrate resolve --applied $(date +%Y%m%d%H%M%S)_add_cached_tokens
+npx prisma migrate deploy
 ```
+
+Then add the same fields to your `schema.prisma`, as in Option 2, and run `npx prisma generate`.
 
 ### Option 2: Manual Migration
 

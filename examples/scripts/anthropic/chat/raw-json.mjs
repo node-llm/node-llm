@@ -31,7 +31,7 @@ async function main() {
     provider: "anthropic",
     anthropicApiKey: process.env.ANTHROPIC_API_KEY
   });
-  const chat = llm.chat("claude-3-haiku-20240307").withTool(weatherTool);
+  const chat = llm.chat("claude-haiku-5-5").withTool(weatherTool);
 
   console.log("Asking: What's the weather in Paris?");
   const response = await chat.ask("What's the weather in Paris?");

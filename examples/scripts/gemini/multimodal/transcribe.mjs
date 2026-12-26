@@ -9,7 +9,7 @@ async function main() {
   const llm = createLLM({
     provider: "gemini",
     geminiApiKey: process.env.GEMINI_API_KEY,
-    defaultTranscriptionModel: "gemini-2.0-flash"
+    defaultTranscriptionModel: "gemini-flash-latest"
   });
 
   const audioFile = path.resolve(__dirname, "../../audio/sample-0.mp3");

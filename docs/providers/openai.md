@@ -3,7 +3,7 @@ layout: default
 title: OpenAI
 parent: Providers
 nav_order: 1
-description: Full support for the complete range of NodeLLM features including tool calling, vision, image generation, and the advanced Developer role.
+description: Use OpenAI's models for chat, tools, images, speech, transcription, embeddings and moderation.
 ---
 
 # {{ page.title }} <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.0.0+</span>
@@ -20,7 +20,7 @@ description: Full support for the complete range of NodeLLM features including t
 
 ---
 
-The OpenAI provider supports the full range of `NodeLLM` features, including robust tool calling, vision, and structured outputs.
+The OpenAI provider supports the full range of `NodeLLM` features, including tools, vision and structured output.
 
 ---
 
@@ -42,29 +42,29 @@ const llm = createLLM({
 You can pass OpenAI-specific parameters using `.withParams()`.
 
 ```ts
-const chat = llm.chat("gpt-5").withParams({
-  seed: 42, // for deterministic output
-  user: "user-123", // for user tracking
-  presence_penalty: 0.5,
-  frequency_penalty: 0.5
+const chat = llm.chat("gpt-6.2-sol").withParams({
+  service_tier: "flex", // cheaper and slower
+  user: "user-123" // to tell your users apart
 });
 ```
+
+Reasoning models, which include GPT-5 and later, reject `presence_penalty`, `frequency_penalty` and other sampling parameters. See [Dropping Unsupported Parameters](../advanced/error-handling.md) to leave out what a model refuses.
 
 ---
 
 ## Features
 
-- **Models**: `gpt-5`, `gpt-5-mini`, `o3`, `o4-mini`, etc.
-- **Vision**: Specific models like `gpt-5` support image analysis.
+- **Models**: `gpt-6-luna` (the default), `gpt-6.2-sol`, `gpt-6.3-astra` and others.
+- **Vision**: Images, on all current chat models.
 - **Tools**: Fully supported, including parallel tool execution.
 - **Web Search** (v1.29.0+): `chat.withWebSearch()`, through the Responses API. See [Web Search](../core-features/web-search.md).
-- **Reasoning**: Automatic tracking of reasoning tokens and costs for `o1` and `o3` models.
-- **Smart Developer Role**: Modern instructions are automatically mapped to the `developer` role for compatible models when using the official API.
-- **Strict Structured Output**: Supports OpenAI's "Strict Mode" for 100% schema adherence.
-- **Predicted Outputs**: Optimize latency for code-editing tasks by providing expected output previews.
+- **Reasoning**: `withEffort()` sets how much a model reasons. Its reasoning tokens and their cost are in the usage.
+- **Smart Developer Role**: System instructions are sent in the `developer` role to models that take it, on OpenAI's own API.
+- **Strict Structured Output**: OpenAI's "Strict Mode" makes answers follow your schema.
+- **Predicted Outputs**: Faster edits of long texts, on GPT-4o and GPT-4.1 models only.
 - **Embeddings**: Vector generation via `text-embedding-3-small`/`text-embedding-3-large`.
 - **Image Generation & Editing**: GPT Image generation, plus in-painting and edits, via `paint()`. The default is `gpt-image-2.6-flare`; the result is image data, not a link.
-- **Transcription**: Audio transcription via Whisper, including word-level timestamps.
+- **Transcription**: With `whisper-1`, including word timestamps. OpenAI shuts it down on 2027-02-26; see [Audio Transcription](../core-features/audio-transcription.md) for other providers.
 - **Text to Speech** (v1.28.0+): `speak()` with `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. OpenAI shuts these down on 2027-01-06; see [Text to Speech](../core-features/text-to-speech.md#providers) for other providers.
 - **Moderation**: Content moderation via the `omni-moderation`/`text-moderation` model family.
 
@@ -72,13 +72,13 @@ const chat = llm.chat("gpt-5").withParams({
 
 ## Strict Mode
 
-OpenAI's "Strict Mode" ensures that the model's output exactly matches your JSON schema with 100% reliability. When enabled, OpenAI generates a context-free grammar from your schema to constrain the output.
+OpenAI's "Strict Mode" makes the model's output match your JSON schema: OpenAI turns the schema into a grammar that limits what the model can write.
 
 ### Using Strict Mode with Schema
 By default, `NodeLLM` enables strict mode when you use `.withSchema()`.
 
 ```ts
-const chat = llm.chat("gpt-5-mini").withSchema(myZodSchema);
+const chat = llm.chat("gpt-6-luna").withSchema(myZodSchema);
 // Internally sets strict: true and enforces additionalProperties: false
 ```
 
@@ -95,29 +95,30 @@ class MyTool extends Tool {
 
 ---
 
-## Tools on GPT-5.6
+## Tools on GPT-5.6 and GPT-6
 
-OpenAI's GPT-5.6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Since v1.29.0, streaming such a request streams its text; before, the answer came as one chunk.
+OpenAI's GPT-5.6 and GPT-6 models take function tools only through the Responses API; Chat Completions rejects them while the model reasons. NodeLLM sends those requests, and only those, through the Responses API, so tools work the same as on any other model. Nothing is stored on OpenAI's side (`store: false`): as always, each request carries the conversation. Since v1.29.0, streaming such a request streams its text; before, the answer came as one chunk.
 
 ## Predicted Outputs
 
-For tasks like code refactoring or document editing where much of the output is already known, you can use **Predicted Outputs** to significantly reduce latency.
+When you edit code or a document and most of the output is known, **Predicted Outputs** make the answer faster. Only the GPT-4o and GPT-4.1 models take a prediction, and OpenAI shuts those down on 2027-01-14.
 
 ```ts
 const originalCode = "function foo() { return true; }";
 
-const response = await chat
+const response = await llm
+  .chat("gpt-4.1-mini")
   .withPrediction(originalCode) // Provide the expected/existing content
   .ask("Refactor this to return false:\n\n" + originalCode);
 ```
 
-When using `.withPrediction()`, OpenAI only generates the "diffs," allowing it to stream results much faster. `NodeLLM` safely ignores this parameter for other providers, so your code remains portable.
+OpenAI skips the parts that match the prediction. NodeLLM leaves the prediction out on other providers.
 
 ---
 
 ## Custom Endpoints
 
-OpenAI's client is also used for compatible services like Ollama, LocalAI, and Azure OpenAI. See [Custom Endpoints](/advanced/custom_endpoints.html) for details.
+OpenAI's client is also used for compatible services such as LocalAI and LiteLLM. See [Custom Endpoints](/advanced/custom_endpoints.html). [Ollama](ollama.md) and [Azure](azure.md) have their own providers.
 
 ---
 

@@ -4,7 +4,7 @@ import { NodeLLM } from "../../../../packages/core/dist/index.js";
 async function main() {
   // Using NodeLLM directly - requires XAI_API_KEY
   const llm = NodeLLM.withProvider("xai");
-  const chat = llm.chat("grok-3");
+  const chat = llm.chat("grok-4.7");
 
   // Example 1: Basic streaming
   console.log("=== Example 1: Basic Streaming ===");

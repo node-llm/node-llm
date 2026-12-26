@@ -10,7 +10,7 @@ async function main() {
     "https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png";
 
   console.log("Analyzing image from URL...");
-  const response = await llm.chat("gpt-4o").ask("What is in this image?", {
+  const response = await llm.chat("gpt-6.2-sol").ask("What is in this image?", {
     files: [imageUrl]
   });
 

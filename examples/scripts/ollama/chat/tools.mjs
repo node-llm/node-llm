@@ -31,10 +31,10 @@ async function main() {
     provider: "ollama"
   });
   console.log("🦙 Ollama Tools Example");
-  console.log("Note: Requires a tool-capable model (e.g., 'llama3.1')");
-  console.log("Run: ollama pull llama3.1\n");
+  console.log("Note: Requires a tool-capable model (e.g., 'llama3.2')");
+  console.log("Run: ollama pull llama3.2\n");
 
-  const chat = llm.chat("llama3.1");
+  const chat = llm.chat("llama3.2");
 
   console.log("User: What is the weather in San Francisco?");
   try {

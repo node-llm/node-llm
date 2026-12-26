@@ -6,7 +6,7 @@ async function main() {
     provider: "openai",
     openaiApiKey: process.env.OPENAI_API_KEY
   });
-  const chat = llm.chat("gpt-4o");
+  const chat = llm.chat("gpt-6.2-sol");
 
   const img1 = "https://www.google.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png";
   const img2 = "https://www.w3.org/People/mimasa/test/imgformat/img/w3c_home.png";

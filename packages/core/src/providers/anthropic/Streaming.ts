@@ -4,6 +4,8 @@ import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { ToolCall } from "../../chat/Tool.js";
 import { addUsage } from "../../chat/SideUsage.js";
 import { AnthropicApi, DirectAnthropicApi } from "./Api.js";
+import { handleAnthropicError } from "./Errors.js";
+import { streamErrorResponse } from "../streaming.js";
 import { AnthropicContentBlock, AnthropicUsage } from "./types.js";
 import { buildMessageRequest, toUsage } from "./Utils.js";
 import { MAX_CONTINUATIONS, rememberSearch, sourcesOf, toCitation } from "./WebSearch.js";
@@ -65,7 +67,12 @@ export class AnthropicStreaming {
           // Every event also names its type in its data, should the event line be missing.
           const event = named ?? data.type;
           if (event === "error") {
-            throw new Error(`Stream error: ${data.error?.message}`);
+            const message = `Stream error: ${data.error?.message}`;
+            await handleAnthropicError(
+              streamErrorResponse({ ...data.error, message }, response.status),
+              request.model,
+              this.api.provider
+            );
           } else if (event === "message_start") {
             current = data.message?.usage;
             if (data.message?.container?.id) body.container = data.message.container.id;

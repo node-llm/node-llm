@@ -6,7 +6,7 @@ async function main() {
     provider: "gemini",
     geminiApiKey: process.env.GEMINI_API_KEY
   });
-  const chat = llm.chat("gemini-2.0-flash");
+  const chat = llm.chat("gemini-flash-latest");
 
   // --- Example 1: Using Zod (Recommended) ---
   const movieSchema = z.object({
@@ -22,8 +22,8 @@ async function main() {
     .withSchema(movieSchema)
     .ask("Generate details for the movie Inception.");
 
-  console.log("Parsed Movie Title:", response.parsed.title);
-  console.log("JSON:", JSON.stringify(response.parsed, null, 2));
+  console.log("Parsed Movie Title:", response.data.title);
+  console.log("JSON:", JSON.stringify(response.data, null, 2));
 
   // --- Example 2: Using Manual JSON Schema ---
   const manualSchema = {
@@ -41,8 +41,8 @@ async function main() {
     .withSchema(manualSchema)
     .ask("Extract weather info from: 'It is a sunny 25 degrees celsius in Barcelona today.'");
 
-  console.log("Parsed Location:", response2.parsed.location);
-  console.log("JSON:", JSON.stringify(response2.parsed, null, 2));
+  console.log("Parsed Location:", response2.data.location);
+  console.log("JSON:", JSON.stringify(response2.data, null, 2));
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

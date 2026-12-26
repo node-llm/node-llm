@@ -7,6 +7,30 @@ All notable changes to this project will be documented in this file.
 ### Fixes
 
 - **Tool settings on an instance**: `createLLM()` and `withProvider()` now apply `toolExecution`, `toolConcurrency` and `contextBudget` to their chats and agents. Before, these were ignored there and only worked on the global `config`, on a chat or on an agent. **If you passed `toolExecution: "confirm"` or `"dry-run"` to `createLLM()`, tools ran without asking; after this update they ask, or don't run.** An instance that doesn't set them still follows the global `config`.
+- **Default models**: a chat made without a model works again. These defaults had been shut down by their providers, or will be soon:
+  - OpenAI: `gpt-6-luna` (was `gpt-4o`, which shuts down on January 14, 2027)
+  - Anthropic: `claude-haiku-5-5` (was `claude-3-haiku-20240307`)
+  - Gemini: `gemini-3.8-flash` (was `gemini-1.5-flash`)
+  - xAI: `grok-4.7` (was `grok-2`)
+  - DeepSeek: `deepseek-flash` (was `deepseek-chat`)
+  - OpenRouter: `openai/gpt-6-luna` (was `gpt-4o`)
+- **Gemini**: `embed()` and `transcribe()` without a model use `gemini-embedding-001` and `gemini-3.8-flash`, not a chat model that has been shut down. Vectors from another model can't be compared with new ones, so embed stored text again.
+- **OpenAI**: models newer than the registry, such as a new `gpt-6` one, get `max_completion_tokens`, which they need.
+- **Azure**: a deployment named after a model such as `gpt-6.2-sol`, `gpt-5.4-pro` or `gpt-5.3-codex` is recognised as that model. The default stays `gpt-4o`, since on Azure it is the name of your own deployment.
+- **Bedrock streams**: tool calls, the finish reason, usage and cost are read from the format Bedrock sends, which names each event in the message's headers. Before, only text and thinking came through. Two or more tool calls in one turn all run, and an error in the stream (throttling, a model failure) is thrown instead of ending the answer early. Aborting ends the stream quietly, and leaving the loop stops the request, as with other providers.
+- **Bedrock thinking**: `response.thinking` has the text and signature of a whole answer. Earlier thinking is no longer sent back without its signature, which Bedrock refuses.
+- **Gemini usage**: `output_tokens` and `cost` include thinking tokens, which Google bills as output; `reasoning_tokens` has them on their own. They were left out, so costs of thinking models were too low.
+- **Gemini streams**: usage is counted once. Every chunk has the count so far, and adding them up broke `maxCost`, which never stopped a streamed ask.
+- **Mistral streams**: tool calls and the finish reason are read when they come in the same chunk as the usage. Magistral's thinking arrives as `chunk.thinking`, not mixed into the text.
+- **Errors in a stream**: an error a provider reports after its stream has started is the same class the request would have failed with, such as `RateLimitError` or `ServiceUnavailableError`, with the provider's message. If nothing was streamed yet, fallbacks now apply. OpenAI, DeepSeek and xAI errors had the provider's name as their message; Gemini and Mistral errors were ignored.
+- **OpenAI-compatible streams**: tool calls and citations are kept when a server ends the stream without `[DONE]`, numbers every call alike or leaves the number out. Events with no space after `data:` are read.
+- **Thinking** from OpenRouter and Ollama (`reasoning`) and xAI (`reasoning_content`) is read, in `ask()` and `stream()`.
+- A streamed tool call without arguments runs with `{}` instead of failing as invalid JSON.
+- A chunk with both text and thinking is passed on once, not twice.
+
+### Changes
+
+- The model registry is synced with models.dev: GPT-6.2 and 6.3, Claude 5.6, Gemini 4 and more, with their prices. Models a provider has retired keep their data, since Azure and gateways may still serve them, and have the date in `metadata.delisted`.
 
 ## [0.16.0] - 2026-12-25 (@node-llm/orm)
 

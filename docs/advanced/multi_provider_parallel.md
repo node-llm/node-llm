@@ -36,14 +36,14 @@ As of v1.6.0, `NodeLLM` is a **frozen, immutable instance**. It cannot be mutate
 
 ### Simple Parallel Calls
 
-The most elegant way to run multiple providers is using `.withProvider()`. This creates a scoped, isolated instance for that specific call.
+Use `.withProvider()`. It creates a separate instance for that call.
 
 ```javascript
 import { NodeLLM } from "@node-llm/core";
 
 const [score1, score2, score3] = await Promise.all([
-  NodeLLM.withProvider("openai").chat("gpt-5").ask(prompt),
-  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5").ask(prompt),
+  NodeLLM.withProvider("openai").chat("gpt-6.2-sol").ask(prompt),
+  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5-6").ask(prompt),
   NodeLLM.withProvider("gemini").chat("gemini-flash-latest").ask(prompt)
 ]);
 ```
@@ -52,9 +52,9 @@ const [score1, score2, score3] = await Promise.all([
 
 ## Benefits
 
-✅ **Singleton Maintained**: No need to use `new NodeLLM()` unless you want to.  
+✅ **One Shared Instance**: Import `NodeLLM` anywhere; there is nothing to construct.  
 ✅ **Race Condition Solved**: Each `.withProvider()` call creates an isolated context.  
-✅ **Clean Syntax**: Chaining `.withProvider().chat().ask()` is intuitive and elegant.  
+✅ **Short Syntax**: `.withProvider().chat().ask()` fits on one line.  
 ✅ **Automatic Key Sharing**: Scoped instances inherit the global API keys by default.
 
 ---

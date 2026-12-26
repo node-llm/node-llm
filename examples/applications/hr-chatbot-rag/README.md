@@ -18,7 +18,7 @@ This example demonstrates **two approaches** to building persistent AI chatbots:
 ### Chat API (Traditional)
 ```typescript
 // Tools attached on each request
-const chat = await AssistantChat.create({ model: "gpt-4o" });
+const chat = await AssistantChat.create({ model: "gpt-6.2-sol" });
 const response = await chat.withTool(searchDocumentsTool).ask(message);
 ```
 
@@ -26,7 +26,7 @@ const response = await chat.withTool(searchDocumentsTool).ask(message);
 ```typescript
 // Tools defined once in the class - "Code Wins"
 class HRPolicyAgent extends Agent {
-  static model = "gpt-4o";
+  static model = "gpt-6.2-sol";
   static instructions = "You are an HR assistant...";
   static tools = [SearchHRDocumentsTool];  // Built-in!
 }

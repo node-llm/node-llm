@@ -26,7 +26,7 @@ description: Connect NodeLLM to LiteLLM, Ollama, or any OpenAI-compatible API an
 
 ## OpenAI-Compatible Endpoints
 
-Connect to services like LiteLLM or Ollama by configuring the base URL.
+Connect to services like LiteLLM or LocalAI by setting the base URL.
 
 ### Generic Configuration
 
@@ -37,10 +37,12 @@ Set `OPENAI_API_BASE` to your custom endpoint:
 export OPENAI_API_KEY="your-litellm-key"
 export OPENAI_API_BASE="https://your-proxy.litellm.ai/v1"
 
-# Ollama (Local)
+# LocalAI
 export OPENAI_API_KEY="not-needed"
-export OPENAI_API_BASE="http://localhost:11434/v1"
+export OPENAI_API_BASE="http://localhost:8080/v1"
 ```
+
+Ollama has [its own provider](/providers/ollama.html).
 
 ### Base URL format
 
@@ -97,10 +99,9 @@ Azure has its own provider, which signs requests the way Azure expects and reach
 If you use a model ID not in the built-in registry (e.g., a fine-tune or a new release), use `assumeModelExists: true` to bypass validation.
 
 ```typescript
-const chat = llm.chat("my-company-gpt-4", {
+const chat = llm.chat("my-company-model", {
   assumeModelExists: true,
-  // Provider is typically required if not already configured globally
-  provider: "openai"
+  provider: "openai" // when the instance uses another provider
 });
 
 await chat.ask("Hello");
@@ -117,7 +118,7 @@ await NodeLLM.embed("text", {
 
 // Image Generation
 await NodeLLM.paint("prompt", {
-  model: "custom-dalle",
+  model: "custom-image-model",
   assumeModelExists: true
 });
 ```

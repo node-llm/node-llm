@@ -46,7 +46,7 @@ async function run() {
 
     // 3. Kick off the Chat
     const llm = createLLM({ provider: "openai" });
-    const chat = llm.chat("gpt-4o-mini");
+    const chat = llm.chat("gpt-6-luna");
 
     console.log("\n--- Starting LLM Chat with Resource Context and Prompt Template ---");
     console.log(`Prompt Source: ${explainPrompt.name}`);

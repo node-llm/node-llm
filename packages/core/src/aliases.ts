@@ -20,6 +20,9 @@ export default {
   "allam-2-7b": {
     "groq": "allam-2-7b"
   },
+  "amazon-ergo-tee": {
+    "openrouter": "amazon/ergo-1.0:tee"
+  },
   "au-anthropic-claude-opus-4.6": {
     "bedrock": "au.anthropic.claude-opus-4-6-v1"
   },
@@ -108,6 +111,25 @@ export default {
   "claude-fable-5.1-us": {
     "bedrock": "us.anthropic.claude-fable-5-1"
   },
+  "claude-fable-5.2": {
+    "anthropic": "claude-fable-5-2",
+    "azure": "claude-fable-5-2",
+    "bedrock": "anthropic.claude-fable-5-2",
+    "gemini": "claude-fable-5-2@default",
+    "openrouter": "anthropic/claude-fable-5.2"
+  },
+  "claude-fable-5.2-eu": {
+    "bedrock": "eu.anthropic.claude-fable-5-2"
+  },
+  "claude-fable-5.2-fast": {
+    "azure": "claude-fable-5-2-fast"
+  },
+  "claude-fable-5.2-global": {
+    "bedrock": "global.anthropic.claude-fable-5-2"
+  },
+  "claude-fable-5.2-us": {
+    "bedrock": "us.anthropic.claude-fable-5-2"
+  },
   "claude-fable-latest": {
     "openrouter": "~anthropic/claude-fable-latest"
   },
@@ -151,11 +173,17 @@ export default {
   "claude-haiku-5.5-au": {
     "bedrock": "au.anthropic.claude-haiku-5-5"
   },
+  "claude-haiku-5.5-canada": {
+    "bedrock": "ca.anthropic.claude-haiku-5-5"
+  },
   "claude-haiku-5.5-eu": {
     "bedrock": "eu.anthropic.claude-haiku-5-5"
   },
   "claude-haiku-5.5-global": {
     "bedrock": "global.anthropic.claude-haiku-5-5"
+  },
+  "claude-haiku-5.5-india": {
+    "bedrock": "in.anthropic.claude-haiku-5-5"
   },
   "claude-haiku-5.5-jp": {
     "bedrock": "jp.anthropic.claude-haiku-5-5"
@@ -247,7 +275,8 @@ export default {
     "azure": "claude-opus-4-8",
     "bedrock": "anthropic.claude-opus-4-8",
     "gemini": "claude-opus-4-8@default",
-    "openrouter": "anthropic/claude-opus-4.8"
+    "openrouter": "anthropic/claude-opus-4.8",
+    "perplexity": "anthropic/claude-opus-4-8"
   },
   "claude-opus-4.8-au": {
     "bedrock": "au.anthropic.claude-opus-4-8"
@@ -304,6 +333,9 @@ export default {
   "claude-opus-5.5-eu": {
     "bedrock": "eu.anthropic.claude-opus-5-5"
   },
+  "claude-opus-5.5-fast": {
+    "azure": "claude-opus-5-5-fast"
+  },
   "claude-opus-5.5-global": {
     "bedrock": "global.anthropic.claude-opus-5-5"
   },
@@ -312,6 +344,18 @@ export default {
   },
   "claude-opus-5.5-us": {
     "bedrock": "us.anthropic.claude-opus-5-5"
+  },
+  "claude-opus-5.6": {
+    "anthropic": "claude-opus-5-6",
+    "azure": "claude-opus-5-6",
+    "gemini": "claude-opus-5-6@default",
+    "openrouter": "anthropic/claude-opus-5.6"
+  },
+  "claude-opus-5.6-global": {
+    "bedrock": "global.anthropic.claude-opus-5-6"
+  },
+  "claude-opus-5.6-us": {
+    "bedrock": "us.anthropic.claude-opus-5-6"
   },
   "claude-opus-latest": {
     "openrouter": "~anthropic/claude-opus-latest"
@@ -414,14 +458,35 @@ export default {
   "claude-sonnet-5.5-au": {
     "bedrock": "au.anthropic.claude-sonnet-5-5"
   },
+  "claude-sonnet-5.5-canada": {
+    "bedrock": "ca.anthropic.claude-sonnet-5-5"
+  },
   "claude-sonnet-5.5-eu": {
     "bedrock": "eu.anthropic.claude-sonnet-5-5"
   },
   "claude-sonnet-5.5-global": {
     "bedrock": "global.anthropic.claude-sonnet-5-5"
   },
+  "claude-sonnet-5.5-jp": {
+    "bedrock": "jp.anthropic.claude-sonnet-5-5"
+  },
   "claude-sonnet-5.5-us": {
     "bedrock": "us.anthropic.claude-sonnet-5-5"
+  },
+  "claude-sonnet-5.6": {
+    "anthropic": "claude-sonnet-5-6",
+    "azure": "claude-sonnet-5-6",
+    "gemini": "claude-sonnet-5-6@default",
+    "openrouter": "anthropic/claude-sonnet-5.6"
+  },
+  "claude-sonnet-5.6-global": {
+    "bedrock": "global.anthropic.claude-sonnet-5-6"
+  },
+  "claude-sonnet-5.6-india": {
+    "bedrock": "in.anthropic.claude-sonnet-5-6"
+  },
+  "claude-sonnet-5.6-us": {
+    "bedrock": "us.anthropic.claude-sonnet-5-6"
   },
   "claude-sonnet-latest": {
     "openrouter": "~anthropic/claude-sonnet-latest"
@@ -459,6 +524,9 @@ export default {
   "cydonia-24b-v4.1": {
     "openrouter": "thedrummer/cydonia-24b-v4.1"
   },
+  "daisyrose-27b": {
+    "openrouter": "radixark/daisyrose-27b"
+  },
   "daybreak-blue": {
     "openai": "gpt-daybreak-blue-latest"
   },
@@ -479,6 +547,9 @@ export default {
   "deepseek-flash-latest": {
     "openrouter": "~deepseek/deepseek-flash-latest"
   },
+  "deepseek-flash-latest-tee": {
+    "openrouter": "~deepseek/deepseek-flash-latest:tee"
+  },
   "deepseek-pro-latest": {
     "openrouter": "~deepseek/deepseek-pro-latest"
   },
@@ -490,6 +561,9 @@ export default {
   },
   "deepseek-r1-us": {
     "bedrock": "us.deepseek.r1-v1:0"
+  },
+  "deepseek-r1t2-chimera": {
+    "openrouter": "tngtech/deepseek-r1t2-chimera"
   },
   "deepseek-reasoner": {
     "bedrock": "deepseek.r1-v1:0",
@@ -525,6 +599,7 @@ export default {
     "openrouter": "deepseek/deepseek-v4-flash"
   },
   "deepseek-v4-flash-0731": {
+    "azure": "deepseek-v4-flash-0731",
     "openrouter": "deepseek/deepseek-v4-flash-0731",
     "perplexity": "deepseek/deepseek-v4-flash-0731"
   },
@@ -546,12 +621,25 @@ export default {
   },
   "deepseek-v4.1-flash": {
     "azure": "deepseek-v4.1-flash",
+    "gemini": "deepseek-ai/deepseek-v4.1-flash-maas",
     "openrouter": "deepseek/deepseek-v4.1-flash"
   },
   "deepseek-v4.1-flash-1017": {
+    "azure": "deepseek-v4.1-flash-1017",
     "deepseek": "deepseek-flash",
+    "gemini": "deepseek-ai/deepseek-v4.1-flash-1017-maas",
     "mistral": "deepseek-v4-1-flash-1017",
     "openrouter": "deepseek/deepseek-v4.1-flash-1017"
+  },
+  "deepseek-v4.1-flash-1017-tee": {
+    "openrouter": "deepseek/deepseek-v4.1-flash-1017:tee"
+  },
+  "deepseek-v4.1-flash-1214": {
+    "deepseek": "deepseek-flash",
+    "openrouter": "deepseek/deepseek-v4.1-flash-1214"
+  },
+  "deepseek-v4.1-flash-1214-tee": {
+    "openrouter": "deepseek/deepseek-v4.1-flash-1214:tee"
   },
   "devstral-2": {
     "mistral": "devstral-2512",
@@ -581,8 +669,26 @@ export default {
   "ember-1": {
     "openrouter": "fireworks/ember-1"
   },
+  "ergo-1.0": {
+    "openrouter": "amazon/ergo-1.0"
+  },
+  "ergo-1.0-global": {
+    "bedrock": "global.amazon.ergo-1.0"
+  },
+  "ergo-1.0-us": {
+    "bedrock": "us.amazon.ergo-1.0"
+  },
+  "ernie-5.5-flash-preview": {
+    "openrouter": "baidu/ernie-5.5-flash-preview"
+  },
+  "ernie-light-dt-1.0": {
+    "openrouter": "baidu/ernie-light-dt-1.0-intl"
+  },
   "extract": {
     "openrouter": "scaledown/extract"
+  },
+  "flint-1.1-free": {
+    "openrouter": "recursive/flint-v1.1:free"
   },
   "flint-free": {
     "openrouter": "recursive/flint-v1.0:free"
@@ -598,6 +704,27 @@ export default {
   },
   "fusion": {
     "openrouter": "openrouter/fusion"
+  },
+  "fw-deepseek-v4.1-flash": {
+    "azure": "fw-deepseek-v4.1-flash"
+  },
+  "fw-glm-5.3": {
+    "azure": "fw-glm-5.3"
+  },
+  "fw-glm-5.3-flash": {
+    "azure": "fw-glm-5.3-flash"
+  },
+  "fw-kimi-k3": {
+    "azure": "fw-kimi-k3"
+  },
+  "fw-kimi-k3.1-pro": {
+    "azure": "fw-kimi-k3.1-pro"
+  },
+  "fw-nemotron-3-ultra-nvfp4": {
+    "azure": "fw-nemotron-3-ultra-nvfp4"
+  },
+  "fw-nemotron-lightning-3.5-30b-a3b": {
+    "azure": "fw-nemotron-lightning-3.5-30b-a3b"
   },
   "gemini-1.5-pro": {
     "gemini": "gemini-1.5-pro-latest",
@@ -671,7 +798,8 @@ export default {
   },
   "gemini-3.5-flash-lite": {
     "gemini": "gemini-3.5-flash-lite",
-    "openrouter": "google/gemini-3.5-flash-lite"
+    "openrouter": "google/gemini-3.5-flash-lite",
+    "perplexity": "google/gemini-3.5-flash-lite"
   },
   "gemini-3.5-live-translate-preview": {
     "gemini": "gemini-3.5-live-translate-preview"
@@ -696,6 +824,24 @@ export default {
     "openrouter": "google/gemini-4-argon",
     "perplexity": "google/gemini-4-argon"
   },
+  "gemini-4-carbon": {
+    "gemini": "gemini-4-carbon",
+    "openrouter": "google/gemini-4-carbon",
+    "perplexity": "google/gemini-4-carbon"
+  },
+  "gemini-4-hydrogen": {
+    "gemini": "gemini-4-hydrogen",
+    "openrouter": "google/gemini-4-hydrogen",
+    "perplexity": "google/gemini-4-hydrogen"
+  },
+  "gemini-4-neon": {
+    "gemini": "gemini-4-neon",
+    "openrouter": "google/gemini-4-neon",
+    "perplexity": "google/gemini-4-neon"
+  },
+  "gemini-carbon-latest": {
+    "openrouter": "~google/gemini-carbon-latest"
+  },
   "gemini-embedding-001": {
     "gemini": "gemini-embedding-001"
   },
@@ -708,6 +854,22 @@ export default {
   },
   "gemini-flash-lite-latest": {
     "gemini": "gemini-flash-lite-latest"
+  },
+  "gemini-helium": {
+    "gemini": "gemini-helium",
+    "openrouter": "google/gemini-helium"
+  },
+  "gemini-helium-latest": {
+    "openrouter": "~google/gemini-helium-latest"
+  },
+  "gemini-neon-latest": {
+    "openrouter": "~google/gemini-neon-latest"
+  },
+  "gemini-omni-1.1-flash": {
+    "openrouter": "google/gemini-omni-1.1-flash"
+  },
+  "gemini-omni-1.2-flash": {
+    "openrouter": "google/gemini-omni-1.2-flash"
   },
   "gemini-omni-flash-preview": {
     "gemini": "gemini-omni-flash-preview"
@@ -739,6 +901,9 @@ export default {
     "gemini": "gemma-4-26b-a4b-it",
     "openrouter": "google/gemma-4-26b-a4b-it"
   },
+  "gemma-4-26b-a4b-tee": {
+    "openrouter": "google/gemma-4-26b-a4b-it:tee"
+  },
   "gemma-4-31b-free": {
     "openrouter": "google/gemma-4-31b-it:free"
   },
@@ -746,6 +911,9 @@ export default {
     "bedrock": "google.gemma-4-31b",
     "gemini": "gemma-4-31b-it",
     "openrouter": "google/gemma-4-31b-it"
+  },
+  "gemma-4-31b-tee": {
+    "openrouter": "google/gemma-4-31b-it:tee"
   },
   "gemma-4-e2b-it": {
     "bedrock": "google.gemma-4-e2b"
@@ -788,6 +956,9 @@ export default {
   "glm-5.1": {
     "openrouter": "z-ai/glm-5.1"
   },
+  "glm-5.1-tee": {
+    "openrouter": "z-ai/glm-5.1:tee"
+  },
   "glm-5.2": {
     "gemini": "zai-org/glm-5.2-maas",
     "mistral": "glm-5-2",
@@ -803,8 +974,17 @@ export default {
     "openrouter": "z-ai/glm-5.3-flash",
     "perplexity": "perplexity/glm-5.3-flash"
   },
+  "glm-5.3-flash-tee": {
+    "openrouter": "z-ai/glm-5.3-flash:tee"
+  },
   "glm-5.3-flashx": {
     "openrouter": "z-ai/glm-5.3-flashx"
+  },
+  "glm-5.3-flashx-legal": {
+    "openrouter": "z-ai/glm-5.3-flashx-legal"
+  },
+  "glm-5.3-free": {
+    "openrouter": "z-ai/glm-5.3:free"
   },
   "glm-5.3-global": {
     "bedrock": "global.zai.glm-5.3"
@@ -812,8 +992,21 @@ export default {
   "glm-5.3-prime": {
     "openrouter": "z-ai/glm-5.3-prime"
   },
+  "glm-5.3-tee": {
+    "openrouter": "z-ai/glm-5.3:tee"
+  },
   "glm-5.3-us": {
     "bedrock": "us.zai.glm-5.3"
+  },
+  "glm-5.4": {
+    "mistral": "zai-glm-5-4",
+    "openrouter": "z-ai/glm-5.4"
+  },
+  "glm-5.4-global": {
+    "bedrock": "global.zai.glm-5.4"
+  },
+  "glm-5.4-us": {
+    "bedrock": "us.zai.glm-5.4"
   },
   "glm-5v-turbo": {
     "openrouter": "z-ai/glm-5v-turbo"
@@ -821,8 +1014,14 @@ export default {
   "glm-flash-latest": {
     "openrouter": "~z-ai/glm-flash-latest"
   },
+  "glm-flash-latest-tee": {
+    "openrouter": "~z-ai/glm-flash-latest:tee"
+  },
   "glm-latest": {
     "openrouter": "~z-ai/glm-latest"
+  },
+  "glm-latest-tee": {
+    "openrouter": "~z-ai/glm-latest:tee"
   },
   "gpt-3.5-turbo": {
     "openai": "gpt-3.5-turbo"
@@ -988,6 +1187,9 @@ export default {
     "openai": "gpt-5.4-pro",
     "openrouter": "openai/gpt-5.4-pro"
   },
+  "gpt-5.4-us": {
+    "bedrock": "us.openai.gpt-5.4"
+  },
   "gpt-5.5": {
     "azure": "gpt-5.5",
     "bedrock": "openai.gpt-5.5",
@@ -998,6 +1200,9 @@ export default {
   "gpt-5.5-pro": {
     "openai": "gpt-5.5-pro",
     "openrouter": "openai/gpt-5.5-pro"
+  },
+  "gpt-5.5-us": {
+    "bedrock": "us.openai.gpt-5.5"
   },
   "gpt-5.6": {
     "openai": "gpt-5.6"
@@ -1066,6 +1271,9 @@ export default {
   "gpt-6-astra-global": {
     "bedrock": "global.openai.gpt-6-astra"
   },
+  "gpt-6-astra-healthcare": {
+    "openai": "gpt-6-astra-healthcare"
+  },
   "gpt-6-astra-pro": {
     "openrouter": "openai/gpt-6-astra-pro"
   },
@@ -1081,6 +1289,9 @@ export default {
   },
   "gpt-6-luna-global": {
     "bedrock": "global.openai.gpt-6-luna"
+  },
+  "gpt-6-luna-healthcare": {
+    "openai": "gpt-6-luna-healthcare"
   },
   "gpt-6-luna-pro": {
     "openrouter": "openai/gpt-6-luna-pro"
@@ -1114,6 +1325,9 @@ export default {
   "gpt-6.1-sol-global": {
     "bedrock": "global.openai.gpt-6.1-sol"
   },
+  "gpt-6.1-sol-healthcare": {
+    "openai": "gpt-6.1-sol-healthcare"
+  },
   "gpt-6.1-sol-pro": {
     "openrouter": "openai/gpt-6.1-sol-pro"
   },
@@ -1124,16 +1338,73 @@ export default {
     "azure": "gpt-6.1-terra",
     "bedrock": "openai.gpt-6.1-terra",
     "openai": "gpt-6.1-terra",
-    "openrouter": "openai/gpt-6.1-terra"
+    "openrouter": "openai/gpt-6.1-terra",
+    "perplexity": "openai/gpt-6.1-terra"
   },
   "gpt-6.1-terra-global": {
     "bedrock": "global.openai.gpt-6.1-terra"
+  },
+  "gpt-6.1-terra-healthcare": {
+    "openai": "gpt-6.1-terra-healthcare"
   },
   "gpt-6.1-terra-pro": {
     "openrouter": "openai/gpt-6.1-terra-pro"
   },
   "gpt-6.1-terra-us": {
     "bedrock": "us.openai.gpt-6.1-terra"
+  },
+  "gpt-6.2-astra": {
+    "azure": "gpt-6.2-astra",
+    "bedrock": "openai.gpt-6.2-astra",
+    "openai": "gpt-6.2-astra",
+    "openrouter": "openai/gpt-6.2-astra",
+    "perplexity": "openai/gpt-6.2-astra"
+  },
+  "gpt-6.2-astra-global": {
+    "bedrock": "global.openai.gpt-6.2-astra"
+  },
+  "gpt-6.2-astra-healthcare": {
+    "openai": "gpt-6.2-astra-healthcare"
+  },
+  "gpt-6.2-astra-pro": {
+    "openrouter": "openai/gpt-6.2-astra-pro"
+  },
+  "gpt-6.2-astra-us": {
+    "bedrock": "us.openai.gpt-6.2-astra"
+  },
+  "gpt-6.2-sol": {
+    "azure": "gpt-6.2-sol",
+    "bedrock": "openai.gpt-6.2-sol",
+    "openai": "gpt-6.2-sol",
+    "openrouter": "openai/gpt-6.2-sol",
+    "perplexity": "openai/gpt-6.2-sol"
+  },
+  "gpt-6.2-sol-global": {
+    "bedrock": "global.openai.gpt-6.2-sol"
+  },
+  "gpt-6.2-sol-healthcare": {
+    "openai": "gpt-6.2-sol-healthcare"
+  },
+  "gpt-6.2-sol-pro": {
+    "openrouter": "openai/gpt-6.2-sol-pro"
+  },
+  "gpt-6.2-sol-us": {
+    "bedrock": "us.openai.gpt-6.2-sol"
+  },
+  "gpt-6.3-astra": {
+    "azure": "gpt-6.3-astra",
+    "bedrock": "openai.gpt-6.3-astra",
+    "openai": "gpt-6.3-astra",
+    "openrouter": "openai/gpt-6.3-astra"
+  },
+  "gpt-6.3-astra-global": {
+    "bedrock": "global.openai.gpt-6.3-astra"
+  },
+  "gpt-6.3-astra-healthcare": {
+    "openai": "gpt-6.3-astra-healthcare"
+  },
+  "gpt-6.3-astra-us": {
+    "bedrock": "us.openai.gpt-6.3-astra"
   },
   "gpt-astra-latest": {
     "openrouter": "~openai/gpt-astra-latest"
@@ -1152,6 +1423,7 @@ export default {
     "azure": "gpt-image-1"
   },
   "gpt-image-1-mini": {
+    "azure": "gpt-image-1-mini",
     "openai": "gpt-image-1-mini"
   },
   "gpt-image-1.5": {
@@ -1175,6 +1447,7 @@ export default {
     "openrouter": "~openai/gpt-mini-latest"
   },
   "gpt-oss-120b": {
+    "azure": "gpt-oss-120b",
     "bedrock": "openai.gpt-oss-120b",
     "gemini": "openai/gpt-oss-120b-maas",
     "groq": "openai/gpt-oss-120b",
@@ -1235,22 +1508,27 @@ export default {
   },
   "grok-4.20-multi-agent": {
     "openrouter": "x-ai/grok-4.20-multi-agent",
+    "perplexity": "xai/grok-4.20-multi-agent",
     "xai": "grok-4.20-multi-agent-0309"
   },
   "grok-4.20-non-reasoning": {
     "azure": "grok-4-20-non-reasoning",
     "gemini": "xai/grok-4.20-non-reasoning",
+    "perplexity": "xai/grok-4.20-non-reasoning",
     "xai": "grok-4.20-0309-non-reasoning"
   },
   "grok-4.20-reasoning": {
     "azure": "grok-4-20-reasoning",
     "gemini": "xai/grok-4.20-reasoning",
+    "perplexity": "xai/grok-4.20-reasoning",
     "xai": "grok-4.20-0309-reasoning"
   },
   "grok-4.3": {
+    "azure": "grok-4.3",
     "bedrock": "xai.grok-4.3",
     "gemini": "xai/grok-4.3",
     "openrouter": "x-ai/grok-4.3",
+    "perplexity": "xai/grok-4.3",
     "xai": "grok-4.3"
   },
   "grok-4.5": {
@@ -1325,11 +1603,32 @@ export default {
   "hy3-preview": {
     "openrouter": "tencent/hy3-preview"
   },
+  "hy4-flash": {
+    "openrouter": "tencent/hy4-flash"
+  },
   "hy4-preview": {
     "openrouter": "tencent/hy4-preview"
   },
+  "hy4.1-flash": {
+    "openrouter": "tencent/hy4.1-flash"
+  },
+  "hy4.1-flash-tee": {
+    "openrouter": "tencent/hy4.1-flash:tee"
+  },
   "inkling": {
     "openrouter": "thinkingmachines/inkling"
+  },
+  "inkling-2-mini": {
+    "openrouter": "thinkingmachines/inkling-2-mini"
+  },
+  "inkling-2-mini-tee": {
+    "openrouter": "thinkingmachines/inkling-2-mini:tee"
+  },
+  "inkling-2-small": {
+    "openrouter": "thinkingmachines/inkling-2-small"
+  },
+  "inkling-2-small-tee": {
+    "openrouter": "thinkingmachines/inkling-2-small:tee"
   },
   "inkling-free": {
     "openrouter": "thinkingmachines/inkling:free"
@@ -1339,6 +1638,15 @@ export default {
   },
   "inkling-small-free": {
     "openrouter": "thinkingmachines/inkling-small:free"
+  },
+  "intellect-4": {
+    "openrouter": "prime-intellect/intellect-4"
+  },
+  "intellect-4-free": {
+    "openrouter": "prime-intellect/intellect-4:free"
+  },
+  "juice-1": {
+    "openrouter": "juice/juice-1"
   },
   "kimi-k2-0711": {
     "openrouter": "moonshotai/kimi-k2"
@@ -1367,19 +1675,50 @@ export default {
   },
   "kimi-k3": {
     "openrouter": "moonshotai/kimi-k3",
-    "perplexity": "moonshot-ai/kimi-k3"
+    "perplexity": "perplexity/kimi-k3"
   },
   "kimi-k3-global": {
     "bedrock": "global.moonshotai.kimi-k3"
+  },
+  "kimi-k3-india": {
+    "bedrock": "in.moonshotai.kimi-k3"
+  },
+  "kimi-k3-tee": {
+    "openrouter": "moonshotai/kimi-k3:tee"
   },
   "kimi-k3-us": {
     "bedrock": "us.moonshotai.kimi-k3"
   },
   "kimi-k3.1-pro": {
+    "azure": "kimi-k3.1-pro",
     "openrouter": "moonshotai/kimi-k3.1-pro"
+  },
+  "kimi-k3.1-pro-highspeed-global": {
+    "bedrock": "global.moonshotai.kimi-k3.1"
+  },
+  "kimi-k3.1-pro-highspeed-india": {
+    "bedrock": "in.moonshotai.kimi-k3.1"
+  },
+  "kimi-k3.1-pro-highspeed-us": {
+    "bedrock": "us.moonshotai.kimi-k3.1"
+  },
+  "kimi-k3.1-pro-tee": {
+    "openrouter": "moonshotai/kimi-k3.1-pro:tee"
+  },
+  "kimi-k3.2-flash": {
+    "openrouter": "moonshotai/kimi-k3.2-flash"
   },
   "kimi-latest": {
     "openrouter": "~moonshotai/kimi-latest"
+  },
+  "kimi-latest-tee": {
+    "openrouter": "~moonshotai/kimi-latest:tee"
+  },
+  "kimi-pro-latest": {
+    "openrouter": "~moonshotai/kimi-pro-latest"
+  },
+  "kimi-pro-latest-tee": {
+    "openrouter": "~moonshotai/kimi-pro-latest:tee"
   },
   "leanstral-1.5": {
     "mistral": "labs-leanstral-1-5-1"
@@ -1393,6 +1732,12 @@ export default {
   "lfm2.5-24b-a2b": {
     "openrouter": "liquid/lfm-2.5-24b-a2b"
   },
+  "lfm3-1.7b": {
+    "openrouter": "liquid/lfm-3-1.7b"
+  },
+  "lfm3-1.7b-free": {
+    "openrouter": "liquid/lfm-3-1.7b:free"
+  },
   "ling-3.0-flash": {
     "openrouter": "inclusionai/ling-3.0-flash"
   },
@@ -1401,6 +1746,15 @@ export default {
   },
   "ling-3.1-flash": {
     "openrouter": "inclusionai/ling-3.1-flash"
+  },
+  "ling-3.2-air": {
+    "openrouter": "inclusionai/ling-3.2-air"
+  },
+  "ling-3.2-flash": {
+    "openrouter": "inclusionai/ling-3.2-flash"
+  },
+  "lingsante-3.1-air-vl": {
+    "openrouter": "inclusionai/lingsante-3.1-air-vl"
   },
   "llama-3-1-70b": {
     "bedrock": "meta.llama3-1-70b-instruct-v1:0",
@@ -1518,6 +1872,9 @@ export default {
     "gemini": "lyria-3-pro-preview",
     "openrouter": "google/lyria-3-pro-preview"
   },
+  "lyria-4": {
+    "openrouter": "google/lyria-4"
+  },
   "magistral-medium": {
     "mistral": "magistral-medium-latest"
   },
@@ -1542,6 +1899,9 @@ export default {
   "mercury-3": {
     "openrouter": "inception/mercury-3"
   },
+  "midm-k-3.0-pro": {
+    "openrouter": "kt/midm-k-3.0-pro"
+  },
   "mimo-v2.5": {
     "openrouter": "xiaomi/mimo-v2.5"
   },
@@ -1550,6 +1910,9 @@ export default {
   },
   "mimo-v2.6-flash": {
     "openrouter": "xiaomi/mimo-v2.6-flash"
+  },
+  "mimo-v2.6-flash-mopd": {
+    "openrouter": "xiaomi/mimo-v2.6-flash-mopd"
   },
   "mimo-v2.6-pro": {
     "openrouter": "xiaomi/mimo-v2.6-pro"
@@ -1587,6 +1950,9 @@ export default {
   "minimax-m3.1-flash": {
     "openrouter": "minimax/minimax-m3.1-flash"
   },
+  "minimax-m4": {
+    "openrouter": "minimax/minimax-m4"
+  },
   "ministral-14b-3.0": {
     "bedrock": "mistral.ministral-3-14b-instruct"
   },
@@ -1596,6 +1962,9 @@ export default {
   "ministral-3-14b-2512": {
     "openrouter": "mistralai/ministral-14b-2512"
   },
+  "ministral-3-14b-latest": {
+    "mistral": "ministral-14b-latest"
+  },
   "ministral-3-3b": {
     "bedrock": "mistral.ministral-3-3b-instruct",
     "mistral": "ministral-3b-2512"
@@ -1603,12 +1972,18 @@ export default {
   "ministral-3-3b-2512": {
     "openrouter": "mistralai/ministral-3b-2512"
   },
+  "ministral-3-3b-latest": {
+    "mistral": "ministral-3b-latest"
+  },
   "ministral-3-8b": {
     "bedrock": "mistral.ministral-3-8b-instruct",
     "mistral": "ministral-8b-2512"
   },
   "ministral-3-8b-2512": {
     "openrouter": "mistralai/ministral-8b-2512"
+  },
+  "ministral-3-8b-latest": {
+    "mistral": "ministral-8b-latest"
   },
   "ministral-3b": {
     "azure": "ministral-3b"
@@ -1618,6 +1993,14 @@ export default {
   },
   "ministral-8b-latest": {
     "mistral": "ministral-8b-latest"
+  },
+  "mistral-5-flash": {
+    "mistral": "mistral-5-flash",
+    "openrouter": "mistralai/mistral-5-flash"
+  },
+  "mistral-5-nano": {
+    "mistral": "mistral-5-nano",
+    "openrouter": "mistralai/mistral-5-nano"
   },
   "mistral-embed": {
     "mistral": "mistral-embed"
@@ -1631,6 +2014,7 @@ export default {
     "openrouter": "mistralai/mistral-large-2407"
   },
   "mistral-large-3": {
+    "azure": "mistral-large-3",
     "bedrock": "mistral.mistral-large-3-675b-instruct",
     "mistral": "mistral-large-2512",
     "openrouter": "mistralai/mistral-large-2512"
@@ -1638,6 +2022,9 @@ export default {
   "mistral-large-4": {
     "mistral": "mistral-large-4",
     "openrouter": "mistralai/mistral-large-4-0"
+  },
+  "mistral-large-4-latest": {
+    "azure": "mistral-large-4-latest"
   },
   "mistral-large-4.0.8": {
     "mistral": "mistral-large-4-0-8"
@@ -1659,6 +2046,7 @@ export default {
     "openrouter": "mistralai/mistral-medium-3.1"
   },
   "mistral-medium-3.5": {
+    "azure": "mistral-medium-3-5",
     "mistral": "mistral-medium-2604",
     "openrouter": "mistralai/mistral-medium-3-5"
   },
@@ -1713,6 +2101,19 @@ export default {
   "morph-v3-large": {
     "openrouter": "morph/morph-v3-large"
   },
+  "motif-3": {
+    "openrouter": "motif-technologies/motif-3"
+  },
+  "muse-ember": {
+    "openrouter": "meta/muse-ember"
+  },
+  "muse-ember-1.1": {
+    "azure": "muse-ember-1.1",
+    "openrouter": "meta/muse-ember-1.1"
+  },
+  "muse-glimmer-1.5": {
+    "openrouter": "meta/muse-glimmer-1.5"
+  },
   "muse-glimmer-30b": {
     "openrouter": "meta/muse-glimmer-30b"
   },
@@ -1726,6 +2127,7 @@ export default {
     "openrouter": "meta/muse-spark-1.2-contributor"
   },
   "muse-spark-1.3": {
+    "azure": "muse-spark-1.3",
     "openrouter": "meta/muse-spark-1.3"
   },
   "muse-spark-1.3-contributor": {
@@ -1735,6 +2137,7 @@ export default {
     "openrouter": "meta/muse-spark-open"
   },
   "muse-wonder": {
+    "azure": "muse-wonder-1.0",
     "openrouter": "meta/muse-wonder"
   },
   "mythomax-l2-13b": {
@@ -1758,6 +2161,9 @@ export default {
   "nano-banana-2.1": {
     "gemini": "gemini-nano-banana-2.1",
     "openrouter": "google/gemini-nano-banana-2.1"
+  },
+  "nano-banana-3": {
+    "openrouter": "google/gemini-nano-banana-3"
   },
   "nano-banana-pro": {
     "gemini": "gemini-3-pro-image",
@@ -1804,6 +2210,9 @@ export default {
   },
   "nemotron-3.5-super-vl-free": {
     "openrouter": "nvidia/nemotron-3.5-super-vl:free"
+  },
+  "nex-ic": {
+    "openrouter": "nex-agi/nex-ic"
   },
   "nex-n2.5-mini": {
     "openrouter": "nex-agi/nex-n2.5-mini"
@@ -1923,6 +2332,9 @@ export default {
   "open-mistral-nemo": {
     "mistral": "open-mistral-nemo"
   },
+  "palmyra-vision-7b": {
+    "bedrock": "writer.palmyra-vision-7b"
+  },
   "palmyra-x4": {
     "bedrock": "writer.palmyra-x4-v1:0"
   },
@@ -1951,6 +2363,9 @@ export default {
   "particle-1": {
     "openrouter": "particle-ai/particle-1"
   },
+  "particle-1-free": {
+    "openrouter": "particle-ai/particle-1:free"
+  },
   "perceptron-mk1": {
     "openrouter": "perceptron/perceptron-mk1"
   },
@@ -1973,6 +2388,9 @@ export default {
   "phi-4-multimodal": {
     "azure": "phi-4-multimodal"
   },
+  "phi-4-multimodal-instruct": {
+    "azure": "phi-4-multimodal"
+  },
   "phi-4-reasoning": {
     "azure": "phi-4-reasoning"
   },
@@ -1987,7 +2405,8 @@ export default {
     "openrouter": "mistralai/pixtral-large-latest"
   },
   "pixtral-large-25.02": {
-    "bedrock": "mistral.pixtral-large-2502-v1:0"
+    "bedrock": "mistral.pixtral-large-2502-v1:0",
+    "openrouter": "mistralai/pixtral-large-2502"
   },
   "pixtral-large-25.02-eu": {
     "bedrock": "eu.mistral.pixtral-large-2502-v1:0"
@@ -2079,6 +2498,9 @@ export default {
   "qwen3.5-27b": {
     "openrouter": "qwen/qwen3.5-27b"
   },
+  "qwen3.5-27b-tee": {
+    "openrouter": "qwen/qwen3.5-27b:tee"
+  },
   "qwen3.5-35b-a3b": {
     "openrouter": "qwen/qwen3.5-35b-a3b"
   },
@@ -2100,6 +2522,9 @@ export default {
   "qwen3.6-27b": {
     "groq": "qwen/qwen3.6-27b",
     "openrouter": "qwen/qwen3.6-27b"
+  },
+  "qwen3.6-27b-tee": {
+    "openrouter": "qwen/qwen3.6-27b:tee"
   },
   "qwen3.6-35b-a3b": {
     "openrouter": "qwen/qwen3.6-35b-a3b"
@@ -2126,6 +2551,9 @@ export default {
     "groq": "qwen/qwen3.8-27b",
     "openrouter": "qwen/qwen3.8-27b"
   },
+  "qwen3.8-27b-tee": {
+    "openrouter": "qwen/qwen3.8-27b:tee"
+  },
   "qwen3.8-flash": {
     "openrouter": "qwen/qwen3.8-flash"
   },
@@ -2134,6 +2562,15 @@ export default {
   },
   "qwen3.8-omni-flash": {
     "openrouter": "qwen/qwen3.8-omni-flash"
+  },
+  "qwen4-35b-a3b": {
+    "openrouter": "qwen/qwen4-35b-a3b"
+  },
+  "qwen4-35b-a3b-tee": {
+    "openrouter": "qwen/qwen4-35b-a3b:tee"
+  },
+  "qwen4-max": {
+    "openrouter": "qwen/qwen4-max"
   },
   "reka-edge": {
     "openrouter": "rekaai/reka-edge"
@@ -2149,6 +2586,9 @@ export default {
   },
   "remm-slerp-13b": {
     "openrouter": "undi95/remm-slerp-l2-13b"
+  },
+  "ripple-65b-preview": {
+    "openrouter": "ricursiveai/ripple-65b-preview"
   },
   "saba": {
     "openrouter": "mistralai/mistral-saba"
@@ -2189,8 +2629,14 @@ export default {
   "solar-mini-4": {
     "openrouter": "upstage/solar-mini4"
   },
+  "solar-mini-4.5": {
+    "openrouter": "upstage/solar-mini-4-5"
+  },
   "solar-pro-4": {
     "openrouter": "upstage/solar-pro4"
+  },
+  "solar-pro-4-contributor": {
+    "openrouter": "upstage/solar-pro-4-contributor"
   },
   "sonar": {
     "openrouter": "perplexity/sonar",
@@ -2216,8 +2662,14 @@ export default {
   "step-3.7-flash": {
     "openrouter": "stepfun/step-3.7-flash"
   },
+  "step-5": {
+    "openrouter": "stepfun/step-5"
+  },
   "step-5-preview": {
     "openrouter": "stepfun/step-5-preview"
+  },
+  "subq-savant-1.5": {
+    "openrouter": "subquadratic/subq-savant-1.5"
   },
   "summarize": {
     "openrouter": "scaledown/summarize"
@@ -2239,6 +2691,15 @@ export default {
   "text-embedding-ada-002": {
     "azure": "text-embedding-ada-002",
     "openai": "text-embedding-ada-002"
+  },
+  "toolcall-fast": {
+    "openrouter": "scaledown/toolcall-fast"
+  },
+  "toolcall-free": {
+    "openrouter": "scaledown/toolcall:free"
+  },
+  "ui-tars-1.5-7b": {
+    "openrouter": "bytedance/ui-tars-1.5-7b"
   },
   "ui-tars-7b-": {
     "openrouter": "bytedance/ui-tars-1.5-7b"

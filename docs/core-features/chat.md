@@ -39,7 +39,7 @@ import { NodeLLM } from "@node-llm/core";
 
 // 1. Get a chat instance
 // (No setup required if NODELLM_PROVIDER is in env)
-const chat = NodeLLM.chat("gpt-5-mini");
+const chat = NodeLLM.chat("gpt-6-luna");
 
 // 2. Ask a question
 const response = await chat.ask("What is the capital of France?");
@@ -67,7 +67,7 @@ Guide the AI's behavior, personality, or constraints using system prompts. You c
 
 ```ts
 // Option 1: Set at initialization
-const chat = llm.chat("gpt-5", {
+const chat = llm.chat("gpt-6.2-sol", {
   systemPrompt: "You are a helpful assistant that answers in rhyming couplets."
 });
 
@@ -88,7 +88,7 @@ await chat.ask("Hello");
 While NodeLLM handles history automatically during a session, you can manually inject messages into the conversation. This is especially useful for **Session Rehydration** from a database.
 
 ```ts
-const chat = NodeLLM.chat("gpt-5");
+const chat = NodeLLM.chat("gpt-6.2-sol");
 
 // Rehydrate previous turns from your DB
 chat
@@ -98,7 +98,7 @@ chat
 // Rehydrate a single raw Message object
 chat.addMessage({ role: "user", content: "What is my name?" });
 
-// Rehydrate in bulk <span style="background-color: #0d47a1; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.15.2</span>
+// Rehydrate in bulk (v1.15.2+)
 chat.addMessages([
   { role: "user", content: "What is my name?" },
   { role: "assistant", content: "You told me your name is Alice." }
@@ -114,13 +114,12 @@ The `.add()`, `.addMessage()`, and `.addMessages()` methods all correctly isolat
 
 ## Custom HTTP Headers
 
-Some providers offer beta features or require specific headers (like for observability proxies).
+Some gateways and observability proxies read their own headers, and some providers turn beta features on with one.
 
 ```ts
-// Enable Anthropic's beta features
-const chat = llm.chat("claude-sonnet-5").withRequestOptions({
+const chat = llm.chat("claude-sonnet-5-6").withRequestOptions({
   headers: {
-    "anthropic-beta": "max-tokens-3-5-sonnet-2024-07-15"
+    "x-request-source": "support-app"
   }
 });
 
@@ -134,7 +133,7 @@ await chat.ask("Tell me about the weather");
 Long conversations and agent loops resend the same instructions, tools and earlier turns on every request. `withPromptCache()` lets the provider cache that repeated start, so it is billed at the cheaper cache rate after the first request:
 
 ```ts
-const chat = NodeLLM.chat("claude-sonnet-5-5").withPromptCache();
+const chat = NodeLLM.chat("claude-sonnet-5-6").withPromptCache();
 ```
 
 On Agents, set `static promptCache = true`. Anthropic, Bedrock (Claude 3.5 Haiku, 3.7 Sonnet and later, and Nova) and Claude models on OpenRouter need asking to cache; OpenAI, Azure, Gemini, DeepSeek, xAI and Mistral cache automatically, so the option changes nothing there. Without the option, requests are sent exactly as before. Cache reads and writes show up in `usage.cached_tokens` and `usage.cache_creation_tokens`, and the cost prices them at their own rates. Prompts shorter than the model's minimum (about 1,000 to 4,000 tokens) are not cached.
@@ -153,7 +152,7 @@ const systemBlock = {
   cache_control: { type: "ephemeral" }
 };
 
-const chat = llm.chat("claude-sonnet-5", {
+const chat = llm.chat("claude-sonnet-5-6", {
   systemPrompt: systemBlock as any // Cast if strict types complain
 });
 ```
@@ -196,15 +195,15 @@ const tenant2 = NodeLLM.withProvider("openai", {
 });
 
 // No interference - each has its own config
-await Promise.all([tenant1.chat("gpt-5").ask(prompt), tenant2.chat("gpt-5").ask(prompt)]);
+await Promise.all([tenant1.chat("gpt-6.2-sol").ask(prompt), tenant2.chat("gpt-6.2-sol").ask(prompt)]);
 ```
 
 **Multi-provider parallelism:**
 
 ```ts
 const [gpt, claude, gemini] = await Promise.all([
-  NodeLLM.withProvider("openai").chat("gpt-5").ask(prompt),
-  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5").ask(prompt),
+  NodeLLM.withProvider("openai").chat("gpt-6.2-sol").ask(prompt),
+  NodeLLM.withProvider("anthropic").chat("claude-sonnet-5-6").ask(prompt),
   NodeLLM.withProvider("gemini").chat("gemini-flash-latest").ask(prompt)
 ]);
 ```
@@ -220,7 +219,7 @@ app.post("/chat", async (req, res) => {
     openaiApiKey: userApiKey
   });
 
-  const response = await llm.chat("gpt-5").ask(req.body.message);
+  const response = await llm.chat("gpt-6.2-sol").ask(req.body.message);
   res.json(response);
 });
 ```
@@ -232,11 +231,11 @@ app.post("/chat", async (req, res) => {
 Adjust the randomness of the model's responses using `.withTemperature(0.0 - 1.0)`.
 
 ```ts
-// Deterministic / Factual (Low Temperature)
-const factual = NodeLLM.chat().withTemperature(0.0);
+// More predictable (low temperature)
+const factual = NodeLLM.chat("gemini-flash-latest").withTemperature(0.0);
 
-// Creative / Random (High Temperature)
-const creative = NodeLLM.chat().withTemperature(0.9);
+// More varied (high temperature)
+const creative = NodeLLM.chat("gemini-flash-latest").withTemperature(0.9);
 ```
 
 Some models reject a temperature, including Claude Opus 4.7 and later, the Claude 5 family and OpenAI's reasoning models. For models the registry marks this way, NodeLLM sends the request without a temperature and logs a warning once per model, so a chat or agent with a temperature keeps working when you move it to one of them.
@@ -247,19 +246,18 @@ Some models reject a temperature, including Claude Opus 4.7 and later, the Claud
 
 For tasks that involve minor edits to large existing texts (like code refactoring or document rewriting), you can significantly reduce latency using `.withPrediction(content)`.
 
-Providing the existing content as a "prediction" allows the model to intelligently skip unchanged portions of the response, focusing only on the generation of the deltas.
+Providing the existing content as a "prediction" lets the model skip the parts that stay the same, so the answer arrives sooner.
 
 ```ts
 const originalCode = "function foo() { return true; }";
 
-const response = await chat
+const response = await llm
+  .chat("gpt-4.1")
   .withPrediction(originalCode)
   .ask("Change this function to return false. Please use modern arrow syntax.");
-
-// OpenAI streams the known parts almost instantly!
 ```
 
-**Note:** This feature is currently supported by OpenAI (`gpt-5`, `gpt-5-mini`). `NodeLLM` ensures your code remains portable by ignoring this field on providers that do not yet support output predictions.
+**Note:** OpenAI takes predicted outputs on the GPT-4o and GPT-4.1 models only, and shuts those down on 2027-01-14. GPT-5 and later models don't take them. NodeLLM leaves the prediction out for Gemini and Mistral.
 
 ---
 
@@ -299,7 +297,7 @@ chat
 
 ## 🛡️ Content Policy Hooks <span style="background-color: #0d9488; color: white; padding: 1px 6px; border-radius: 3px; font-size: 0.65em; font-weight: 600; vertical-align: middle;">v1.5.0+</span>
 
-NodeLLM allows you to plug in custom security and compliance logic through asynchronous hooks. This is useful for PII detection, redaction, and enterprise moderation policies.
+NodeLLM runs your own security and compliance checks through asynchronous hooks, such as PII detection, redaction and moderation policies.
 
 - **`beforeRequest(handler)`**: Analyze or modify the message history before it is sent to the provider.
 - **`afterResponse(handler)`**: Analyze or modify the AI's response before it is returned to your application.
@@ -308,10 +306,11 @@ NodeLLM allows you to plug in custom security and compliance logic through async
 chat
   .beforeRequest(async (messages) => {
     // Redact SSNs from user input
-    return messages.map((m) => ({
-      ...m,
-      content: m.content.replace(/\d{3}-\d{2}-\d{4}/g, "[REDACTED]")
-    }));
+    return messages.map((m) =>
+      typeof m.content === "string"
+        ? { ...m, content: m.content.replace(/\d{3}-\d{2}-\d{4}/g, "[REDACTED]") }
+        : m // content can also be a list of parts, such as text and images
+    );
   })
   .afterResponse(async (response) => {
     // Block responses containing prohibited words
@@ -333,7 +332,7 @@ By default, `NodeLLM` handles network instabilities or temporary provider errors
 
 - **Default Retries**: 2 retries (3 total attempts).
 - **Request Timeout**: 30 seconds (prevents hanging requests).
-- **Loop Guard**: Tool calling is limited to 5 turns to prevent infinite loops.
+- **Loop Guard**: Tool calling is limited to 5 rounds to prevent infinite loops.
 
 You can configure these limits globally:
 
@@ -383,14 +382,12 @@ See the [Configuration Guide](/getting-started/configuration) for more details.
 
 ## 🧱 Smart Context Isolation
 
-NodeLLM provides **Zero-Config Context Isolation** to ensure maximum instruction following and security.
-
-Inspired by modern LLM architectures (like OpenAI's Developer Role), NodeLLM internally separates your system instructions from the conversation history. This prevents "instruction drift" as the conversation grows and provides a strong layer of protection against prompt injection.
+NodeLLM keeps your system instructions apart from the conversation history, with no setup. They are sent first on every request, so they aren't lost as the conversation grows, and a user message can't take their place. This doesn't stop prompt injection by itself: check tool arguments and answers as you would any untrusted input.
 
 ### How It Works
 
 - **Implicit Untangling**: If you pass a mixed array of messages to the Chat constructor, NodeLLM automatically identifies and isolates system-level instructions.
-- **Dynamic Role Mapping**: On the official OpenAI API, instructions for modern models (`gpt-5`, `o1`, `o3`) are automatically promoted to the high-privilege `developer` role.
-- **Safe Fallbacks**: For older models or local providers (like Ollama or DeepSeek), NodeLLM safely maps instructions back to the standard `system` role to ensure perfect compatibility.
+- **Dynamic Role Mapping**: On the official OpenAI API, instructions for GPT-4o and later models are sent in the `developer` role, which ranks above user messages.
+- **Other providers**: For older models and other providers (such as Ollama or DeepSeek), instructions go in the standard `system` role, or wherever that provider takes them.
 
 This behavior is **enabled by default** for all chats.

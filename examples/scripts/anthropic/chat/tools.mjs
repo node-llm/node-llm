@@ -27,7 +27,7 @@ async function main() {
   });
   console.log("Creating chat with Class-Based Tools...");
 
-  const chat = llm.chat("claude-3-haiku-20240307").withTool(WeatherTool);
+  const chat = llm.chat("claude-haiku-5-5").withTool(WeatherTool);
 
   console.log("User: What is the weather in Paris?");
   const response = await chat.ask("What is the weather in Paris?");

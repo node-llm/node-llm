@@ -26,7 +26,7 @@ This directory contains examples demonstrating different agent patterns using MC
 const fsTools = await fsRegistry.discoverTools({ prefix: "fs_" });
 const dbTools = await dbRegistry.discoverTools({ prefix: "db_" });
 const allTools = [...fsTools, ...dbTools];
-const chat = llm.chat("gpt-4o-mini").withTools(allTools);
+const chat = llm.chat("gpt-6-luna").withTools(allTools);
 ```
 
 **Use Cases:**
