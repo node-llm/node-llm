@@ -45,6 +45,14 @@ export class PricingRegistry {
     },
     {
       provider: "openai",
+      pattern: /^gpt-audio-1\.5/,
+      pricing: {
+        text_tokens: { standard: { input_per_million: 2.5, output_per_million: 10 } },
+        audio_tokens: { standard: { input_per_million: 32, output_per_million: 64 } }
+      }
+    },
+    {
+      provider: "openai",
       pattern: /gpt-3/,
       pricing: {
         text_tokens: { standard: { input_per_million: 0.5, output_per_million: 1.5 } }

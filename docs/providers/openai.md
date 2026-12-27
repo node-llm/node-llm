@@ -65,7 +65,7 @@ Reasoning models, which include GPT-5 and later, reject `presence_penalty`, `fre
 - **Embeddings**: Vector generation via `text-embedding-3-small`/`text-embedding-3-large`.
 - **Image Generation & Editing**: GPT Image generation, plus in-painting and edits, via `paint()`. The default is `gpt-image-2.6-flare`; the result is image data, not a link.
 - **Transcription**: With `whisper-1`, including word timestamps. OpenAI shuts it down on 2027-02-26; see [Audio Transcription](../core-features/audio-transcription.md) for other providers.
-- **Text to Speech** (v1.28.0+): `speak()` with `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd`. OpenAI shuts these down on 2027-01-06; see [Text to Speech](../core-features/text-to-speech.md#providers) for other providers.
+- **Text to Speech** (v1.28.0+): `speak()` with `gpt-audio-1.5` (v1.32.0+). OpenAI shuts down `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` on 2027-01-06; see [Text to Speech](../core-features/text-to-speech.md#openai) for what changes.
 - **Moderation**: Content moderation via the `omni-moderation`/`text-moderation` model family.
 
 ---

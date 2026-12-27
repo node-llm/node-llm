@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createLLM, type NodeLLMCore } from "../../../src/llm.js";
 import { PricingRegistry } from "../../../src/models/PricingRegistry.js";
+import { logger } from "../../../src/utils/logger.js";
 import {
   AuthenticationError,
   BadRequestError,
@@ -191,9 +192,10 @@ describe("speak() on ElevenLabs", () => {
 });
 
 describe("speak() on OpenAI and compatible servers", () => {
-  it("OpenAI", async () => {
+  it("OpenAI's speech endpoint", async () => {
     const fetchMock = mockFetch(() => audio());
     const speech = await create({ provider: "openai", openaiApiKey: "k" }).speak("Hi", {
+      model: "gpt-4o-mini-tts",
       voice: "marin",
       speed: 1.2,
       instructions: "Cheerful"
@@ -270,6 +272,160 @@ describe("speak() on OpenAI and compatible servers", () => {
       UnsupportedFeatureError
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("speak() on OpenAI's audio chat models", () => {
+  const TEXT = "Is a golden retriever a good family dog?";
+  const llm = (extra = {}) => create({ provider: "openai", openaiApiKey: "k", ...extra });
+  const reply = (transcript = TEXT, data = AUDIO64, finish_reason = "stop") =>
+    json({
+      id: "chatcmpl-1",
+      choices: [
+        { finish_reason, message: { content: null, refusal: null, audio: { data, transcript } } }
+      ],
+      usage: {
+        prompt_tokens: 100,
+        completion_tokens: 60,
+        completion_tokens_details: { audio_tokens: 50, text_tokens: 10 }
+      }
+    });
+  const warnings = () => vi.spyOn(logger, "warn").mockImplementation(() => {});
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    PricingRegistry.reset();
+  });
+
+  it("is the default, and tells the model to read and not to answer", async () => {
+    const warn = warnings();
+    const fetchMock = mockFetch(() => reply());
+    const speech = await llm().speak(TEXT);
+    const { url, headers, body } = call(fetchMock);
+    expect(url).toBe("https://api.openai.com/v1/chat/completions");
+    expect(headers.Authorization).toBe("Bearer k");
+    expect(body).toEqual({
+      model: "gpt-audio-1.5",
+      modalities: ["text", "audio"],
+      audio: { voice: "alloy", format: "mp3" },
+      messages: [
+        { role: "system", content: expect.stringMatching(/word for word[^]*Never answer it/) },
+        { role: "user", content: TEXT }
+      ]
+    });
+    expect(speech.data).toBe(AUDIO64);
+    expect(speech.mimeType).toBe("audio/mpeg");
+    expect(speech.voice).toBe("alloy");
+    expect(speech.metadata).toEqual({
+      id: "chatcmpl-1",
+      transcript: TEXT,
+      finishReason: "stop"
+    });
+    // 100 x $2.5 + 10 x $10 + 50 x $64, per million tokens
+    expect(speech.usage).toEqual({
+      provider: "openai",
+      model: "gpt-audio-1.5",
+      count: 1,
+      characters: TEXT.length,
+      input_tokens: 100,
+      output_tokens: 60,
+      cost: 0.00355
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("passes the options on, as directions where there is no field", async () => {
+    const warn = warnings();
+    const fetchMock = mockFetch(() => reply());
+    await llm().speak(TEXT, {
+      voice: "marin",
+      format: "wav",
+      language: "en",
+      speed: 1.5,
+      instructions: "Cheerful",
+      timestamps: "word",
+      providerOptions: { store: false }
+    });
+    const { body } = call(fetchMock);
+    expect(body.audio).toEqual({ voice: "marin", format: "wav" });
+    expect(body.store).toBe(false);
+    expect(body.messages[0].content).toContain('"en"');
+    expect(body.messages[0].content).toContain("1.5 times");
+    expect(body.messages[0].content).toContain("How to say it: Cheerful");
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("timestamps"));
+  });
+
+  it("asks for pcm16 when the format is pcm, and knows its length", async () => {
+    const fetchMock = mockFetch(() => reply(TEXT, Buffer.alloc(96_000).toString("base64")));
+    const speech = await llm().speak(TEXT, { format: "pcm" });
+    expect(call(fetchMock).body.audio.format).toBe("pcm16");
+    expect(speech.mimeType).toBe("audio/pcm");
+    expect(speech.usage?.seconds).toBe(2);
+  });
+
+  it("warns when the model answered the text and did not read it", async () => {
+    const warn = warnings();
+    mockFetch(() => reply("Yes! They are gentle, patient and love children."));
+    const speech = await llm().speak(TEXT);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("metadata.transcript"));
+    expect(speech.metadata?.transcript).toMatch(/^Yes!/);
+  });
+
+  it.each([
+    [
+      "Gold is ₹7,210 per gram today",
+      "Gold is seven thousand two hundred ten rupees per gram today."
+    ],
+    ["ഇന്നത്തെ സ്വർണ്ണ വില", "ഇന്നത്തെ സ്വർണ്ണ വില."],
+    ["今日の金の価格は上がりましたか", "今日の金の価格は上がりましたか?"],
+    ["Call 555-0199", "Call five five five, zero one nine nine."]
+  ])("does not warn for a faithful reading of %s", async (text, transcript) => {
+    const warn = warnings();
+    mockFetch(() => reply(transcript));
+    await llm().speak(text);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("warns when the audio was cut off", async () => {
+    const warn = warnings();
+    mockFetch(() => reply("Is a golden", AUDIO64, "length"));
+    const speech = await llm().speak(TEXT);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("stops early"));
+    expect(speech.metadata?.finishReason).toBe("length");
+  });
+
+  it("throws the refusal when there is no audio", async () => {
+    mockFetch(() => json({ choices: [{ message: { refusal: "I can't say that." } }] }));
+    await expect(llm().speak(TEXT)).rejects.toThrow("no audio: I can't say that.");
+  });
+
+  it("throws OpenAI's typed errors, and retries a rate limit", async () => {
+    const limited = () => json({ error: { message: "Slow down" } }, 429);
+    const fetchMock = mockFetch(limited, () => reply());
+    await llm().speak(TEXT);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    mockFetch(() => json({ error: { message: "Bad voice" } }, 400));
+    await expect(llm().speak(TEXT)).rejects.toThrow(BadRequestError);
+  });
+
+  it("uses a price registered for media instead of the tokens", async () => {
+    PricingRegistry.register("openai", "gpt-audio-1.5", { media: { per_item: 0.5 } });
+    mockFetch(() => reply());
+    expect((await llm().speak(TEXT)).usage?.cost).toBe(0.5);
+  });
+
+  it("leaves servers that copy OpenAI's speech endpoint as they were", async () => {
+    const fetchMock = mockFetch(() => audio());
+    await llm({ openaiApiBase: "https://speech.example.com/v1" }).speak(TEXT);
+    expect(call(fetchMock).url).toBe("https://speech.example.com/v1/audio/speech");
+    expect(call(fetchMock).body.model).toBe("gpt-4o-mini-tts");
+  });
+
+  it("leaves OpenRouter on its speech endpoint", async () => {
+    const fetchMock = mockFetch(() => audio());
+    const router = create({ provider: "openrouter", openrouterApiKey: "k" });
+    await router.speak(TEXT, { model: "gpt-audio-1.5" });
+    expect(call(fetchMock).url).toMatch(/\/audio\/speech$/);
   });
 });
 

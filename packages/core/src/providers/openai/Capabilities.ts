@@ -1,6 +1,7 @@
 import { ModelRegistry } from "../../models/ModelRegistry.js";
 import { PricingRegistry } from "../../models/PricingRegistry.js";
 import { ModelPricing } from "../../models/types.js";
+import { speaksOverChat } from "./ChatSpeech.js";
 import { isGptImageModel } from "./utils.js";
 
 export class Capabilities {
@@ -52,7 +53,7 @@ export class Capabilities {
   }
 
   static supportsSpeech(modelId: string): boolean {
-    return /(^|-)tts(-|$)/.test(modelId);
+    return /(^|-)tts(-|$)/.test(modelId) || speaksOverChat(modelId);
   }
 
   static supportsTranscription(modelId: string): boolean {
