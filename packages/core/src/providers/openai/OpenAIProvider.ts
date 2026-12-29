@@ -26,6 +26,7 @@ import { OpenAIStreaming } from "./Streaming.js";
 import { OpenAIModels } from "./Models.js";
 import { OpenAIImage } from "./Image.js";
 import { OpenAISpeech, OpenAISpeechDialect } from "./Speech.js";
+import { OpenAIChatSpeech, speaksOverChat } from "./ChatSpeech.js";
 import { OpenAITranscription } from "./Transcription.js";
 import { OpenAIModeration } from "./Moderation.js";
 import { OpenAIEmbedding } from "./Embedding.js";
@@ -45,6 +46,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
   protected imageHandler: OpenAIImage;
   protected transcriptionHandler: OpenAITranscription;
   protected speechHandler: OpenAISpeech;
+  private readonly chatSpeechHandler: OpenAIChatSpeech;
   protected moderationHandler: OpenAIModeration;
   protected embeddingHandler: OpenAIEmbedding;
 
@@ -78,6 +80,7 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
     this.imageHandler = new OpenAIImage(this.baseUrl, options.apiKey, () => this.id);
     this.transcriptionHandler = new OpenAITranscription(this.baseUrl, options.apiKey);
     this.speechHandler = new OpenAISpeech(this.baseUrl, options.apiKey, this.speechDialect());
+    this.chatSpeechHandler = new OpenAIChatSpeech(this.baseUrl, options.apiKey);
     this.moderationHandler = new OpenAIModeration(this.baseUrl, options.apiKey);
     this.embeddingHandler = new OpenAIEmbedding(this.baseUrl, options.apiKey);
   }
@@ -143,7 +146,8 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
       case "moderation":
         return "omni-moderation-latest";
       case "speech":
-        return "gpt-4o-mini-tts";
+        // OpenAI shuts /audio/speech down on 2027-01-06. Servers that copy its API still have it.
+        return this.baseUrl.includes("api.openai.com") ? "gpt-audio-1.5" : "gpt-4o-mini-tts";
       case "image":
         return DEFAULT_MODELS.IMAGE;
       default:
@@ -178,6 +182,9 @@ export class OpenAIProvider extends BaseProvider implements Provider, ResponsesT
       throw new ConfigurationError(
         `${this.providerName()} speech has no default model: pass one in { model }.`
       );
+    }
+    if (this.speechDialect().provider === "openai" && speaksOverChat(model)) {
+      return this.chatSpeechHandler.execute({ ...request, model });
     }
     return this.speechHandler.execute({ ...request, model });
   }

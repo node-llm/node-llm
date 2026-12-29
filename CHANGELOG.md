@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.32.0] - 2026-12-27 (@node-llm/core)
+
+### Features
+
+- **OpenAI speech**: `speak()` works with `gpt-audio-1.5`, and uses it when you pass no model. OpenAI shuts down `gpt-4o-mini-tts`, `tts-1` and `tts-1-hd` on January 6, 2027, and `speak()` would have stopped working then. **If you pass one of those as `model`, change it before that date.**
+  - It costs more ($64 per million audio tokens, was $12), and `usage.cost` is filled in.
+  - It is a chat model told to read the text word for word. `metadata.transcript` has what it said, and a warning is logged when that is very different from the text.
+  - With `openaiApiBase` set to another server, nothing changes.
+
 ## [1.31.4] - 2026-12-26 (@node-llm/core)
 
 ### Fixes
