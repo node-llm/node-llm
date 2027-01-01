@@ -19,33 +19,45 @@ export async function* readEventStream(
 ): AsyncGenerator<EventStreamMessage> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
-  let buffer = new Uint8Array(0);
+  const empty = new Uint8Array(0);
+  let pending = empty;
+  let used = 0;
 
   try {
     while (true) {
       const { value, done } = await reader.read();
       if (done) return;
 
-      const joined = new Uint8Array(buffer.length + value.length);
-      joined.set(buffer);
-      joined.set(value, buffer.length);
-      buffer = joined;
+      // Read complete frames in place. Only a frame spanning reads needs an assembly buffer.
+      let bytes = value;
+      if (used) {
+        const needed = used + value.length;
+        if (needed > pending.length) {
+          const next = new Uint8Array(Math.max(needed, 2 * used));
+          next.set(pending.subarray(0, used));
+          pending = next;
+        }
+        pending.set(value, used);
+        bytes = pending.subarray(0, needed);
+      }
 
-      while (buffer.length >= PRELUDE_BYTES) {
-        const view = new DataView(buffer.buffer, buffer.byteOffset, buffer.length);
-        const totalLength = view.getUint32(0);
-        const headersLength = view.getUint32(4);
+      let offset = 0;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+      while (bytes.length - offset >= PRELUDE_BYTES) {
+        const totalLength = view.getUint32(offset);
+        const headersLength = view.getUint32(offset + 4);
         if (totalLength > MAX_MESSAGE_BYTES || headersLength + FRAME_BYTES > totalLength) {
           throw new Error(
             `Bedrock sent a stream message with impossible lengths (${totalLength} bytes, ${headersLength} of headers)`
           );
         }
-        if (buffer.length < totalLength) break;
+        if (bytes.length - offset < totalLength) break;
 
-        const payloadStart = PRELUDE_BYTES + headersLength;
-        const headers = readHeaders(buffer.subarray(PRELUDE_BYTES, payloadStart), decoder);
-        const text = decoder.decode(buffer.subarray(payloadStart, totalLength - 4));
-        buffer = buffer.slice(totalLength);
+        const headersStart = offset + PRELUDE_BYTES;
+        const payloadStart = headersStart + headersLength;
+        const headers = readHeaders(bytes.subarray(headersStart, payloadStart), decoder);
+        offset += totalLength;
+        const text = decoder.decode(bytes.subarray(payloadStart, offset - 4));
 
         let payload: Record<string, any> = {};
         try {
@@ -57,6 +69,13 @@ export async function* readEventStream(
         }
         yield { headers, payload };
       }
+
+      // Copy only a new frame's unfinished tail. Further reads append to it rather than
+      // copying it again, and a completed large frame need not stay allocated.
+      if (offset || !used) {
+        pending = offset < bytes.length ? new Uint8Array(bytes.subarray(offset)) : empty;
+      }
+      used = bytes.length - offset;
     }
   } finally {
     reader.releaseLock();
