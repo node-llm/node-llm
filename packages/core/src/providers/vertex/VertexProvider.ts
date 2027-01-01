@@ -32,7 +32,7 @@ import {
 } from "./Capabilities.js";
 
 export interface VertexProviderOptions {
-  /** A service-account key (JSON text, object or file path), or `{ accessToken }` */
+  /** A service-account key (JSON text, object or file path), `{ accessToken }` or `{ apiKey }` */
   credentials: VertexCredentials;
   /** Google Cloud project; the key's project_id by default */
   project?: string;
