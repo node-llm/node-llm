@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.33.0] - 2027-01-01 (@node-llm/core)
+
+### Features
+
+- **Vertex AI with an API key**: `vertexApiKey` (or `credentials: { apiKey }` on `VertexProvider`) signs requests with a Google Cloud API key, such as one bound to a service account. It needs `vertexProject`. Mistral and other partner chat models still need a service-account key or an access token, and say so.
+
 ## [1.32.0] - 2026-12-27 (@node-llm/core)
 
 ### Features
