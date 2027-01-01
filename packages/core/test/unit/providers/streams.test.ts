@@ -400,6 +400,27 @@ describe("Bedrock streams", () => {
     expect(await collect(provider, model)).toMatchObject(expected);
   });
 
+  it("preserve every delta when a batch ends partway through a larger frame", async () => {
+    const delta = (text: string) => named("contentBlockDelta", { delta: { text } });
+    const texts = ["早", "🙂".repeat(4096), ...Array.from({ length: 128 }, (_, n) => String(n))];
+    const frames = texts.map(delta);
+    const large = frames[1]!;
+    const parts = [Buffer.concat([frames[0]!, large.subarray(0, 7)])];
+    for (let at = 7; at < large.length - 1; at += 53) {
+      parts.push(Buffer.from(large.subarray(at, Math.min(at + 53, large.length - 1))));
+    }
+    parts.push(Buffer.concat([large.subarray(-1), ...frames.slice(2)]));
+    stub(body(parts));
+    expect((await collect(provider, model)).chunks.map((chunk) => chunk.content)).toEqual(texts);
+  });
+
+  it("reject an invalid length after a valid frame in the same read", async () => {
+    const invalid = new Uint8Array(12);
+    new DataView(invalid.buffer).setUint32(0, 15); // Less than a frame, even without headers.
+    stub(body([Buffer.concat([events[0]!, invalid])]));
+    await expect(collect(provider, model)).rejects.toThrow("impossible lengths");
+  });
+
   it("report an exception in the stream", async () => {
     const exception = (name: string) =>
       body([
