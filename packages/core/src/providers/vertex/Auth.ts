@@ -22,12 +22,14 @@ export interface ServiceAccountKey {
 /**
  * How to sign in to Vertex AI:
  * - a service-account key: its JSON text, the parsed object, or a path to the key file;
- * - an OAuth access token, or a function that returns one (for example from google-auth-library).
+ * - an OAuth access token, or a function that returns one (for example from google-auth-library);
+ * - a Google Cloud API key, such as one bound to a service account. It needs `project`.
  */
 export type VertexCredentials =
   | string
   | ServiceAccountKey
-  | { accessToken: string | (() => Promise<string> | string) };
+  | { accessToken: string | (() => Promise<string> | string) }
+  | { apiKey: string };
 
 /** Refresh this long before the token expires. */
 const REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -41,6 +43,7 @@ const TOKEN_LIFETIME_S = 3600;
 export class VertexAuth {
   private readonly key?: ServiceAccountKey;
   private readonly tokenSource?: () => Promise<string> | string;
+  private readonly apiKey?: string;
   private cached?: { token: string; expiresAt: number };
   private pending?: Promise<string>;
 
@@ -57,6 +60,9 @@ export class VertexAuth {
     if (typeof credentials === "object" && "accessToken" in credentials) {
       const source = credentials.accessToken;
       this.tokenSource = typeof source === "function" ? source : () => source;
+    } else if (typeof credentials === "object" && "apiKey" in credentials) {
+      if (!credentials.apiKey) throw new ConfigurationError("The Vertex AI API key is empty");
+      this.apiKey = credentials.apiKey;
     } else {
       this.key = readKey(credentials);
     }
@@ -67,7 +73,23 @@ export class VertexAuth {
     return this.key?.project_id;
   }
 
+  /** Whether signing in again can give a different answer; an API key cannot change. */
+  get renewable(): boolean {
+    return this.apiKey === undefined;
+  }
+
+  /** The header that signs one request. */
+  async headers(): Promise<Record<string, string>> {
+    if (this.apiKey) return { "x-goog-api-key": this.apiKey };
+    return { Authorization: `Bearer ${await this.accessToken()}` };
+  }
+
   async accessToken(): Promise<string> {
+    if (this.apiKey) {
+      throw new ConfigurationError(
+        "This Vertex AI model needs an access token, which an API key does not give. Use a service-account key or an access token for it."
+      );
+    }
     if (this.tokenSource) return this.tokenSource();
 
     const now = this.now();

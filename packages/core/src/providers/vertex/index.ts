@@ -21,11 +21,13 @@ export function registerVertexProvider() {
     const cfg = config || globalConfig;
     const credentials = cfg.vertexAccessToken
       ? { accessToken: cfg.vertexAccessToken }
-      : cfg.vertexCredentials;
+      : cfg.vertexApiKey
+        ? { apiKey: cfg.vertexApiKey }
+        : cfg.vertexCredentials;
 
     if (!credentials) {
       throw new ConfigurationError(
-        "Vertex AI credentials not found. Set 'vertexCredentials' to a service-account JSON key (or its file path), set GOOGLE_APPLICATION_CREDENTIALS, or set 'vertexAccessToken'."
+        "Vertex AI credentials not found. Set 'vertexCredentials' to a service-account JSON key (or its file path), set GOOGLE_APPLICATION_CREDENTIALS, or set 'vertexAccessToken' or 'vertexApiKey'."
       );
     }
 

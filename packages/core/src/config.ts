@@ -37,6 +37,8 @@ export interface NodeLLMConfig {
   vertexCredentials?: string;
   /** An OAuth access token for Vertex AI, instead of a service-account key */
   vertexAccessToken?: string;
+  /** A Google Cloud API key for Vertex AI (for example one bound to a service account); needs vertexProject */
+  vertexApiKey?: string;
   /** Google Cloud project; the key's project_id by default. Falls back to GOOGLE_CLOUD_PROJECT. */
   vertexProject?: string;
   /** Location for Gemini models on Vertex AI, "global" by default. Falls back to GOOGLE_CLOUD_LOCATION. */
@@ -148,6 +150,7 @@ export class Configuration implements NodeLLMConfig {
   private _falApiBase?: string;
   private _vertexCredentials?: string;
   private _vertexAccessToken?: string;
+  private _vertexApiKey?: string;
   private _vertexProject?: string;
   private _vertexLocation?: string;
   private _vertexRegion?: string;
@@ -320,6 +323,13 @@ export class Configuration implements NodeLLMConfig {
   }
   public set vertexAccessToken(v: string | undefined) {
     this._vertexAccessToken = v;
+  }
+
+  public get vertexApiKey(): string | undefined {
+    return this._vertexApiKey;
+  }
+  public set vertexApiKey(v: string | undefined) {
+    this._vertexApiKey = v;
   }
 
   public get vertexProject(): string | undefined {

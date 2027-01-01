@@ -75,7 +75,7 @@ export class VertexClient implements GoogleMediaClient {
     }
   ): Promise<Response> {
     let response = await this.fetch("POST", url, body, options);
-    if (response.status === 401) {
+    if (response.status === 401 && this.auth.renewable) {
       this.auth.reset();
       response = await this.fetch("POST", url, body, options);
     }
@@ -95,7 +95,7 @@ export class VertexClient implements GoogleMediaClient {
     return withMediaRetry(
       async () => {
         let response = await this.fetch(method, url, body, options);
-        if (response.status === 401) {
+        if (response.status === 401 && this.auth.renewable) {
           // The cached token may have been revoked: sign in again once.
           this.auth.reset();
           response = await this.fetch(method, url, body, options);
@@ -121,7 +121,7 @@ export class VertexClient implements GoogleMediaClient {
       stream?: boolean;
     }
   ): Promise<Response> {
-    const token = await this.auth.accessToken();
+    const signature = await this.auth.headers();
     if (method === "POST") logger.logRequest("Vertex AI", method, url, body);
     return fetchWithTimeout(
       url,
@@ -129,7 +129,7 @@ export class VertexClient implements GoogleMediaClient {
         method,
         headers: {
           ...options.headers,
-          Authorization: `Bearer ${token}`,
+          ...signature,
           "Content-Type": "application/json"
         },
         body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
